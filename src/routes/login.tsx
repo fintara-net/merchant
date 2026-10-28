@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { ArrowLeftRight, Building2, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react'
+import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -23,12 +23,6 @@ export const Route = createFileRoute('/login')({
   validateSearch: z.object({ redirect: z.string().optional() }),
   component: LoginPage,
 })
-
-const HIGHLIGHTS = [
-  { icon: ArrowLeftRight, text: 'Track every transaction in real time' },
-  { icon: Building2, text: 'Manage issuing bank partners' },
-  { icon: ShieldCheck, text: 'Role-based access for your team' },
-]
 
 function LoginPage() {
   return (
@@ -65,21 +59,6 @@ function BrandPanel() {
           <br />
           One clear view.
         </h1>
-        <p className="mt-4 hidden text-base text-white/70 sm:block">
-          One place to monitor payments, partners and people — with the right access for everyone on
-          your team.
-        </p>
-
-        <ul className="mt-8 hidden flex-col gap-3 lg:flex">
-          {HIGHLIGHTS.map(({ icon: Icon, text }) => (
-            <li key={text} className="flex items-center gap-3 text-sm text-white/80">
-              <span className="grid size-8 place-items-center rounded-lg bg-white/10 ring-1 ring-white/15">
-                <Icon className="size-4 text-brand-400" />
-              </span>
-              {text}
-            </li>
-          ))}
-        </ul>
       </div>
 
       <p className="mt-12 hidden text-xs text-white/50 lg:block">
