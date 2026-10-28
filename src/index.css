@@ -72,3 +72,24 @@
     transform: translateY(16px) scaleY(1.06);
   }
 }
+
+/* Dialog entrance */
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: dialog-in 160ms ease-out;
+  }
+  dialog[open]::backdrop {
+    animation: backdrop-in 160ms ease-out;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}

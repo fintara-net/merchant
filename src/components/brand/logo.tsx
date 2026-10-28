@@ -2,7 +2,7 @@ import { BRAND } from '@/config/brand'
 import { cn } from '@/lib/utils'
 
 /** Text wordmark until a real Fintara logo file is available. */
-export function Logo({ className }: { className?: string }) {
+export function Logo({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
     <span
       className={cn(
@@ -12,11 +12,11 @@ export function Logo({ className }: { className?: string }) {
     >
       <span
         aria-hidden
-        className="grid size-8 place-items-center rounded-lg bg-linear-to-br from-brand-400 to-brand-600 text-sm tracking-normal text-white"
+        className="grid size-8 shrink-0 place-items-center rounded-lg bg-linear-to-br from-brand-400 to-brand-600 text-sm tracking-normal text-white"
       >
         {BRAND.name.charAt(0)}
       </span>
-      {BRAND.name}
+      {compact ? <span className="sr-only">{BRAND.name}</span> : BRAND.name}
     </span>
   )
 }

@@ -29,14 +29,6 @@ const transactions = Array.from({ length: 137 }, (_, i) => ({
   createdAt: new Date(Date.now() - i * 3_600_000).toISOString(),
 }))
 
-const issuingBanks = banks.map((name, i) => ({
-  id: `bank_${i + 1}`,
-  name,
-  code: name.slice(0, 4).toUpperCase() + String(i + 1).padStart(3, '0'),
-  country: ['US', 'GB', 'DE', 'SG', 'AE'][i]!,
-  active: i !== 3,
-}))
-
 const users = [
   { id: 'u1', name: 'Ada Admin', email: 'admin@fintara.test', role: 'admin', status: 'active' },
   {
@@ -112,12 +104,6 @@ export const handlers = [
     const filtered = status ? transactions.filter((t) => t.status === status) : transactions
     return HttpResponse.json(paginate(filtered, url))
   }),
-
-  http.get(`${base}/issuing-banks`, ({ request }) =>
-    sessionUser()
-      ? HttpResponse.json(paginate(issuingBanks, new URL(request.url)))
-      : unauthorized(),
-  ),
 
   http.get(`${base}/users`, ({ request }) =>
     sessionUser() ? HttpResponse.json(paginate(users, new URL(request.url))) : unauthorized(),
