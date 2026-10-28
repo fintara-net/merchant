@@ -1,0 +1,45 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using PermissionApp.Application.Features.Auth;
+using PermissionApp.Application.Features.Branches;
+using PermissionApp.Application.Features.LogLevelSettings;
+using PermissionApp.Application.Features.Menus;
+using PermissionApp.Application.Features.Permissions;
+using PermissionApp.Application.Features.Roles;
+using PermissionApp.Application.Features.Tenants;
+using PermissionApp.Application.Features.Users;
+using PermissionApp.Infrastructure.Auth;
+using PermissionApp.Infrastructure.Persistence;
+using PermissionApp.Infrastructure.Persistence.Interceptors;
+
+namespace PermissionApp.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructureServices(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddScoped<AuditableEntitySaveChangesInterceptor>();
+
+        services.AddDbContext<AppDbContext>((sp, options) =>
+            options.UseNpgsql(configuration.GetConnectionString("DefaultConnection"))
+                .AddInterceptors(sp.GetRequiredService<AuditableEntitySaveChangesInterceptor>()));
+
+        services.AddScoped<ITenantRepository, EfTenantRepository>();
+        services.AddScoped<IPermissionRepository, EfPermissionRepository>();
+        services.AddScoped<IMenuRepository, EfMenuRepository>();
+        services.AddScoped<IBranchRepository, EfBranchRepository>();
+        services.AddScoped<IRoleRepository, EfRoleRepository>();
+        services.AddScoped<IRolePermissionRepository, EfRolePermissionRepository>();
+        services.AddScoped<IUserRepository, EfUserRepository>();
+        services.AddScoped<IUserRoleRepository, EfUserRoleRepository>();
+        services.AddScoped<IUserBranchRepository, EfUserBranchRepository>();
+        services.AddScoped<IUserTenantRepository, EfUserTenantRepository>();
+        services.AddScoped<IRefreshTokenRepository, EfRefreshTokenRepository>();
+        services.AddScoped<ILogLevelSettingsRepository, EfLogLevelSettingsRepository>();
+
+        services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
+
+        return services;
+    }
+}

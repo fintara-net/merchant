@@ -1,0 +1,44 @@
+# Build output
+bin/
+obj/
+publish/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Claude Code local session/tool config
+.claude/
+
+# User-specific / local secrets
+appsettings.*.local.json
+*.env
+.env
+secrets.json
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# NuGet
+*.nupkg
+*.snupkg
+
+
+*.docx
+
+appsettings.Development.json
+endpointdesc.md
+flow.md
+
+# Manual test harness (dev-only tooling, not part of the shipped app)
+tools/
+
+# Serilog file sink output
+logs/
+
+# Local-only reference docs, not part of the shipped app
+docs/
