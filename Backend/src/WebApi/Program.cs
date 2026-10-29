@@ -200,7 +200,6 @@ try
         await dbContext.Database.MigrateAsync();
 
         await PermissionApp.WebApi.SeedData.SeedSuperAdminAsync(scope.ServiceProvider);
-        await PermissionApp.WebApi.SeedData.SeedSampleTenantsAsync(scope.ServiceProvider);
         await PermissionApp.WebApi.SeedData.SeedMenusAsync(scope.ServiceProvider);
         await PermissionApp.WebApi.SeedData.SeedLogLevelSettingsAsync(scope.ServiceProvider);
     }
