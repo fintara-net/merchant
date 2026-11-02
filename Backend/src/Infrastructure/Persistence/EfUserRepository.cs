@@ -29,6 +29,14 @@ public sealed class EfUserRepository : IUserRepository
         return await _dbContext.Users.FirstOrDefaultAsync(u => u.Username == username, cancellationToken);
     }
 
+    public async Task<User?> GetByLoginAsync(string login, CancellationToken cancellationToken = default)
+    {
+        var value = login.Trim().ToLowerInvariant();
+        return value.Contains('@')
+            ? await _dbContext.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == value, cancellationToken)
+            : await _dbContext.Users.FirstOrDefaultAsync(u => u.Username.ToLower() == value, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<User>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         return await _dbContext.Users.ToListAsync(cancellationToken);

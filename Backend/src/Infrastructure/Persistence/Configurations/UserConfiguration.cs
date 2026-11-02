@@ -49,8 +49,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.FailedLoginAttempts)
             .HasDefaultValue(0);
 
-        builder.Property(u => u.IsLocked)
-            .HasDefaultValue(false);
+        builder.Property(u => u.LockedUntil);
 
         builder.Property(u => u.LastLoginAt);
 

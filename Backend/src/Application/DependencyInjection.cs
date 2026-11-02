@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using FluentValidation;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
@@ -38,6 +39,8 @@ public static class DependencyInjection
         services.AddScoped<IValidator<LoginRequest>, LoginRequestValidator>();
 
         services.AddScoped<IEffectivePermissionsResolver, EffectivePermissionsResolver>();
+        services.AddScoped<AccountAccess>();
+        services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IPermissionService, PermissionService>();
         services.AddScoped<ISuperAdminGuard, SuperAdminGuard>();
         services.AddSingleton<ILoggerHelper, LoggerHelper>();

@@ -47,7 +47,8 @@ public sealed class User: BaseEntity
     public string LastName { get; private set; } = null!;
     public string? PhoneNumber { get; private set; }
     public int FailedLoginAttempts { get; private set; }
-    public bool IsLocked {get; private set; }
+    /// <summary>Set after too many wrong passwords; the account unlocks by itself once this time passes.</summary>
+    public DateTime? LockedUntil { get; private set; }
     public DateTime? LastLoginAt { get; private set; }
     public UserStatus Status { get; private set; }
 
@@ -99,29 +100,42 @@ public sealed class User: BaseEntity
         PasswordHash = newPasswordHash;
     }
 
-    public void RecordFailedLogin()
+    public const int MaxFailedLoginAttempts = 5;
+    public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+
+    public bool IsLockedAt(DateTime utcNow) => LockedUntil is not null && LockedUntil > utcNow;
+
+    public void RecordFailedLogin(DateTime utcNow)
     {
-        FailedLoginAttempts++;
-        if (FailedLoginAttempts >= 5)
+        // A lock that has run out starts a fresh count instead of carrying old failures over.
+        if (LockedUntil is not null && LockedUntil <= utcNow)
         {
-            IsLocked = true;
+            LockedUntil = null;
+            FailedLoginAttempts = 0;
+        }
+
+        FailedLoginAttempts++;
+        if (FailedLoginAttempts >= MaxFailedLoginAttempts)
+        {
+            LockedUntil = utcNow.Add(LockoutDuration);
+            FailedLoginAttempts = 0;
         }
     }
 
-    public void RecordSuccessfulLogin()
+    public void RecordSuccessfulLogin(DateTime utcNow)
     {
         FailedLoginAttempts = 0;
-        IsLocked = false;
-        LastLoginAt = DateTime.UtcNow;
+        LockedUntil = null;
+        LastLoginAt = utcNow;
     }
 
-    public void Unlock()
-{
-    if (!IsLocked)
+    public void Unlock(DateTime utcNow)
     {
-        throw new InvalidOperationException("User is not locked.");
+        if (!IsLockedAt(utcNow))
+        {
+            throw new InvalidOperationException("User is not locked.");
+        }
+        LockedUntil = null;
+        FailedLoginAttempts = 0;
     }
-    IsLocked = false;
-    FailedLoginAttempts = 0;
-}
 }

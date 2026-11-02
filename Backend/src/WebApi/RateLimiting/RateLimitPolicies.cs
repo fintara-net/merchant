@@ -1,0 +1,60 @@
+using System.Globalization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
+
+namespace PermissionApp.WebApi.RateLimiting;
+
+public static class RateLimitPolicies
+{
+    /// <summary>Sign-in attempts: slows down password guessing from one address.</summary>
+    public const string Login = "login";
+
+    /// <summary>Refresh and logout: generous, only there to stop floods.</summary>
+    public const string Auth = "auth";
+
+    // Accounts also lock for 15 minutes after 5 wrong passwords (see User.RecordFailedLogin),
+    // so guessing is limited per address here and per account there.
+    public static IServiceCollection AddAuthRateLimiting(this IServiceCollection services)
+    {
+        return services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+            options.AddPolicy(Login, context => RateLimitPartition.GetSlidingWindowLimiter(
+                ClientAddress(context),
+                _ => new SlidingWindowRateLimiterOptions
+                {
+                    PermitLimit = 10,
+                    Window = TimeSpan.FromMinutes(1),
+                    SegmentsPerWindow = 6,
+                    QueueLimit = 0
+                }));
+
+            options.AddPolicy(Auth, context => RateLimitPartition.GetFixedWindowLimiter(
+                ClientAddress(context),
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 60,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0
+                }));
+
+            options.OnRejected = async (context, cancellationToken) =>
+            {
+                if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                {
+                    context.HttpContext.Response.Headers.RetryAfter =
+                        ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+                }
+
+                await context.HttpContext.Response.WriteAsJsonAsync(
+                    new { message = "Too many attempts. Please wait a moment and try again." },
+                    cancellationToken);
+            };
+        });
+    }
+
+    // Behind a reverse proxy this is the proxy's address unless forwarded headers are set up.
+    private static string ClientAddress(HttpContext context) =>
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+}

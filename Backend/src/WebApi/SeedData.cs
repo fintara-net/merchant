@@ -26,18 +26,28 @@ public static class SeedData
     public static async Task SeedSuperAdminAsync(IServiceProvider services)
     {
         var roleRepository = services.GetRequiredService<IRoleRepository>();
+        var userRepository = services.GetRequiredService<IUserRepository>();
 
+        // Roles and the admin account are checked separately, so a first run that stopped
+        // halfway (for example, before the password was configured) finishes on the next run.
         var existingSystemRoles = await roleRepository.GetByTenantIdAsync(null);
-        if (existingSystemRoles.Count > 0)
+        var superAdminRole = existingSystemRoles.FirstOrDefault(r => r.Code == "super-admin")
+            ?? await SeedSuperAdminRoleAsync(services);
+
+        // Only ever seed into an empty user table: there is exactly one super admin.
+        if ((await userRepository.GetAllAsync()).Count > 0)
         {
             return;
         }
 
+        await SeedSuperAdminUserAsync(services, superAdminRole);
+    }
+
+    private static async Task<Role> SeedSuperAdminRoleAsync(IServiceProvider services)
+    {
+        var roleRepository = services.GetRequiredService<IRoleRepository>();
         var permissionRepository = services.GetRequiredService<IPermissionRepository>();
         var rolePermissionRepository = services.GetRequiredService<IRolePermissionRepository>();
-        var userRepository = services.GetRequiredService<IUserRepository>();
-        var userRoleRepository = services.GetRequiredService<IUserRoleRepository>();
-        var passwordHasher = services.GetRequiredService<IPasswordHasher<User>>();
 
         var permissions = new List<Permission>();
         foreach (var (resource, module) in Resources)
@@ -70,6 +80,15 @@ public static class SeedData
             var rolePermission = new RolePermission(superAdminRole.Id, permission.Id, PermissionAction.All);
             await rolePermissionRepository.AddAsync(rolePermission);
         }
+
+        return superAdminRole;
+    }
+
+    private static async Task SeedSuperAdminUserAsync(IServiceProvider services, Role superAdminRole)
+    {
+        var userRepository = services.GetRequiredService<IUserRepository>();
+        var userRoleRepository = services.GetRequiredService<IUserRoleRepository>();
+        var passwordHasher = services.GetRequiredService<IPasswordHasher<User>>();
 
         // Credentials come from configuration (SuperAdmin:Username/Email/Password) instead of
         // being hardcoded. Locally they live in the git-ignored appsettings.Development.json;

@@ -2,4 +2,5 @@ using MediatR;
 
 namespace PermissionApp.Application.Features.Auth;
 
-public sealed record LoginRequest(string Username, string Password, Guid? TenantId = null) : IRequest<LoginResult>;
+/// <param name="Login">The user's email or username.</param>
+public sealed record LoginRequest(string Login, string Password, Guid? TenantId = null) : IRequest<LoginResult>;

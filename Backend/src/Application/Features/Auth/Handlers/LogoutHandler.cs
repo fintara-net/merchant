@@ -1,9 +1,8 @@
-using System.Security.Cryptography;
-using System.Text;
 using MediatR;
 
 namespace PermissionApp.Application.Features.Auth;
 
+/// <summary>Ends the session behind a refresh token. Unknown or already-ended tokens are ignored.</summary>
 public sealed class LogoutHandler : IRequestHandler<LogoutRequest>
 {
     private readonly IRefreshTokenRepository _refreshTokenRepository;
@@ -15,23 +14,12 @@ public sealed class LogoutHandler : IRequestHandler<LogoutRequest>
 
     public async Task Handle(LogoutRequest request, CancellationToken cancellationToken)
     {
-        var tokenHash = HashRefreshToken(request.RawToken);
-        var existingToken = await _refreshTokenRepository.GetByTokenHashAsync(tokenHash, cancellationToken);
+        var existingToken = await _refreshTokenRepository.GetByTokenHashAsync(RefreshTokens.Hash(request.RawToken), cancellationToken);
 
-        if (existingToken is null)
-        {
-            throw new UnauthorizedAccessException("Invalid refresh token.");
-        }
-
-        if (!existingToken.IsRevoked)
+        if (existingToken is { IsRevoked: false })
         {
             existingToken.Revoke();
             await _refreshTokenRepository.UpdateAsync(existingToken, cancellationToken);
         }
-    }
-
-    private static string HashRefreshToken(string rawToken)
-    {
-        return Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
     }
 }

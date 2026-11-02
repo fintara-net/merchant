@@ -6,6 +6,7 @@ using PermissionApp.WebApi.ErrorHandling;
 using PermissionApp.WebApi.Logging;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using PermissionApp.WebApi.RateLimiting;
 
 Log.Logger = new LoggerConfiguration()
     .WriteTo.Console()
@@ -119,22 +120,22 @@ try
 
     builder.Services.AddControllers();
 
-    // Allows any origin to call this API, including with the refresh cookie attached.
-    // AllowAnyOrigin() can't be combined with AllowCredentials() (the CORS spec forbids a
-    // wildcard origin alongside credentials) - SetIsOriginAllowed(_ => true) is the
-    // ASP.NET Core way to get the same effective "any origin" behavior while staying valid:
-    // it reflects back whatever Origin the browser actually sent instead of a literal "*".
+    // Only the origins listed under Cors:AllowedOrigins may call the API from a browser.
+    // In development the Vite dev server forwards /api to this app, so no origin is needed.
+    var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
     builder.Services.AddCors(options =>
     {
-        options.AddPolicy("SvelteKitDev", policy =>
+        options.AddPolicy(CorsPolicyName, policy =>
         {
             policy
-                .SetIsOriginAllowed(_ => true)
+                .WithOrigins(allowedOrigins)
                 .AllowAnyHeader()
                 .AllowAnyMethod()
                 .AllowCredentials();
         });
     });
+
+    builder.Services.AddAuthRateLimiting();
 
     builder.Services.AddHttpContextAccessor();
 
@@ -144,6 +145,14 @@ try
 
     //default claims mapping disabled to avoid issues with claim types like "sub" being mapped to ClaimTypes.NameIdentifier
     System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
+
+    // HMAC-SHA256 needs a key of at least 256 bits; anything shorter is rejected up front.
+    var jwtSecret = builder.Configuration["JwtSettings:SecretKey"];
+    if (string.IsNullOrWhiteSpace(jwtSecret) || System.Text.Encoding.UTF8.GetByteCount(jwtSecret) < 32 || jwtSecret == "your_secret_key_here")
+    {
+        throw new InvalidOperationException(
+            "JwtSettings:SecretKey must be set to a random value of at least 32 characters (e.g. in appsettings.Development.json or the JwtSettings__SecretKey environment variable).");
+    }
 
     //jwt
     builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -184,7 +193,9 @@ try
 
     app.UseHttpsRedirection();
 
-    app.UseCors("SvelteKitDev");
+    app.UseCors(CorsPolicyName);
+
+    app.UseRateLimiter();
 
     app.UseAuthentication();
     app.UseAuthorization();
@@ -213,4 +224,9 @@ catch (Exception ex)
 finally
 {
     Log.CloseAndFlush();
+}
+
+public partial class Program
+{
+    private const string CorsPolicyName = "Frontend";
 }
