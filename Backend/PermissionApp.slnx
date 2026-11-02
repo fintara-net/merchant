@@ -11,4 +11,7 @@
   <Folder Name="/src/WebApi/">
     <Project Path="src/WebApi/PermissionApp.WebApi.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PermissionApp.Tests/PermissionApp.Tests.csproj" />
+  </Folder>
 </Solution>
