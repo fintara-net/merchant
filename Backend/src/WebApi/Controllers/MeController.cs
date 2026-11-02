@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Me;
 
 namespace PermissionApp.WebApi.Controllers;
@@ -26,8 +27,15 @@ public sealed class MeController : ControllerBase
         }
 
         var tenantId = GetCurrentTenantId();
-        var result = await _mediator.Send(new GetMeQuery(userId, tenantId), cancellationToken);
-        return result is null ? NotFound() : Ok(result);
+        try
+        {
+            var result = await _mediator.Send(new GetMeQuery(userId, tenantId), cancellationToken);
+            return result is null ? Unauthorized() : Ok(result);
+        }
+        catch (ForbiddenAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+        }
     }
 
     [HttpGet("permissions")]

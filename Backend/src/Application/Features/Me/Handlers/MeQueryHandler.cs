@@ -1,3 +1,4 @@
+using PermissionApp.Application.Features.Authorization;
 using MediatR;
 using PermissionApp.Application.Features.Auth;
 using PermissionApp.Application.Features.Branches;
@@ -27,6 +28,7 @@ public sealed class MeQueryHandler :
     private readonly IMenuRepository _menuRepository;
     private readonly IEffectivePermissionsResolver _effectivePermissionsResolver;
     private readonly ILoggerHelper _loggerHelper;
+    private readonly ISuperAdminGuard _superAdminGuard;
 
     public MeQueryHandler(
         IUserRepository userRepository,
@@ -37,8 +39,10 @@ public sealed class MeQueryHandler :
         IBranchRepository branchRepository,
         IMenuRepository menuRepository,
         IEffectivePermissionsResolver effectivePermissionsResolver,
-        ILoggerHelper loggerHelper)
+        ILoggerHelper loggerHelper,
+        ISuperAdminGuard superAdminGuard)
     {
+        _superAdminGuard = superAdminGuard;
         _userRepository = userRepository;
         _tenantRepository = tenantRepository;
         _userRoleRepository = userRoleRepository;
@@ -58,39 +62,22 @@ public sealed class MeQueryHandler :
             return null;
         }
 
-        MeTenantInfo? tenantInfo = null;
-        if (request.TenantId is not null)
+        // Only the super admin exists until banks and merchants become typed organisations.
+        // Any other account is refused rather than guessed, so nobody gets the wrong data scope.
+        if (!await _superAdminGuard.IsProtectedSuperAdminAsync(user.Id, cancellationToken))
         {
-            var tenant = await _tenantRepository.GetByIdAsync(request.TenantId.Value, cancellationToken);
-            if (tenant is null)
-            {
-                return null;
-            }
-
-            tenantInfo = new MeTenantInfo(tenant.Id, tenant.Name);
+            throw new ForbiddenAccessException("This account type is not available yet.");
         }
-
-        var roleIds = await ResolveRoleIdsAsync(request.UserId, request.TenantId, cancellationToken);
-
-        var roleNames = new List<string>();
-        foreach (var roleId in roleIds)
-        {
-            var role = await _roleRepository.GetByIdAsync(roleId, cancellationToken);
-            if (role is not null)
-            {
-                roleNames.Add(role.Name);
-            }
-        }
-
-        var permissions = await ResolveCompactPermissionsAsync(request.UserId, request.TenantId, cancellationToken);
-        var branches = await ResolveBranchesAsync(request.UserId, request.TenantId, cancellationToken);
 
         return new MeResponse(
-            new MeUserInfo(user.Id, user.Username, $"{user.FirstName} {user.LastName}"),
-            tenantInfo,
-            branches,
-            roleNames,
-            permissions);
+            user.Id,
+            $"{user.FirstName} {user.LastName}",
+            user.Email,
+            user.Username,
+            Role: "Super Admin",
+            UserType: "super-admin",
+            Organisation: null,
+            DashboardPermissions.All);
     }
 
     public async Task<IReadOnlyDictionary<string, int>> Handle(GetMyPermissionsQuery request, CancellationToken cancellationToken)
