@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using PermissionApp.Application.Features.Auth;
 using PermissionApp.Application.Features.Authorization;
+using PermissionApp.WebApi.Authentication;
 using PermissionApp.WebApi.Extensions;
 using PermissionApp.WebApi.RateLimiting;
 
@@ -16,11 +17,6 @@ namespace PermissionApp.WebApi.Controllers;
 [EnableRateLimiting(RateLimitPolicies.Auth)]
 public sealed class AuthController : ControllerBase
 {
-    // The refresh token lives only in this httpOnly cookie, which scripts can't read, and the
-    // browser sends it only to the auth endpoints below.
-    private const string RefreshCookieName = "refreshToken";
-    private const string RefreshCookiePath = "/api/v1/auth";
-
     private readonly IMediator _mediator;
     private readonly IValidator<LoginRequest> _loginRequestValidator;
     private readonly JwtSettings _jwtSettings;
@@ -66,7 +62,7 @@ public sealed class AuthController : ControllerBase
     [HttpPost("refresh")]
     public async Task<IActionResult> RefreshToken(CancellationToken cancellationToken)
     {
-        if (!Request.Cookies.TryGetValue(RefreshCookieName, out var refreshToken))
+        if (!Request.Cookies.TryGetValue(RefreshCookie.Name, out var refreshToken))
         {
             return Unauthorized(new { message = "Refresh token is missing." });
         }
@@ -128,7 +124,7 @@ public sealed class AuthController : ControllerBase
     [HttpPost("logout")]
     public async Task<IActionResult> Logout(CancellationToken cancellationToken)
     {
-        if (Request.Cookies.TryGetValue(RefreshCookieName, out var refreshToken))
+        if (Request.Cookies.TryGetValue(RefreshCookie.Name, out var refreshToken))
         {
             await _mediator.Send(new LogoutRequest(refreshToken), cancellationToken);
         }
@@ -138,20 +134,9 @@ public sealed class AuthController : ControllerBase
     }
 
     private void SetRefreshCookie(string refreshToken) =>
-        Response.Cookies.Append(RefreshCookieName, refreshToken, RefreshCookieOptions(
-            DateTimeOffset.UtcNow.AddDays(_jwtSettings.RefreshTokenExpirationDays)));
+        RefreshCookie.Set(Response, refreshToken, _jwtSettings.RefreshTokenExpirationDays);
 
-    private void DeleteRefreshCookie() =>
-        Response.Cookies.Delete(RefreshCookieName, RefreshCookieOptions(expires: null));
-
-    private static CookieOptions RefreshCookieOptions(DateTimeOffset? expires) => new()
-    {
-        HttpOnly = true,
-        Secure = true,
-        SameSite = SameSiteMode.Strict,
-        Path = RefreshCookiePath,
-        Expires = expires
-    };
+    private void DeleteRefreshCookie() => RefreshCookie.Delete(Response);
 
     public sealed record AccessTokenResponse(string AccessToken, DateTime ExpiresAt);
 }

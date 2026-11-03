@@ -28,6 +28,7 @@ public sealed class AuthHarness : IDisposable
     public LoginHandler Login { get; }
     public RefreshTokenHandler Refresh { get; }
     public LogoutHandler Logout { get; }
+    public ChangePasswordHandler ChangePassword { get; }
 
     public AuthHarness()
     {
@@ -54,6 +55,8 @@ public sealed class AuthHarness : IDisposable
         Login = new LoginHandler(users, userTenants, _permissions, refreshTokens, _hasher, tokens, access, Clock, jwt);
         Refresh = new RefreshTokenHandler(refreshTokens, users, _permissions, tokens, access, Clock, jwt);
         Logout = new LogoutHandler(refreshTokens);
+        ChangePassword = new ChangePasswordHandler(users, refreshTokens, _permissions, _hasher, tokens, access,
+            new EfTransactionRunner(Db), new EfAuditLog(Db), Clock, jwt);
     }
 
     /// <summary>A super admin: no tenant, but holds a role.</summary>
@@ -65,6 +68,13 @@ public sealed class AuthHarness : IDisposable
         await Db.SaveChangesAsync();
         _permissions.RoleCodesByUser[user.Id] = ["SUPER_ADMIN"];
         return user;
+    }
+
+    /// <summary>Gives the user an admin-made temporary password (still <see cref="Password"/>).</summary>
+    public async Task MakePasswordTemporaryAsync(User user)
+    {
+        user.SetTemporaryPassword(_hasher.HashPassword(user, Password));
+        await Db.SaveChangesAsync();
     }
 
     /// <summary>A user who belongs to one organisation (tenant) and has no global role.</summary>

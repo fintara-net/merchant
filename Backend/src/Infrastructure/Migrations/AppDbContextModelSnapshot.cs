@@ -486,6 +486,9 @@ namespace PermissionApp.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid?>("OrganisationId")
                         .HasColumnType("uuid");
 

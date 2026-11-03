@@ -104,7 +104,7 @@ public sealed class DashboardUserService
         {
             var user = new User(username, email, "pending", request.FirstName.Trim(), request.LastName.Trim(),
                 request.PhoneNumber, UserType.Bank, bank.Id, request.MiddleName?.Trim());
-            user.SetPasswordHash(_passwordHasher.HashPassword(user, temporaryPassword));
+            user.SetTemporaryPassword(_passwordHasher.HashPassword(user, temporaryPassword));
             user.SetActive(request.Status == StatusValues.Active);
             await _users.AddAsync(user, cancellationToken);
             await _userTenants.AddAsync(new UserTenant(user.Id, bank.Id, isDefault: true, isActive: true), cancellationToken);
@@ -181,7 +181,7 @@ public sealed class DashboardUserService
         var temporaryPassword = TemporaryPassword.Generate();
         await _transaction.RunAsync(async () =>
         {
-            user.SetPasswordHash(_passwordHasher.HashPassword(user, temporaryPassword));
+            user.SetTemporaryPassword(_passwordHasher.HashPassword(user, temporaryPassword));
             var now = _time.GetUtcNow().UtcDateTime;
             if (!user.IsLockedByAdmin && user.IsLockedAt(now))
             {

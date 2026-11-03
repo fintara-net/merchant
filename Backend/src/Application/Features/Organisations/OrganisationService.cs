@@ -123,7 +123,7 @@ public sealed class OrganisationService
             var login = new User(
                 username, email, "pending", request.Login.FirstName.Trim(), request.Login.LastName.Trim(),
                 request.PhoneNumber, UserType.Merchant, merchant.Id);
-            login.SetPasswordHash(_passwordHasher.HashPassword(login, temporaryPassword));
+            login.SetTemporaryPassword(_passwordHasher.HashPassword(login, temporaryPassword));
             await _users.AddAsync(login, cancellationToken);
             await _userTenants.AddAsync(new UserTenant(login.Id, merchant.Id, isDefault: true, isActive: true), cancellationToken);
             await _userRoles.AddAsync(new UserRole(login.Id, merchant.Id, merchantRole.Id), cancellationToken);

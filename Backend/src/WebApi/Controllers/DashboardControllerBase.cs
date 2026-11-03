@@ -55,6 +55,7 @@ public sealed class DashboardErrorsAttribute : ExceptionFilterAttribute
         IActionResult? result = context.Exception switch
         {
             ConflictException e => new ConflictObjectResult(new { message = e.Message, errors = e.FieldErrors }),
+            FieldErrorsException e => new BadRequestObjectResult(new { message = e.Message, errors = e.FieldErrors }),
             NotFoundException e => new NotFoundObjectResult(new { message = e.Message }),
             ForbiddenAccessException e => new ObjectResult(new { message = e.Message }) { StatusCode = StatusCodes.Status403Forbidden },
             _ => null

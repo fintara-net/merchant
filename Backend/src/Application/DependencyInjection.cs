@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<IValidator<CreateRoleRequestDto>, CreateRoleRequestValidator>();
         services.AddScoped<IValidator<UpdateRoleRequest>, UpdateRoleRequestValidator>();
         services.AddScoped<IValidator<LoginRequest>, LoginRequestValidator>();
+        services.AddScoped<IValidator<ChangePasswordBody>, ChangePasswordBodyValidator>();
 
         services.AddScoped<IEffectivePermissionsResolver, EffectivePermissionsResolver>();
         services.AddScoped<AccountAccess>();

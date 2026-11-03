@@ -11,7 +11,9 @@ public sealed record MeResponse(
     string UserType,
     /// <summary>The bank or merchant the user belongs to; null for the super admin.</summary>
     MeOrganisation? Organisation,
-    IReadOnlyList<string> Permissions
+    IReadOnlyList<string> Permissions,
+    /// <summary>True while the user still has a temporary password and must choose their own.</summary>
+    bool MustChangePassword
 );
 
 public sealed record MeOrganisation(Guid Id, string Name);

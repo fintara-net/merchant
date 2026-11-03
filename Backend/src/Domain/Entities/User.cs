@@ -154,6 +154,26 @@ public sealed class User: BaseEntity
         PasswordHash = newPasswordHash;
     }
 
+    /// <summary>
+    /// True after an admin set a temporary password (new login or reset). The user can only
+    /// change their password until they replace it with their own.
+    /// </summary>
+    public bool MustChangePassword { get; private set; }
+
+    /// <summary>A password made by an admin: the user must replace it at the next sign-in.</summary>
+    public void SetTemporaryPassword(string passwordHash)
+    {
+        SetPasswordHash(passwordHash);
+        MustChangePassword = true;
+    }
+
+    /// <summary>A password the user chose themselves.</summary>
+    public void ChangePassword(string passwordHash)
+    {
+        SetPasswordHash(passwordHash);
+        MustChangePassword = false;
+    }
+
     public const int MaxFailedLoginAttempts = 5;
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
 

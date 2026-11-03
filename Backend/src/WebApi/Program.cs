@@ -1,3 +1,4 @@
+using PermissionApp.WebApi.Authentication;
 using Serilog;
 using PermissionApp.Application;
 using PermissionApp.Infrastructure;
@@ -233,6 +234,7 @@ try
     app.UseRateLimiter();
 
     app.UseAuthentication();
+    app.UsePasswordChangeGate();
     app.UseAuthorization();
 
     app.MapControllers();

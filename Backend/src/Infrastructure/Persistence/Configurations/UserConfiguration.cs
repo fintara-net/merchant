@@ -71,6 +71,9 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.Property(u => u.LockedUntil);
 
+        builder.Property(u => u.MustChangePassword)
+            .IsRequired();
+
         builder.Property(u => u.LastLoginAt);
 
     }

@@ -30,6 +30,11 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
             claims.Add(new Claim("tenant_id", tenantId.Value.ToString()));
         }
 
+        if (user.MustChangePassword)
+        {
+            claims.Add(new Claim(AuthClaims.MustChangePassword, "true"));
+        }
+
         foreach (var roleCode in roleCodes)
         {
             claims.Add(new Claim("role", roleCode));
