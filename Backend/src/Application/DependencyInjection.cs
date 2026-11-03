@@ -10,7 +10,8 @@ using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Branches;
 using PermissionApp.Application.Features.Permissions;
 using PermissionApp.Application.Features.Roles;
-using PermissionApp.Application.Features.Tenants;
+using PermissionApp.Application.Features.Organisations;
+using PermissionApp.Application.Features.Transactions;
 using PermissionApp.Application.Features.Users;
 using PermissionApp.Application.Logging;
 using PermissionApp.Domain.Entities;
@@ -27,19 +28,25 @@ public static class DependencyInjection
             cfg.AddOpenBehavior(typeof(LoggingBehavior<,>));
         });
 
-        services.AddScoped<IValidator<CreateTenantRequestDto>, CreateTenantRequestValidator>();
-        services.AddScoped<IValidator<UpdateTenantRequest>, UpdateTenantRequestValidator>();
         services.AddScoped<IValidator<CreatePermissionRequestDto>, CreatePermissionRequestValidator>();
         services.AddScoped<IValidator<CreateBranchRequestDto>, CreateBranchRequestValidator>();
         services.AddScoped<IValidator<UpdateBranchRequest>, UpdateBranchRequestValidator>();
         services.AddScoped<IValidator<CreateRoleRequestDto>, CreateRoleRequestValidator>();
         services.AddScoped<IValidator<UpdateRoleRequest>, UpdateRoleRequestValidator>();
-        services.AddScoped<IValidator<CreateUserRequestDto>, CreateUserRequestValidator>();
-        services.AddScoped<IValidator<UpdateUserRequest>, UpdateUserRequestValidator>();
         services.AddScoped<IValidator<LoginRequest>, LoginRequestValidator>();
 
         services.AddScoped<IEffectivePermissionsResolver, EffectivePermissionsResolver>();
         services.AddScoped<AccountAccess>();
+
+        // Dashboard features
+        services.AddScoped<OrganisationService>();
+        services.AddScoped<DashboardUserService>();
+        services.AddScoped<TransactionService>();
+        services.AddScoped<IValidator<IssuingBankRequest>, IssuingBankRequestValidator>();
+        services.AddScoped<IValidator<MerchantRequest>, MerchantRequestValidator>();
+        services.AddScoped<IValidator<CreateMerchantRequest>, CreateMerchantRequestValidator>();
+        services.AddScoped<IValidator<CreateDashboardUserRequest>, CreateDashboardUserRequestValidator>();
+        services.AddScoped<IValidator<UpdateDashboardUserRequest>, UpdateDashboardUserRequestValidator>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IPermissionService, PermissionService>();
         services.AddScoped<ISuperAdminGuard, SuperAdminGuard>();

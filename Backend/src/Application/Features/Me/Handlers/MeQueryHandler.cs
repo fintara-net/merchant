@@ -28,7 +28,6 @@ public sealed class MeQueryHandler :
     private readonly IMenuRepository _menuRepository;
     private readonly IEffectivePermissionsResolver _effectivePermissionsResolver;
     private readonly ILoggerHelper _loggerHelper;
-    private readonly ISuperAdminGuard _superAdminGuard;
 
     public MeQueryHandler(
         IUserRepository userRepository,
@@ -39,10 +38,8 @@ public sealed class MeQueryHandler :
         IBranchRepository branchRepository,
         IMenuRepository menuRepository,
         IEffectivePermissionsResolver effectivePermissionsResolver,
-        ILoggerHelper loggerHelper,
-        ISuperAdminGuard superAdminGuard)
+        ILoggerHelper loggerHelper)
     {
-        _superAdminGuard = superAdminGuard;
         _userRepository = userRepository;
         _tenantRepository = tenantRepository;
         _userRoleRepository = userRoleRepository;
@@ -62,22 +59,37 @@ public sealed class MeQueryHandler :
             return null;
         }
 
-        // Only the super admin exists until banks and merchants become typed organisations.
-        // Any other account is refused rather than guessed, so nobody gets the wrong data scope.
-        if (!await _superAdminGuard.IsProtectedSuperAdminAsync(user.Id, cancellationToken))
+        // Bank and merchant users always belong to an organisation; refuse anything else
+        // rather than guess, so nobody gets the wrong data scope.
+        MeOrganisation? organisation = null;
+        if (user.Type != UserType.SuperAdmin)
         {
-            throw new ForbiddenAccessException("This account type is not available yet.");
+            var tenant = user.OrganisationId is { } orgId
+                ? await _tenantRepository.GetByIdAsync(orgId, cancellationToken)
+                : null;
+            if (tenant is null)
+            {
+                throw new ForbiddenAccessException("This account has no organisation.");
+            }
+            organisation = new MeOrganisation(tenant.Id, tenant.Name);
         }
+
+        var permissions = await _effectivePermissionsResolver.ResolveAsync(user.Id, request.TenantId, cancellationToken);
 
         return new MeResponse(
             user.Id,
-            $"{user.FirstName} {user.LastName}",
+            string.Join(' ', new[] { user.FirstName, user.MiddleName, user.LastName }.Where(n => !string.IsNullOrWhiteSpace(n))),
             user.Email,
             user.Username,
-            Role: "Super Admin",
-            UserType: "super-admin",
-            Organisation: null,
-            DashboardPermissions.All);
+            Role: user.Type switch
+            {
+                UserType.SuperAdmin => "Super Admin",
+                UserType.Bank => "Bank",
+                _ => "Merchant"
+            },
+            UserType: UserTypeNames.Of(user.Type),
+            organisation,
+            DashboardPermissions.FromGrants(permissions));
     }
 
     public async Task<IReadOnlyDictionary<string, int>> Handle(GetMyPermissionsQuery request, CancellationToken cancellationToken)

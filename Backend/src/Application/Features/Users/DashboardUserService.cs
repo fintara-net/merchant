@@ -1,0 +1,241 @@
+using Microsoft.AspNetCore.Identity;
+using PermissionApp.Application.Common;
+using PermissionApp.Application.Features.Auth;
+using PermissionApp.Application.Features.Authorization;
+using PermissionApp.Application.Features.Organisations;
+using PermissionApp.Application.Features.Roles;
+using PermissionApp.Application.Features.Tenants;
+using PermissionApp.Domain.Entities;
+using PermissionApp.Domain.Enums;
+
+namespace PermissionApp.Application.Features.Users;
+
+/// <summary>
+/// Users page rules:
+/// - Bank and merchant users only ever see their own organisation's users.
+/// - Only the super admin changes anything (enforced by permissions on the endpoints, and
+///   again here).
+/// - No new super admins; the seeded one can't be locked or deactivated.
+/// - A user's type and organisation never change after creation.
+/// </summary>
+public sealed class DashboardUserService
+{
+    private const int MaxPageSize = 100;
+
+    private readonly IUserRepository _users;
+    private readonly ITenantRepository _tenants;
+    private readonly IUserTenantRepository _userTenants;
+    private readonly IUserRoleRepository _userRoles;
+    private readonly IRoleRepository _roles;
+    private readonly IRefreshTokenRepository _refreshTokens;
+    private readonly ISuperAdminGuard _superAdminGuard;
+    private readonly IPasswordHasher<User> _passwordHasher;
+    private readonly ITransactionRunner _transaction;
+    private readonly IAuditLog _audit;
+    private readonly TimeProvider _time;
+
+    public DashboardUserService(
+        IUserRepository users,
+        ITenantRepository tenants,
+        IUserTenantRepository userTenants,
+        IUserRoleRepository userRoles,
+        IRoleRepository roles,
+        IRefreshTokenRepository refreshTokens,
+        ISuperAdminGuard superAdminGuard,
+        IPasswordHasher<User> passwordHasher,
+        ITransactionRunner transaction,
+        IAuditLog audit,
+        TimeProvider time)
+    {
+        _users = users;
+        _tenants = tenants;
+        _userTenants = userTenants;
+        _userRoles = userRoles;
+        _roles = roles;
+        _refreshTokens = refreshTokens;
+        _superAdminGuard = superAdminGuard;
+        _passwordHasher = passwordHasher;
+        _transaction = transaction;
+        _audit = audit;
+        _time = time;
+    }
+
+    public async Task<DashboardUserPage> ListAsync(
+        Guid callerId, string? type, Guid? merchantId, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var caller = await GetCallerAsync(callerId, cancellationToken);
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+
+        // Bank and merchant users are pinned to their own organisation, whatever they ask for
+        Guid? organisationId = caller.Type == UserType.SuperAdmin ? merchantId : caller.OrganisationId;
+
+        var result = await _users.SearchAsync(new UserSearch(UserTypeNames.Parse(type), organisationId, page, pageSize), cancellationToken);
+        var protectedId = await GetProtectedSuperAdminIdAsync(result.Items, cancellationToken);
+        var items = result.Items.Select(u => ToResponse(u, u.Id == protectedId)).ToList();
+        return new DashboardUserPage(items, page, pageSize, result.Total, result.ActiveCount);
+    }
+
+    public async Task<CreatedDashboardUserResponse> CreateAsync(Guid callerId, CreateDashboardUserRequest request, CancellationToken cancellationToken)
+    {
+        await RequireSuperAdminAsync(callerId, cancellationToken);
+
+        // Only bank users are created here (the validator says so too; this is the backstop)
+        if (UserTypeNames.Parse(request.UserType) != UserType.Bank || request.BankId is null)
+        {
+            throw new ForbiddenAccessException("Only bank users can be created here.");
+        }
+
+        var bank = await _tenants.GetByIdAsync(request.BankId.Value, cancellationToken);
+        if (bank is null || bank.Type != TenantType.Bank)
+        {
+            throw new ConflictException(new Dictionary<string, string> { ["bankId"] = "Select an existing bank" });
+        }
+
+        var email = request.Email.Trim().ToLowerInvariant();
+        var username = request.Username.Trim();
+        await CheckUniqueAsync(username, email, exceptId: null, cancellationToken);
+
+        var bankRole = await _roles.GetByCodeAsync(DashboardRoles.Bank, tenantId: null, cancellationToken)
+            ?? throw new InvalidOperationException("The bank role has not been seeded.");
+        var temporaryPassword = TemporaryPassword.Generate();
+
+        var user = await _transaction.RunAsync(async () =>
+        {
+            var user = new User(username, email, "pending", request.FirstName.Trim(), request.LastName.Trim(),
+                request.PhoneNumber, UserType.Bank, bank.Id, request.MiddleName?.Trim());
+            user.SetPasswordHash(_passwordHasher.HashPassword(user, temporaryPassword));
+            user.SetActive(request.Status == StatusValues.Active);
+            await _users.AddAsync(user, cancellationToken);
+            await _userTenants.AddAsync(new UserTenant(user.Id, bank.Id, isDefault: true, isActive: true), cancellationToken);
+            await _userRoles.AddAsync(new UserRole(user.Id, bank.Id, bankRole.Id), cancellationToken);
+
+            await _audit.WriteAsync(callerId, "user.created", "User", user.Id,
+                new { user.Username, user.Email, Type = UserTypeNames.Bank, BankId = bank.Id, request.Status }, cancellationToken);
+            return user;
+        }, cancellationToken);
+
+        return new CreatedDashboardUserResponse(ToResponse(user, isProtected: false), temporaryPassword);
+    }
+
+    public async Task<DashboardUserResponse> UpdateAsync(Guid callerId, Guid id, UpdateDashboardUserRequest request, CancellationToken cancellationToken)
+    {
+        await RequireSuperAdminAsync(callerId, cancellationToken);
+        var user = await GetUserAsync(id, cancellationToken);
+        var isProtected = await _superAdminGuard.IsProtectedSuperAdminAsync(user.Id, cancellationToken);
+        var active = request.Status == StatusValues.Active;
+        if (isProtected && !active)
+        {
+            throw new ForbiddenAccessException("The main super admin can't be deactivated.");
+        }
+
+        var email = request.Email.Trim().ToLowerInvariant();
+        var username = request.Username.Trim();
+        await CheckUniqueAsync(username, email, exceptId: user.Id, cancellationToken);
+
+        var wasActive = user.Status == UserStatus.Active;
+        user.UpdateDetails(username, email, request.FirstName.Trim(), request.MiddleName?.Trim(), request.LastName.Trim(), request.PhoneNumber);
+        user.SetActive(active);
+        await _users.UpdateAsync(user, cancellationToken);
+        if (wasActive && !active)
+        {
+            await _refreshTokens.RevokeAllActiveForUserAsync(user.Id, cancellationToken);
+        }
+
+        await _audit.WriteAsync(callerId, "user.updated", "User", user.Id,
+            new { user.Username, user.Email, user.FirstName, user.MiddleName, user.LastName, user.PhoneNumber, request.Status }, cancellationToken);
+        return ToResponse(user, isProtected);
+    }
+
+    public Task<DashboardUserResponse> LockAsync(Guid callerId, Guid id, CancellationToken cancellationToken) =>
+        ChangeAsync(callerId, id, "user.locked", "locked", user => user.LockIndefinitely(), signOut: true, cancellationToken);
+
+    public Task<DashboardUserResponse> UnlockAsync(Guid callerId, Guid id, CancellationToken cancellationToken) =>
+        ChangeAsync(callerId, id, "user.unlocked", "unlocked", user =>
+        {
+            var now = _time.GetUtcNow().UtcDateTime;
+            if (user.IsLockedAt(now)) user.Unlock(now);
+        }, signOut: false, cancellationToken);
+
+    public Task<DashboardUserResponse> ActivateAsync(Guid callerId, Guid id, CancellationToken cancellationToken) =>
+        ChangeAsync(callerId, id, "user.activated", "activated", user => user.SetActive(true), signOut: false, cancellationToken);
+
+    public Task<DashboardUserResponse> DeactivateAsync(Guid callerId, Guid id, CancellationToken cancellationToken) =>
+        ChangeAsync(callerId, id, "user.deactivated", "deactivated", user => user.SetActive(false), signOut: true, cancellationToken);
+
+    private async Task<DashboardUserResponse> ChangeAsync(
+        Guid callerId, Guid id, string action, string verb, Action<User> change, bool signOut, CancellationToken cancellationToken)
+    {
+        await RequireSuperAdminAsync(callerId, cancellationToken);
+        var user = await GetUserAsync(id, cancellationToken);
+        var isProtected = await _superAdminGuard.IsProtectedSuperAdminAsync(user.Id, cancellationToken);
+        if (isProtected)
+        {
+            throw new ForbiddenAccessException($"The main super admin can't be {verb}.");
+        }
+
+        change(user);
+        await _users.UpdateAsync(user, cancellationToken);
+        if (signOut)
+        {
+            await _refreshTokens.RevokeAllActiveForUserAsync(user.Id, cancellationToken);
+        }
+
+        await _audit.WriteAsync(callerId, action, "User", user.Id, new { user.Username }, cancellationToken);
+        return ToResponse(user, isProtected);
+    }
+
+    private async Task CheckUniqueAsync(string username, string email, Guid? exceptId, CancellationToken cancellationToken)
+    {
+        var check = new DuplicateCheck();
+        await check.AddIfAsync(_users.IsUsernameTakenAsync(username, exceptId, cancellationToken),
+            "username", "This username is already taken");
+        await check.AddIfAsync(_users.IsEmailTakenAsync(email, exceptId, cancellationToken),
+            "email", "A user with this email already exists");
+        check.ThrowIfAny();
+    }
+
+    private async Task<User> GetCallerAsync(Guid callerId, CancellationToken cancellationToken) =>
+        await _users.GetByIdAsync(callerId, cancellationToken)
+        ?? throw new ForbiddenAccessException("Unknown user.");
+
+    private async Task RequireSuperAdminAsync(Guid callerId, CancellationToken cancellationToken)
+    {
+        var caller = await GetCallerAsync(callerId, cancellationToken);
+        if (caller.Type != UserType.SuperAdmin)
+        {
+            throw new ForbiddenAccessException("Only the super admin can change users.");
+        }
+    }
+
+    private async Task<User> GetUserAsync(Guid id, CancellationToken cancellationToken) =>
+        await _users.GetByIdAsync(id, cancellationToken)
+        ?? throw new NotFoundException("User not found.");
+
+    private async Task<Guid?> GetProtectedSuperAdminIdAsync(IEnumerable<User> users, CancellationToken cancellationToken)
+    {
+        foreach (var user in users.Where(u => u.Type == UserType.SuperAdmin))
+        {
+            if (await _superAdminGuard.IsProtectedSuperAdminAsync(user.Id, cancellationToken))
+            {
+                return user.Id;
+            }
+        }
+        return null;
+    }
+
+    private DashboardUserResponse ToResponse(User user, bool isProtected) => new(
+        user.Id,
+        user.Username,
+        user.FirstName,
+        user.MiddleName,
+        user.LastName,
+        user.PhoneNumber ?? "",
+        user.Email,
+        UserTypeNames.Of(user.Type),
+        user.Type == UserType.Bank ? user.OrganisationId : null,
+        user.Type == UserType.Merchant ? user.OrganisationId : null,
+        user.Status == UserStatus.Active ? StatusValues.Active : StatusValues.Inactive,
+        user.IsLockedAt(_time.GetUtcNow().UtcDateTime),
+        isProtected);
+}

@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Auth;
+using PermissionApp.Application.Features.Transactions;
+using PermissionApp.Infrastructure.Transactions;
 using PermissionApp.Application.Features.Branches;
 using PermissionApp.Application.Features.LogLevelSettings;
 using PermissionApp.Application.Features.Menus;
@@ -39,6 +42,12 @@ public static class DependencyInjection
         services.AddScoped<ILogLevelSettingsRepository, EfLogLevelSettingsRepository>();
 
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
+
+        services.AddScoped<ITransactionRunner, EfTransactionRunner>();
+        services.AddScoped<IAuditLog, EfAuditLog>();
+
+        // Swap for the external transactions API client once it is available
+        services.AddScoped<ITransactionSource, NotConfiguredTransactionSource>();
 
         return services;
     }

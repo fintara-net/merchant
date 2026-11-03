@@ -1,3 +1,6 @@
+using PermissionApp.Application.Features.Authorization;
+using PermissionApp.Domain.Enums;
+
 namespace PermissionApp.Application.Features.Me;
 
 /// <summary>
@@ -27,4 +30,28 @@ public static class DashboardPermissions
         UsersRead,
         UsersManage
     ];
+
+    private const PermissionAction AnyChange = PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete;
+
+    /// <summary>
+    /// Turns resource bitmasks ({ "merchants": Read|Update }) into the names the dashboard
+    /// checks ("merchants:read", "merchants:manage"). Any change bit means "manage".
+    /// </summary>
+    public static IReadOnlyList<string> FromGrants(IReadOnlyDictionary<string, PermissionAction> grants)
+    {
+        var names = new List<string>();
+        bool Has(string resource, PermissionAction action) =>
+            grants.TryGetValue(resource, out var mask) && (mask & action) != 0;
+
+        if (Has(DashboardResources.Dashboard, PermissionAction.Read)) names.Add(DashboardView);
+        if (Has(DashboardResources.Transactions, PermissionAction.Read)) names.Add(TransactionsRead);
+        if (Has(DashboardResources.Transactions, PermissionAction.Export)) names.Add(TransactionsExport);
+        if (Has(DashboardResources.IssuingBanks, PermissionAction.Read)) names.Add(IssuingBanksRead);
+        if (Has(DashboardResources.IssuingBanks, AnyChange)) names.Add(IssuingBanksManage);
+        if (Has(DashboardResources.Merchants, PermissionAction.Read)) names.Add(MerchantsRead);
+        if (Has(DashboardResources.Merchants, AnyChange)) names.Add(MerchantsManage);
+        if (Has(DashboardResources.Users, PermissionAction.Read)) names.Add(UsersRead);
+        if (Has(DashboardResources.Users, AnyChange)) names.Add(UsersManage);
+        return names;
+    }
 }

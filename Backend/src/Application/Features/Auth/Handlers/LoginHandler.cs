@@ -100,6 +100,6 @@ public sealed class LoginHandler : IRequestHandler<LoginRequest, LoginResult>
         return new LoginResult(accessToken, rawRefreshToken, accessTokenExpiresAt, user.Id, tenantId);
     }
 
-    private static readonly User DummyUser = new("dummy", "dummy@invalid", "x", "x", "x", null);
+    private static readonly User DummyUser = new("dummy", "dummy@invalid", "x", "x", "x", null, Domain.Enums.UserType.SuperAdmin, null);
     private static readonly string DummyHash = new PasswordHasher<User>().HashPassword(DummyUser, "dummy-password");
 }
