@@ -74,4 +74,10 @@ public sealed class UsersController : DashboardControllerBase
     [RequirePermission(DashboardResources.Users, PermissionAction.Update)]
     public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken) =>
         Ok(await _users.DeactivateAsync(CallerId, id, cancellationToken));
+
+    /// <summary>Sets a new temporary password (returned once) and signs the user out everywhere.</summary>
+    [HttpPost("{id:guid}/reset-password")]
+    [RequirePermission(DashboardResources.Users, PermissionAction.Update)]
+    public async Task<IActionResult> ResetPassword(Guid id, CancellationToken cancellationToken) =>
+        Ok(await _users.ResetPasswordAsync(CallerId, id, cancellationToken));
 }

@@ -163,6 +163,39 @@ public sealed class DashboardUserService
     public Task<DashboardUserResponse> DeactivateAsync(Guid callerId, Guid id, CancellationToken cancellationToken) =>
         ChangeAsync(callerId, id, "user.deactivated", "deactivated", user => user.SetActive(false), signOut: true, cancellationToken);
 
+    /// <summary>
+    /// Replaces the user's password with a new temporary one and signs them out everywhere.
+    /// The password is returned once for the admin to pass on; only its hash is stored.
+    /// A lockout from wrong passwords is cleared, but an admin lock stays.
+    /// </summary>
+    public async Task<CreatedDashboardUserResponse> ResetPasswordAsync(Guid callerId, Guid id, CancellationToken cancellationToken)
+    {
+        await RequireSuperAdminAsync(callerId, cancellationToken);
+        var user = await GetUserAsync(id, cancellationToken);
+        // The main super admin's password is managed through configuration, not this page
+        if (await _superAdminGuard.IsProtectedSuperAdminAsync(user.Id, cancellationToken))
+        {
+            throw new ForbiddenAccessException("The main super admin's password can't be reset here.");
+        }
+
+        var temporaryPassword = TemporaryPassword.Generate();
+        await _transaction.RunAsync(async () =>
+        {
+            user.SetPasswordHash(_passwordHasher.HashPassword(user, temporaryPassword));
+            var now = _time.GetUtcNow().UtcDateTime;
+            if (!user.IsLockedByAdmin && user.IsLockedAt(now))
+            {
+                user.Unlock(now);
+            }
+            await _users.UpdateAsync(user, cancellationToken);
+            await _refreshTokens.RevokeAllActiveForUserAsync(user.Id, cancellationToken);
+            await _audit.WriteAsync(callerId, "user.password_reset", "User", user.Id, new { user.Username }, cancellationToken);
+            return user;
+        }, cancellationToken);
+
+        return new CreatedDashboardUserResponse(ToResponse(user, isProtected: false), temporaryPassword);
+    }
+
     private async Task<DashboardUserResponse> ChangeAsync(
         Guid callerId, Guid id, string action, string verb, Action<User> change, bool signOut, CancellationToken cancellationToken)
     {

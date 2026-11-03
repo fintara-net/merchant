@@ -117,10 +117,15 @@ public sealed class User: BaseEntity
     /// <summary>The dashboard only knows active and inactive.</summary>
     public void SetActive(bool active) => ChangeStatus(active ? UserStatus.Active : UserStatus.Deactivated);
 
+    private static readonly DateTime IndefiniteLockEnd = new(9999, 12, 31, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>Locked by an admin, as opposed to a timed lockout after wrong passwords.</summary>
+    public bool IsLockedByAdmin => LockedUntil == IndefiniteLockEnd;
+
     /// <summary>Locks the account until an admin unlocks it (no automatic end).</summary>
     public void LockIndefinitely()
     {
-        LockedUntil = new DateTime(9999, 12, 31, 0, 0, 0, DateTimeKind.Utc);
+        LockedUntil = IndefiniteLockEnd;
         FailedLoginAttempts = 0;
     }
 
