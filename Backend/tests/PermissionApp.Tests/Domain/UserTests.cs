@@ -7,7 +7,7 @@ public class UserTests
 {
     private static readonly DateTime Now = new(2026, 11, 2, 10, 0, 0, DateTimeKind.Utc);
 
-    private static User NewUser() => new("admin", "admin@fintara.test", "hash", "Super", "Admin", null);
+    private static User NewUser() => new("admin", "admin@fintara.test", "hash", "Super", "Admin", null, UserType.SuperAdmin, null);
 
     private static void FailTimes(User user, int times, DateTime at)
     {

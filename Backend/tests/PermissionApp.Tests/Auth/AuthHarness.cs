@@ -59,7 +59,7 @@ public sealed class AuthHarness : IDisposable
     /// <summary>A super admin: no tenant, but holds a role.</summary>
     public async Task<User> AddSuperAdminAsync(string username = "admin", string email = "admin@fintara.test")
     {
-        var user = new User(username, email, "placeholder", "Super", "Admin", null);
+        var user = new User(username, email, "placeholder", "Super", "Admin", null, UserType.SuperAdmin, null);
         user.SetPasswordHash(_hasher.HashPassword(user, Password));
         Db.Users.Add(user);
         await Db.SaveChangesAsync();
@@ -70,8 +70,8 @@ public sealed class AuthHarness : IDisposable
     /// <summary>A user who belongs to one organisation (tenant) and has no global role.</summary>
     public async Task<(User User, Tenant Tenant, UserTenant Membership)> AddTenantUserAsync()
     {
-        var tenant = new Tenant("Nabil Bank Limited", "NABIL", null);
-        var user = new User("nabil.ops", "ops@nabil.test", "placeholder", "Nabil", "Ops", null);
+        var tenant = Tenant.CreateBank("Nabil Bank Limited", "NARBNPKA");
+        var user = new User("nabil.ops", "ops@nabil.test", "placeholder", "Nabil", "Ops", null, UserType.Bank, tenant.Id);
         user.SetPasswordHash(_hasher.HashPassword(user, Password));
         Db.Tenants.Add(tenant);
         Db.Users.Add(user);
