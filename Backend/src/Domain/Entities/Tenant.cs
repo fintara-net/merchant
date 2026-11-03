@@ -22,6 +22,21 @@ public sealed class Tenant: BaseEntity
         Status = TenantStatus.Active;
     }
 
+    /// <summary>Bank or merchant. Fixed once the organisation exists.</summary>
+    public TenantType Type { get; private set; }
+
+    /// <summary>Banks only: SWIFT/BIC code, also used as the tenant code.</summary>
+    public string? SwiftCode { get; private set; }
+
+    /// <summary>Merchants only: Nepal PAN/VAT number.</summary>
+    public string? PanNumber { get; private set; }
+
+    /// <summary>Merchants only.</summary>
+    public string? PhoneNumber { get; private set; }
+
+    /// <summary>Merchants only.</summary>
+    public string? Email { get; private set; }
+
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;
     public string? Description { get; private set; }
@@ -42,6 +57,59 @@ public sealed class Tenant: BaseEntity
         Code = code;
 
         Description = description;
+    }
+
+    public static Tenant CreateBank(string name, string swiftCode)
+    {
+        var bank = new Tenant(name, swiftCode, description: null) { Type = TenantType.Bank };
+        bank.SwiftCode = swiftCode;
+        return bank;
+    }
+
+    public void UpdateBank(string name, string swiftCode)
+    {
+        EnsureType(TenantType.Bank);
+        UpdateDetails(name, swiftCode, Description);
+        SwiftCode = swiftCode;
+    }
+
+    /// <param name="merchantCode">Fintara's own merchant id, e.g. "MER00012"; used as the tenant code.</param>
+    public static Tenant CreateMerchant(string name, string merchantCode, string panNumber, string phoneNumber, string email)
+    {
+        var merchant = new Tenant(name, merchantCode, description: null) { Type = TenantType.Merchant };
+        merchant.SetMerchantContact(panNumber, phoneNumber, email);
+        return merchant;
+    }
+
+    public void UpdateMerchant(string name, string merchantCode, string panNumber, string phoneNumber, string email)
+    {
+        EnsureType(TenantType.Merchant);
+        UpdateDetails(name, merchantCode, Description);
+        SetMerchantContact(panNumber, phoneNumber, email);
+    }
+
+    /// <summary>The dashboard only knows active and inactive.</summary>
+    public void SetActive(bool active)
+    {
+        if (active) Activate(); else Deactivate();
+    }
+
+    private void SetMerchantContact(string panNumber, string phoneNumber, string email)
+    {
+        if (string.IsNullOrWhiteSpace(panNumber)) throw new ArgumentException("PAN number is required.", nameof(panNumber));
+        if (string.IsNullOrWhiteSpace(phoneNumber)) throw new ArgumentException("Phone number is required.", nameof(phoneNumber));
+        if (string.IsNullOrWhiteSpace(email)) throw new ArgumentException("Email is required.", nameof(email));
+        PanNumber = panNumber;
+        PhoneNumber = phoneNumber;
+        Email = email;
+    }
+
+    private void EnsureType(TenantType expected)
+    {
+        if (Type != expected)
+        {
+            throw new InvalidOperationException($"This organisation is not a {expected}.");
+        }
     }
 
     public void Suspend() => ChangeStatus(TenantStatus.Suspended);

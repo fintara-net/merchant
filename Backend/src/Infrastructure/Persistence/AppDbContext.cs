@@ -22,6 +22,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Menu> Menus => Set<Menu>();
     public DbSet<LogLevelSetting> LogLevelSettings => Set<LogLevelSetting>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

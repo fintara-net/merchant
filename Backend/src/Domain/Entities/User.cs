@@ -5,8 +5,33 @@ namespace PermissionApp.Domain.Entities;
 
 public sealed class User: BaseEntity
 {
-    public User(string username, string email, string passwordHash, string firstName, string lastName, string? phoneNumber)
+    // For EF Core
+    private User() { }
+
+    public User(
+        string username,
+        string email,
+        string passwordHash,
+        string firstName,
+        string lastName,
+        string? phoneNumber,
+        UserType type,
+        Guid? organisationId,
+        string? middleName = null)
     {
+        // A super admin belongs to no organisation; bank and merchant users belong to exactly one.
+        if (type == UserType.SuperAdmin && organisationId is not null)
+        {
+            throw new ArgumentException("A super admin cannot belong to an organisation.", nameof(organisationId));
+        }
+        if (type != UserType.SuperAdmin && (organisationId is null || organisationId == Guid.Empty))
+        {
+            throw new ArgumentException("Bank and merchant users must belong to an organisation.", nameof(organisationId));
+        }
+        Type = type;
+        OrganisationId = organisationId;
+        MiddleName = string.IsNullOrWhiteSpace(middleName) ? null : middleName;
+
         if(string.IsNullOrWhiteSpace(username))
         {
             throw new ArgumentException("Username cannot be null or empty.", nameof(username));
@@ -40,11 +65,18 @@ public sealed class User: BaseEntity
         PhoneNumber = phoneNumber;
         Status = UserStatus.Active;
     }
+    /// <summary>Fixed at creation: decides whose data the user sees.</summary>
+    public UserType Type { get; private set; }
+
+    /// <summary>The bank or merchant (tenant) the user belongs to; null for the super admin. Fixed at creation.</summary>
+    public Guid? OrganisationId { get; private set; }
+
     public string Username { get; private set; } = null!;
     public string Email { get; private set; } = null!;
     public string PasswordHash { get; private set; } = null!;
     public string FirstName { get; private set; } = null!;
     public string LastName { get; private set; } = null!;
+    public string? MiddleName { get; private set; }
     public string? PhoneNumber { get; private set; }
     public int FailedLoginAttempts { get; private set; }
     /// <summary>Set after too many wrong passwords; the account unlocks by itself once this time passes.</summary>
@@ -52,8 +84,15 @@ public sealed class User: BaseEntity
     public DateTime? LastLoginAt { get; private set; }
     public UserStatus Status { get; private set; }
 
-    public void UpdateDetails(string email, string firstName, string lastName, string? phoneNumber)
+    public void UpdateDetails(string username, string email, string firstName, string? middleName, string lastName, string? phoneNumber)
     {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            throw new ArgumentException("Username cannot be null or empty.", nameof(username));
+        }
+        Username = username;
+        MiddleName = string.IsNullOrWhiteSpace(middleName) ? null : middleName;
+
         if (string.IsNullOrWhiteSpace(email))
         {
             throw new ArgumentException("Email cannot be null or empty.", nameof(email));
@@ -73,6 +112,16 @@ public sealed class User: BaseEntity
         LastName = lastName;
 
         PhoneNumber = phoneNumber;
+    }
+
+    /// <summary>The dashboard only knows active and inactive.</summary>
+    public void SetActive(bool active) => ChangeStatus(active ? UserStatus.Active : UserStatus.Deactivated);
+
+    /// <summary>Locks the account until an admin unlocks it (no automatic end).</summary>
+    public void LockIndefinitely()
+    {
+        LockedUntil = new DateTime(9999, 12, 31, 0, 0, 0, DateTimeKind.Utc);
+        FailedLoginAttempts = 0;
     }
 
     public void Suspend() => ChangeStatus(UserStatus.Suspended);

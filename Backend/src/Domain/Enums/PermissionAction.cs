@@ -8,8 +8,9 @@ public enum PermissionAction
     Read = 1 << 1, // 2
     Update = 1 << 2, // 4
     Delete = 1 << 3, // 8
+    Export = 1 << 4, // 16
 
-    // Next action ever added goes here as 1 << 4, then 1 << 5, etc. Never reorder,
+    // Next action ever added goes here as 1 << 5, then 1 << 6, etc. Never reorder,
     // remove, or reuse an existing bit - already-persisted RolePermission rows depend
     // on these exact positions (same reason chmod's "4" has never changed meaning).
 

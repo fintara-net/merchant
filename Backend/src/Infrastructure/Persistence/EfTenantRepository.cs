@@ -1,3 +1,4 @@
+using PermissionApp.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using PermissionApp.Application.Features.Tenants;
 using PermissionApp.Domain.Entities;
@@ -27,6 +28,25 @@ public sealed class EfTenantRepository : ITenantRepository
     public async Task<IReadOnlyList<Tenant>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         return await _dbContext.Tenants.ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Tenant>> GetByTypeAsync(TenantType type, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Tenants.Where(t => t.Type == type).ToListAsync(cancellationToken);
+    }
+
+    public async Task<bool> IsCodeTakenAsync(string code, Guid? exceptTenantId = null, CancellationToken cancellationToken = default)
+    {
+        var value = code.Trim().ToLowerInvariant();
+        return await _dbContext.Tenants.AnyAsync(
+            t => t.Code.ToLower() == value && t.Id != exceptTenantId, cancellationToken);
+    }
+
+    public async Task<bool> IsPanTakenAsync(string panNumber, Guid? exceptTenantId = null, CancellationToken cancellationToken = default)
+    {
+        var value = panNumber.Trim();
+        return await _dbContext.Tenants.AnyAsync(
+            t => t.PanNumber == value && t.Id != exceptTenantId, cancellationToken);
     }
 
     public async Task UpdateAsync(Tenant tenant, CancellationToken cancellationToken = default)

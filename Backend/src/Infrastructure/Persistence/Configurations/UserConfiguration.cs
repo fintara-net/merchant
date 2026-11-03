@@ -1,3 +1,4 @@
+using PermissionApp.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PermissionApp.Domain.Entities;
@@ -40,6 +41,25 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.Property(u => u.PhoneNumber)
             .HasMaxLength(20);
+
+        builder.Property(u => u.MiddleName)
+            .HasMaxLength(100);
+
+        // Existing rows predate user types; the only one is the seeded super admin.
+        builder.Property(u => u.Type)
+            .IsRequired()
+            .HasConversion<string>()
+            .HasMaxLength(20)
+            .HasDefaultValue(UserType.SuperAdmin)
+            .HasSentinel((UserType)(-1));
+
+        // The bank or merchant the user belongs to. Restrict: an organisation with users can't be deleted.
+        builder.HasOne<Tenant>()
+            .WithMany()
+            .HasForeignKey(u => u.OrganisationId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(u => u.OrganisationId);
 
         builder.Property(u => u.Status)
             .IsRequired()

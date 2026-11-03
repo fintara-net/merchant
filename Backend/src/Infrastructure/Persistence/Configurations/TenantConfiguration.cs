@@ -1,3 +1,4 @@
+using PermissionApp.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PermissionApp.Domain.Entities;
@@ -25,6 +26,32 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
 
         builder.Property(t => t.Description)
             .HasMaxLength(1000);
+
+        builder.Property(t => t.Type)
+            .IsRequired()
+            .HasConversion<string>()
+            .HasMaxLength(20)
+            .HasDefaultValue(TenantType.Unspecified)
+            .HasSentinel((TenantType)(-1));
+
+        builder.HasIndex(t => t.Type);
+
+        builder.Property(t => t.SwiftCode)
+            .HasMaxLength(11);
+
+        builder.Property(t => t.PanNumber)
+            .HasMaxLength(9);
+
+        // One merchant per PAN
+        builder.HasIndex(t => t.PanNumber)
+            .IsUnique()
+            .HasFilter("\"PanNumber\" IS NOT NULL");
+
+        builder.Property(t => t.PhoneNumber)
+            .HasMaxLength(20);
+
+        builder.Property(t => t.Email)
+            .HasMaxLength(256);
 
         builder.Property(t => t.Status)
             .IsRequired()
