@@ -195,6 +195,23 @@ try
 
     app.UseHttpsRedirection();
 
+    // The browser cancelled the request (navigated away, or the page re-requested the same
+    // data). Nobody is waiting for an answer, so this isn't a server error: no 500, no stack trace.
+    app.Use(async (context, next) =>
+    {
+        try
+        {
+            await next();
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            if (!context.Response.HasStarted)
+            {
+                context.Response.StatusCode = 499; // "client closed request"
+            }
+        }
+    });
+
     // Security headers for API responses: no sniffing, no framing, no caching of personal data.
     // Swagger UI (development only) lives outside /api and keeps its own needs.
     app.Use(async (context, next) =>
