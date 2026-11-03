@@ -1,3 +1,4 @@
+using PermissionApp.Application.Features.Authorization;
 using Microsoft.AspNetCore.Identity;
 using PermissionApp.Application.Features.LogLevelSettings;
 using PermissionApp.Application.Features.Menus;
@@ -25,14 +26,11 @@ public static class SeedData
 
     public static async Task SeedSuperAdminAsync(IServiceProvider services)
     {
-        var roleRepository = services.GetRequiredService<IRoleRepository>();
         var userRepository = services.GetRequiredService<IUserRepository>();
 
-        // Roles and the admin account are checked separately, so a first run that stopped
-        // halfway (for example, before the password was configured) finishes on the next run.
-        var existingSystemRoles = await roleRepository.GetByTenantIdAsync(null);
-        var superAdminRole = existingSystemRoles.FirstOrDefault(r => r.Code == "super-admin")
-            ?? await SeedSuperAdminRoleAsync(services);
+        // Roles and permissions are checked one by one, so new ones are added to an existing
+        // database and a first run that stopped halfway finishes on the next run.
+        var superAdminRole = await EnsureRolesAndPermissionsAsync(services);
 
         // Only ever seed into an empty user table: there is exactly one super admin.
         if ((await userRepository.GetAllAsync()).Count > 0)
@@ -43,42 +41,74 @@ public static class SeedData
         await SeedSuperAdminUserAsync(services, superAdminRole);
     }
 
-    private static async Task<Role> SeedSuperAdminRoleAsync(IServiceProvider services)
+    /// <summary>
+    /// Makes sure every permission and the three fixed roles exist:
+    /// super admin (everything), bank and merchant (see DashboardRoles.OrganisationGrants).
+    /// Never removes anything an admin added.
+    /// </summary>
+    private static async Task<Role> EnsureRolesAndPermissionsAsync(IServiceProvider services)
     {
         var roleRepository = services.GetRequiredService<IRoleRepository>();
         var permissionRepository = services.GetRequiredService<IPermissionRepository>();
         var rolePermissionRepository = services.GetRequiredService<IRolePermissionRepository>();
 
-        var permissions = new List<Permission>();
-        foreach (var (resource, module) in Resources)
+        var existing = (await permissionRepository.GetAllAsync()).ToDictionary(p => p.Code);
+        var allResources = Resources
+            .Concat(DashboardResources.All.Select(r => (Resource: r.Code, Module: r.Name)))
+            .ToList();
+        foreach (var (resource, module) in allResources)
         {
-            var permission = new Permission(
-                resource,
-                module,
-                module,
-                description: null,
-                isSystemPermission: true,
-                isActive: true);
+            if (existing.ContainsKey(resource))
+            {
+                continue;
+            }
 
+            var permission = new Permission(resource, module, module, description: null, isSystemPermission: true, isActive: true);
             await permissionRepository.AddAsync(permission);
-            permissions.Add(permission);
+            existing[resource] = permission;
         }
 
-        var superAdminRole = new Role(
-            tenantId: null,
-            name: "Super Admin",
-            code: "super-admin",
-            description: "Platform-level administrator with no tenant boundary.",
-            isSystemRole: true,
-            isActive: true);
-        await roleRepository.AddAsync(superAdminRole);
-
-        // All = -1 (every bit, including any action added in the future), not just the
-        // Create|Read|Update|Delete known today - see PermissionAction for why.
-        foreach (var permission in permissions)
+        async Task<Role> EnsureRoleAsync(string code, string name, string description)
         {
-            var rolePermission = new RolePermission(superAdminRole.Id, permission.Id, PermissionAction.All);
-            await rolePermissionRepository.AddAsync(rolePermission);
+            var role = await roleRepository.GetByCodeAsync(code, tenantId: null);
+            if (role is not null)
+            {
+                return role;
+            }
+
+            role = new Role(tenantId: null, name, code, description, isSystemRole: true, isActive: true);
+            await roleRepository.AddAsync(role);
+            return role;
+        }
+
+        async Task GrantAsync(Role role, string resource, PermissionAction actions)
+        {
+            var permission = existing[resource];
+            var grant = await rolePermissionRepository.GetAsync(role.Id, permission.Id);
+            if (grant is null)
+            {
+                await rolePermissionRepository.AddAsync(new RolePermission(role.Id, permission.Id, actions));
+            }
+            else if (!grant.AllowedActions.Has(actions))
+            {
+                grant.Grant(actions);
+                await rolePermissionRepository.UpdateAsync(grant);
+            }
+        }
+
+        var superAdminRole = await EnsureRoleAsync(DashboardRoles.SuperAdmin, "Super Admin", "Fintara staff: sees and manages everything.");
+        // All = -1 (every bit, including any action added in the future) - see PermissionAction.
+        foreach (var resource in existing.Keys)
+        {
+            await GrantAsync(superAdminRole, resource, PermissionAction.All);
+        }
+
+        var bankRole = await EnsureRoleAsync(DashboardRoles.Bank, "Bank", "Bank staff: their own bank's transactions and users, read-only.");
+        var merchantRole = await EnsureRoleAsync(DashboardRoles.Merchant, "Merchant", "Merchant staff: their own transactions and users, read-only.");
+        foreach (var (resource, actions) in DashboardRoles.OrganisationGrants)
+        {
+            await GrantAsync(bankRole, resource, actions);
+            await GrantAsync(merchantRole, resource, actions);
         }
 
         return superAdminRole;
@@ -109,7 +139,9 @@ public static class SeedData
             passwordHash: "placeholder-replaced-below",
             firstName: "Super",
             lastName: "Admin",
-            phoneNumber: null);
+            phoneNumber: null,
+            type: UserType.SuperAdmin,
+            organisationId: null);
 
         var realPasswordHash = passwordHasher.HashPassword(superAdminUser, password);
         superAdminUser.SetPasswordHash(realPasswordHash);

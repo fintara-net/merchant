@@ -189,9 +189,27 @@ try
     else
     {
         app.UseExceptionHandler();
+        // Browsers remember to use HTTPS only for this host
+        app.UseHsts();
     }
 
     app.UseHttpsRedirection();
+
+    // Security headers for API responses: no sniffing, no framing, no caching of personal data.
+    // Swagger UI (development only) lives outside /api and keeps its own needs.
+    app.Use(async (context, next) =>
+    {
+        var headers = context.Response.Headers;
+        headers["X-Content-Type-Options"] = "nosniff";
+        headers["X-Frame-Options"] = "DENY";
+        headers["Referrer-Policy"] = "no-referrer";
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+            headers["Cache-Control"] = "no-store";
+        }
+        await next();
+    });
 
     app.UseCors(CorsPolicyName);
 
