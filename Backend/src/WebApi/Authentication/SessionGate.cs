@@ -19,12 +19,16 @@ public static class SessionGate
             var request = context.Request;
             var user = context.User;
 
-            if (user.HasClaim(AuthClaims.MustChangePassword, "true") && !IsAllowed(request, "/api/v1/me/password"))
+            // One step at a time: the password first (2FA setup waits until it's done)
+            if (user.HasClaim(AuthClaims.MustChangePassword, "true"))
             {
-                await Refuse(context, "Change your password to continue.", PasswordChangeRequired);
-                return;
+                if (!IsAllowed(request, "/api/v1/me/password"))
+                {
+                    await Refuse(context, "Change your password to continue.", PasswordChangeRequired);
+                    return;
+                }
             }
-            if (user.HasClaim(AuthClaims.TwoFactorSetupRequired, "true") && !IsAllowed(request, "/api/v1/me/2fa"))
+            else if (user.HasClaim(AuthClaims.TwoFactorSetupRequired, "true") && !IsAllowed(request, "/api/v1/me/2fa"))
             {
                 await Refuse(context, "Set up two-factor authentication to continue.", TwoFactorSetupRequired);
                 return;
