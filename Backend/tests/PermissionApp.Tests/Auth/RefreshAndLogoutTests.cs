@@ -10,7 +10,7 @@ public sealed class RefreshAndLogoutTests : IDisposable
     public void Dispose() => _h.Dispose();
 
     private Task<LoginResult> SignIn(string login = "admin") =>
-        _h.Login.Handle(new LoginRequest(login, AuthHarness.Password), TestContext.Current.CancellationToken);
+        _h.SignInAsync(login);
 
     private Task<LoginResult> Refresh(string token) =>
         _h.Refresh.Handle(new RefreshTokenRequest(token), TestContext.Current.CancellationToken);

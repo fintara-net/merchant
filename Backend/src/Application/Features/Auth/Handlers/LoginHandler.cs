@@ -1,50 +1,49 @@
 using MediatR;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Options;
 using PermissionApp.Application.Features.Users;
 using PermissionApp.Domain.Entities;
 
 namespace PermissionApp.Application.Features.Auth;
 
-public sealed class LoginHandler : IRequestHandler<LoginRequest, LoginResult>
+public sealed class LoginHandler : IRequestHandler<LoginRequest, LoginOutcome>
 {
     // Every failure gives the same message, so the response never reveals whether an
     // account exists, is locked, or is inactive.
     public const string InvalidCredentialsMessage = "Invalid email/username or password.";
 
+    /// <summary>How long the user has to type their code after the password step.</summary>
+    public static readonly TimeSpan TwoFactorTicketLifetime = TimeSpan.FromMinutes(5);
+
     private readonly IUserRepository _userRepository;
     private readonly IUserTenantRepository _userTenantRepository;
     private readonly IEffectivePermissionsResolver _effectivePermissionsResolver;
-    private readonly IRefreshTokenRepository _refreshTokenRepository;
+    private readonly SessionIssuer _sessions;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
     private readonly AccountAccess _accountAccess;
     private readonly TimeProvider _timeProvider;
-    private readonly JwtSettings _jwtSettings;
 
     public LoginHandler(
         IUserRepository userRepository,
         IUserTenantRepository userTenantRepository,
         IEffectivePermissionsResolver effectivePermissionsResolver,
-        IRefreshTokenRepository refreshTokenRepository,
+        SessionIssuer sessions,
         IPasswordHasher<User> passwordHasher,
         IJwtTokenGenerator jwtTokenGenerator,
         AccountAccess accountAccess,
-        TimeProvider timeProvider,
-        IOptions<JwtSettings> jwtOptions)
+        TimeProvider timeProvider)
     {
         _userRepository = userRepository;
         _userTenantRepository = userTenantRepository;
         _effectivePermissionsResolver = effectivePermissionsResolver;
-        _refreshTokenRepository = refreshTokenRepository;
+        _sessions = sessions;
         _passwordHasher = passwordHasher;
         _jwtTokenGenerator = jwtTokenGenerator;
         _accountAccess = accountAccess;
         _timeProvider = timeProvider;
-        _jwtSettings = jwtOptions.Value;
     }
 
-    public async Task<LoginResult> Handle(LoginRequest request, CancellationToken cancellationToken)
+    public async Task<LoginOutcome> Handle(LoginRequest request, CancellationToken cancellationToken)
     {
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var user = await _userRepository.GetByLoginAsync(request.Login, cancellationToken);
@@ -83,21 +82,19 @@ public sealed class LoginHandler : IRequestHandler<LoginRequest, LoginResult>
             throw new UnauthorizedAccessException(InvalidCredentialsMessage);
         }
 
+        if (user.TwoFactorEnabled)
+        {
+            // The failed-attempt count is left alone: it only resets after the code too,
+            // so knowing the password doesn't buy unlimited guesses at the code.
+            var expiresAt = now.Add(TwoFactorTicketLifetime);
+            return LoginOutcome.NeedsCode(new TwoFactorChallenge(
+                _jwtTokenGenerator.GenerateTwoFactorTicket(user.Id, tenantId, expiresAt), expiresAt));
+        }
+
         user.RecordSuccessfulLogin(now);
         await _userRepository.UpdateAsync(user, cancellationToken);
 
-        var rawRefreshToken = RefreshTokens.Generate();
-        var refreshToken = new RefreshToken(
-            user.Id,
-            RefreshTokens.Hash(rawRefreshToken),
-            now.AddDays(_jwtSettings.RefreshTokenExpirationDays),
-            tenantId);
-        await _refreshTokenRepository.AddAsync(refreshToken, cancellationToken);
-
-        var accessToken = _jwtTokenGenerator.GenerateAccessToken(user, tenantId, refreshToken.Id, roleCodes);
-        var accessTokenExpiresAt = now.AddMinutes(_jwtSettings.AccessTokenExpirationMinutes);
-
-        return new LoginResult(accessToken, rawRefreshToken, accessTokenExpiresAt, user.Id, tenantId);
+        return LoginOutcome.SignedIn(await _sessions.IssueAsync(user, tenantId, roleCodes, now, cancellationToken));
     }
 
     private static readonly User DummyUser = new("dummy", "dummy@invalid", "x", "x", "x", null, Domain.Enums.UserType.SuperAdmin, null);

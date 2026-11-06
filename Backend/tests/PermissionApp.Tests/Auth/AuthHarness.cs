@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using System.Security.Cryptography;
 using PermissionApp.Application.Features.Auth;
+using PermissionApp.Application.Features.Auth.TwoFactor;
 using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
 using PermissionApp.Infrastructure.Auth;
@@ -29,6 +31,8 @@ public sealed class AuthHarness : IDisposable
     public RefreshTokenHandler Refresh { get; }
     public LogoutHandler Logout { get; }
     public ChangePasswordHandler ChangePassword { get; }
+    public TwoFactorLoginHandler TwoFactorLogin { get; }
+    public ISecretProtector Protector { get; }
 
     public AuthHarness()
     {
@@ -51,13 +55,51 @@ public sealed class AuthHarness : IDisposable
         var refreshTokens = new EfRefreshTokenRepository(Db);
         var access = new AccountAccess(new EfTenantRepository(Db), userTenants);
         var tokens = new JwtTokenGenerator(jwt);
+        var sessions = new SessionIssuer(refreshTokens, tokens, jwt);
+        var recoveryCodes = new EfRecoveryCodeRepository(Db);
+        Protector = new AesGcmSecretProtector(Options.Create(new TwoFactorSettings
+        {
+            EncryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+        }));
 
-        Login = new LoginHandler(users, userTenants, _permissions, refreshTokens, _hasher, tokens, access, Clock, jwt);
+        Login = new LoginHandler(users, userTenants, _permissions, sessions, _hasher, tokens, access, Clock);
         Refresh = new RefreshTokenHandler(refreshTokens, users, _permissions, tokens, access, Clock, jwt);
         Logout = new LogoutHandler(refreshTokens);
         ChangePassword = new ChangePasswordHandler(users, refreshTokens, _permissions, _hasher, tokens, access,
             new EfTransactionRunner(Db), new EfAuditLog(Db), Clock, jwt);
+        TwoFactorLogin = new TwoFactorLoginHandler(tokens, users, recoveryCodes, _permissions, Protector, access, sessions,
+            new EfTransactionRunner(Db), new EfAuditLog(Db), Clock);
     }
+
+    /// <summary>Signs in a user without 2FA and returns the session.</summary>
+    public async Task<LoginResult> SignInAsync(string login, string password = Password)
+    {
+        var outcome = await Login.Handle(new LoginRequest(login, password), TestContext.Current.CancellationToken);
+        return outcome.Session ?? throw new InvalidOperationException("Expected a session, got a 2FA challenge.");
+    }
+
+    /// <summary>Turns 2FA on for the user and returns the secret, as their authenticator app would hold it.</summary>
+    public async Task<byte[]> EnableTwoFactorAsync(User user)
+    {
+        var secret = Totp.GenerateSecret();
+        user.BeginTwoFactorSetup(Protector.Protect(secret, user.Id));
+        // As if confirmed in an earlier window, so the current code is still unused
+        user.EnableTwoFactor(Clock.GetUtcNow().UtcDateTime, Totp.StepAt(Clock.GetUtcNow()) - 5);
+        await Db.SaveChangesAsync();
+        return secret;
+    }
+
+    /// <summary>Gives the user a fresh set of recovery codes and returns them.</summary>
+    public async Task<IReadOnlyList<string>> AddRecoveryCodesAsync(User user)
+    {
+        var (codes, rows) = RecoveryCodes.CreateSet(user.Id, Clock.GetUtcNow().UtcDateTime);
+        await new EfRecoveryCodeRepository(Db).ReplaceAllAsync(user.Id, rows);
+        return codes;
+    }
+
+    /// <summary>The code an authenticator app would show right now.</summary>
+    public string CurrentCode(byte[] secret, int stepOffset = 0) =>
+        Totp.Compute(secret, Totp.StepAt(Clock.GetUtcNow()) + stepOffset);
 
     /// <summary>A super admin: no tenant, but holds a role.</summary>
     public async Task<User> AddSuperAdminAsync(string username = "admin", string email = "admin@fintara.test")

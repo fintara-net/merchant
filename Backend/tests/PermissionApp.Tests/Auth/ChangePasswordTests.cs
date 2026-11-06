@@ -17,7 +17,7 @@ public sealed class ChangePasswordTests : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private Task<LoginResult> SignIn(string password = AuthHarness.Password) =>
-        _h.Login.Handle(new LoginRequest("admin", password), Ct);
+        _h.SignInAsync("admin", password);
 
     private Task<LoginResult> Change(User user, string current, string next = NewPassword) =>
         _h.ChangePassword.Handle(new ChangePasswordRequest(user.Id, null, current, next), Ct);

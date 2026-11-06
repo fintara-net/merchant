@@ -39,6 +39,8 @@ public static class DependencyInjection
 
         services.AddScoped<IEffectivePermissionsResolver, EffectivePermissionsResolver>();
         services.AddScoped<AccountAccess>();
+        services.AddScoped<SessionIssuer>();
+        services.AddScoped<IValidator<TwoFactorLoginRequest>, TwoFactorLoginRequestValidator>();
 
         // Dashboard features
         services.AddScoped<OrganisationService>();

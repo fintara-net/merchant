@@ -10,7 +10,7 @@ public sealed class LoginHandlerTests : IDisposable
     public void Dispose() => _h.Dispose();
 
     private Task<LoginResult> LoginAs(string login, string password = AuthHarness.Password) =>
-        _h.Login.Handle(new LoginRequest(login, password), TestContext.Current.CancellationToken);
+        _h.SignInAsync(login, password);
 
     private async Task AssertRejected(string login, string password = AuthHarness.Password)
     {
