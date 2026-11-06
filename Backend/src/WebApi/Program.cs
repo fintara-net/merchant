@@ -155,6 +155,10 @@ try
             "JwtSettings:SecretKey must be set to a random value of at least 32 characters (e.g. in appsettings.Development.json or the JwtSettings__SecretKey environment variable).");
     }
 
+    // Authenticator secrets are encrypted with this key; refuse to start without a valid one
+    PermissionApp.Infrastructure.Auth.AesGcmSecretProtector.ParseKey(
+        builder.Configuration[$"{PermissionApp.Application.Features.Auth.TwoFactor.TwoFactorSettings.SectionName}:EncryptionKey"]);
+
     //jwt
     builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         .AddJwtBearer(options =>

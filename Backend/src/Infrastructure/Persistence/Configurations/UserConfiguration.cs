@@ -76,5 +76,12 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.Property(u => u.LastLoginAt);
 
+        // Encrypted, so longer than the 32-character base32 secret itself
+        builder.Property(u => u.TwoFactorSecret).HasMaxLength(200);
+        builder.Property(u => u.TwoFactorPendingSecret).HasMaxLength(200);
+        builder.Property(u => u.TwoFactorEnabledAt);
+        builder.Property(u => u.TwoFactorLastUsedStep);
+        builder.Ignore(u => u.TwoFactorEnabled);
+
     }
 }

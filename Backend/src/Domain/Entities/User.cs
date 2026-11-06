@@ -174,6 +174,69 @@ public sealed class User: BaseEntity
         MustChangePassword = false;
     }
 
+    /// <summary>The authenticator app secret, encrypted. Set once the user has confirmed a code.</summary>
+    public string? TwoFactorSecret { get; private set; }
+
+    /// <summary>A secret shown during setup that the user hasn't confirmed with a code yet.</summary>
+    public string? TwoFactorPendingSecret { get; private set; }
+
+    public DateTime? TwoFactorEnabledAt { get; private set; }
+
+    /// <summary>The 30-second window of the last code accepted. Older or equal windows are refused, so a code works once.</summary>
+    public long? TwoFactorLastUsedStep { get; private set; }
+
+    public bool TwoFactorEnabled => TwoFactorEnabledAt is not null && TwoFactorSecret is not null;
+
+    /// <summary>Starts setup with a new secret. Any earlier unconfirmed secret is replaced.</summary>
+    public void BeginTwoFactorSetup(string protectedSecret)
+    {
+        if (TwoFactorEnabled)
+        {
+            throw new InvalidOperationException("Two-factor authentication is already on.");
+        }
+        if (string.IsNullOrWhiteSpace(protectedSecret))
+        {
+            throw new ArgumentException("Secret cannot be empty.", nameof(protectedSecret));
+        }
+        TwoFactorPendingSecret = protectedSecret;
+    }
+
+    /// <summary>The user typed a correct code for the pending secret: it becomes their secret.</summary>
+    public void EnableTwoFactor(DateTime utcNow, long usedStep)
+    {
+        if (TwoFactorPendingSecret is null)
+        {
+            throw new InvalidOperationException("Two-factor setup hasn't been started.");
+        }
+        TwoFactorSecret = TwoFactorPendingSecret;
+        TwoFactorPendingSecret = null;
+        TwoFactorEnabledAt = utcNow;
+        TwoFactorLastUsedStep = usedStep;
+    }
+
+    /// <summary>
+    /// Accepts a code's time window only if it is newer than the last one used.
+    /// Returns false for a code that was already used.
+    /// </summary>
+    public bool TryUseTwoFactorStep(long step)
+    {
+        if (TwoFactorLastUsedStep is not null && step <= TwoFactorLastUsedStep)
+        {
+            return false;
+        }
+        TwoFactorLastUsedStep = step;
+        return true;
+    }
+
+    /// <summary>Removes the authenticator. The user has to set it up again at the next sign-in.</summary>
+    public void ResetTwoFactor()
+    {
+        TwoFactorSecret = null;
+        TwoFactorPendingSecret = null;
+        TwoFactorEnabledAt = null;
+        TwoFactorLastUsedStep = null;
+    }
+
     public const int MaxFailedLoginAttempts = 5;
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
 

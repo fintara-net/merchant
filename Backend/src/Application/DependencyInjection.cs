@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PermissionApp.Application.Behaviors;
 using PermissionApp.Application.Features.Auth;
+using PermissionApp.Application.Features.Auth.TwoFactor;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Branches;
 using PermissionApp.Application.Features.Permissions;
@@ -56,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
         services.Configure<JwtSettings>(configuration.GetSection("JwtSettings"));
+        services.Configure<TwoFactorSettings>(configuration.GetSection(TwoFactorSettings.SectionName));
 
         return services;
     }
