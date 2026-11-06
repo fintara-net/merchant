@@ -256,6 +256,12 @@ try
         await PermissionApp.WebApi.SeedData.SeedLogLevelSettingsAsync(scope.ServiceProvider);
     }
 
+    // `dotnet run -- reset-2fa <username>` and friends: do the job and exit without serving
+    if (await PermissionApp.WebApi.ServerCommands.TryRunAsync(args, app.Services))
+    {
+        return;
+    }
+
     app.Run();
 }
 catch (Exception ex)

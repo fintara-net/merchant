@@ -15,7 +15,9 @@ public sealed record DashboardUserResponse(
     Guid? MerchantId,
     string Status,
     bool Locked,
-    bool IsProtected);
+    bool IsProtected,
+    /// <summary>The user has set up an authenticator app.</summary>
+    bool TwoFactorEnabled);
 
 public sealed record DashboardUserPage(
     IReadOnlyList<DashboardUserResponse> Items,

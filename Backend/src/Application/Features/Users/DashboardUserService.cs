@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Auth;
+using PermissionApp.Application.Features.Auth.TwoFactor;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Organisations;
 using PermissionApp.Application.Features.Roles;
@@ -28,6 +29,7 @@ public sealed class DashboardUserService
     private readonly IUserRoleRepository _userRoles;
     private readonly IRoleRepository _roles;
     private readonly IRefreshTokenRepository _refreshTokens;
+    private readonly IRecoveryCodeRepository _recoveryCodes;
     private readonly ISuperAdminGuard _superAdminGuard;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly ITransactionRunner _transaction;
@@ -41,6 +43,7 @@ public sealed class DashboardUserService
         IUserRoleRepository userRoles,
         IRoleRepository roles,
         IRefreshTokenRepository refreshTokens,
+        IRecoveryCodeRepository recoveryCodes,
         ISuperAdminGuard superAdminGuard,
         IPasswordHasher<User> passwordHasher,
         ITransactionRunner transaction,
@@ -53,6 +56,7 @@ public sealed class DashboardUserService
         _userRoles = userRoles;
         _roles = roles;
         _refreshTokens = refreshTokens;
+        _recoveryCodes = recoveryCodes;
         _superAdminGuard = superAdminGuard;
         _passwordHasher = passwordHasher;
         _transaction = transaction;
@@ -196,6 +200,33 @@ public sealed class DashboardUserService
         return new CreatedDashboardUserResponse(ToResponse(user, isProtected: false), temporaryPassword);
     }
 
+    /// <summary>
+    /// For a lost phone: removes the user's authenticator and recovery codes and signs them
+    /// out everywhere. They set up a new authenticator at their next sign-in.
+    /// </summary>
+    public async Task<DashboardUserResponse> ResetTwoFactorAsync(Guid callerId, Guid id, CancellationToken cancellationToken)
+    {
+        await RequireSuperAdminAsync(callerId, cancellationToken);
+        var user = await GetUserAsync(id, cancellationToken);
+        // The main super admin's 2FA is reset with the server command instead (see README)
+        if (await _superAdminGuard.IsProtectedSuperAdminAsync(user.Id, cancellationToken))
+        {
+            throw new ForbiddenAccessException("The main super admin's two-factor authentication can't be reset here.");
+        }
+
+        await _transaction.RunAsync(async () =>
+        {
+            user.ResetTwoFactor();
+            await _users.UpdateAsync(user, cancellationToken);
+            await _recoveryCodes.DeleteAllAsync(user.Id, cancellationToken);
+            await _refreshTokens.RevokeAllActiveForUserAsync(user.Id, cancellationToken);
+            await _audit.WriteAsync(callerId, "user.2fa_reset", "User", user.Id, new { user.Username }, cancellationToken);
+            return user;
+        }, cancellationToken);
+
+        return ToResponse(user, isProtected: false);
+    }
+
     private async Task<DashboardUserResponse> ChangeAsync(
         Guid callerId, Guid id, string action, string verb, Action<User> change, bool signOut, CancellationToken cancellationToken)
     {
@@ -270,5 +301,6 @@ public sealed class DashboardUserService
         user.Type == UserType.Merchant ? user.OrganisationId : null,
         user.Status == UserStatus.Active ? StatusValues.Active : StatusValues.Inactive,
         user.IsLockedAt(_time.GetUtcNow().UtcDateTime),
-        isProtected);
+        isProtected,
+        user.TwoFactorEnabled);
 }

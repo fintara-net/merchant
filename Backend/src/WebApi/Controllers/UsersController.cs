@@ -80,4 +80,10 @@ public sealed class UsersController : DashboardControllerBase
     [RequirePermission(DashboardResources.Users, PermissionAction.Update)]
     public async Task<IActionResult> ResetPassword(Guid id, CancellationToken cancellationToken) =>
         Ok(await _users.ResetPasswordAsync(CallerId, id, cancellationToken));
+
+    /// <summary>Removes the user's authenticator (lost phone) and signs them out everywhere.</summary>
+    [HttpPost("{id:guid}/reset-2fa")]
+    [RequirePermission(DashboardResources.Users, PermissionAction.Update)]
+    public async Task<IActionResult> ResetTwoFactor(Guid id, CancellationToken cancellationToken) =>
+        Ok(await _users.ResetTwoFactorAsync(CallerId, id, cancellationToken));
 }
