@@ -13,7 +13,9 @@ public sealed record MeResponse(
     MeOrganisation? Organisation,
     IReadOnlyList<string> Permissions,
     /// <summary>True while the user still has a temporary password and must choose their own.</summary>
-    bool MustChangePassword
+    bool MustChangePassword,
+    /// <summary>False until the user has set up an authenticator app, which everyone must do.</summary>
+    bool TwoFactorEnabled
 );
 
 public sealed record MeOrganisation(Guid Id, string Name);

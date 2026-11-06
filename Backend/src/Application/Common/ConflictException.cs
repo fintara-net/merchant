@@ -12,5 +12,12 @@ public sealed class ConflictException : Exception
         FieldErrors = fieldErrors;
     }
 
+    /// <summary>The request clashes with the current state, not with a particular field.</summary>
+    public ConflictException(string message)
+        : base(message)
+    {
+        FieldErrors = new Dictionary<string, string>();
+    }
+
     public IReadOnlyDictionary<string, string> FieldErrors { get; }
 }

@@ -35,6 +35,12 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
             claims.Add(new Claim(AuthClaims.MustChangePassword, "true"));
         }
 
+        // Everyone must use 2FA: until it is set up, the session can only set it up
+        if (!user.TwoFactorEnabled)
+        {
+            claims.Add(new Claim(AuthClaims.TwoFactorSetupRequired, "true"));
+        }
+
         foreach (var roleCode in roleCodes)
         {
             claims.Add(new Claim("role", roleCode));

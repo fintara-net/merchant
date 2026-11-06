@@ -90,7 +90,8 @@ public sealed class MeQueryHandler :
             UserType: UserTypeNames.Of(user.Type),
             organisation,
             DashboardPermissions.FromGrants(permissions),
-            user.MustChangePassword);
+            user.MustChangePassword,
+            user.TwoFactorEnabled);
     }
 
     public async Task<IReadOnlyDictionary<string, int>> Handle(GetMyPermissionsQuery request, CancellationToken cancellationToken)

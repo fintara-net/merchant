@@ -33,6 +33,7 @@ public sealed class AuthHarness : IDisposable
     public ChangePasswordHandler ChangePassword { get; }
     public TwoFactorLoginHandler TwoFactorLogin { get; }
     public ISecretProtector Protector { get; }
+    public TwoFactorService TwoFactor { get; }
 
     public AuthHarness()
     {
@@ -57,10 +58,12 @@ public sealed class AuthHarness : IDisposable
         var tokens = new JwtTokenGenerator(jwt);
         var sessions = new SessionIssuer(refreshTokens, tokens, jwt);
         var recoveryCodes = new EfRecoveryCodeRepository(Db);
-        Protector = new AesGcmSecretProtector(Options.Create(new TwoFactorSettings
+        var twoFactorSettings = Options.Create(new TwoFactorSettings
         {
-            EncryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
-        }));
+            EncryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+            Issuer = "Fintara"
+        });
+        Protector = new AesGcmSecretProtector(twoFactorSettings);
 
         Login = new LoginHandler(users, userTenants, _permissions, sessions, _hasher, tokens, access, Clock);
         Refresh = new RefreshTokenHandler(refreshTokens, users, _permissions, tokens, access, Clock, jwt);
@@ -69,6 +72,8 @@ public sealed class AuthHarness : IDisposable
             new EfTransactionRunner(Db), new EfAuditLog(Db), Clock, jwt);
         TwoFactorLogin = new TwoFactorLoginHandler(tokens, users, recoveryCodes, _permissions, Protector, access, sessions,
             new EfTransactionRunner(Db), new EfAuditLog(Db), Clock);
+        TwoFactor = new TwoFactorService(users, recoveryCodes, refreshTokens, _permissions, Protector, _hasher, access, sessions,
+            new EfTransactionRunner(Db), new EfAuditLog(Db), Clock, twoFactorSettings);
     }
 
     /// <summary>Signs in a user without 2FA and returns the session.</summary>

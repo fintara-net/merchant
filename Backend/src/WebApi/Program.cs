@@ -238,7 +238,7 @@ try
     app.UseRateLimiter();
 
     app.UseAuthentication();
-    app.UsePasswordChangeGate();
+    app.UseSessionGate();
     app.UseAuthorization();
 
     app.MapControllers();

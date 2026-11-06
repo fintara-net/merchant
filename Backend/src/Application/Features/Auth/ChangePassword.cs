@@ -16,6 +16,12 @@ public static class AuthClaims
     /// reading /me, changing the password and signing out.
     /// </summary>
     public const string MustChangePassword = "pwd_change";
+
+    /// <summary>
+    /// Present until the user has set up an authenticator app. The API then only allows
+    /// reading /me, the 2FA setup endpoints and signing out.
+    /// </summary>
+    public const string TwoFactorSetupRequired = "mfa_setup";
 }
 
 /// <summary>Rules for passwords users choose. They match Frontend/src/features/auth/password.ts.</summary>

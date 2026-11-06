@@ -41,6 +41,9 @@ public static class DependencyInjection
         services.AddScoped<AccountAccess>();
         services.AddScoped<SessionIssuer>();
         services.AddScoped<IValidator<TwoFactorLoginRequest>, TwoFactorLoginRequestValidator>();
+        services.AddScoped<IValidator<ConfirmTwoFactorBody>, ConfirmTwoFactorBodyValidator>();
+        services.AddScoped<IValidator<RegenerateRecoveryCodesBody>, RegenerateRecoveryCodesBodyValidator>();
+        services.AddScoped<TwoFactorService>();
 
         // Dashboard features
         services.AddScoped<OrganisationService>();
