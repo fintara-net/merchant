@@ -6,6 +6,7 @@ using PermissionApp.Infrastructure.Persistence;
 using PermissionApp.WebApi.ErrorHandling;
 using PermissionApp.WebApi.Logging;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using PermissionApp.WebApi.RateLimiting;
 
@@ -136,6 +137,21 @@ try
         });
     });
 
+    // Behind nginx every request arrives from nginx itself. Take the real client IP and the
+    // https scheme from the X-Forwarded-For / X-Forwarded-Proto headers nginx adds, so rate
+    // limits are per visitor and HTTPS redirects don't loop. Only proxies on this machine
+    // (loopback, the default) or listed under ForwardedHeaders:KnownProxies are trusted;
+    // anyone else sending these headers is ignored.
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = 1;
+        foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
+        {
+            options.KnownProxies.Add(System.Net.IPAddress.Parse(proxy));
+        }
+    });
+
     builder.Services.AddAuthRateLimiting();
 
     builder.Services.AddHttpContextAccessor();
@@ -178,6 +194,9 @@ try
         });
 
     var app = builder.Build();
+
+    // First, so everything after it (logging, HTTPS redirect, rate limits) sees the real client
+    app.UseForwardedHeaders();
 
     //serilog request logging
     app.UseSerilogRequestLogging();

@@ -54,7 +54,8 @@ public static class RateLimitPolicies
         });
     }
 
-    // Behind a reverse proxy this is the proxy's address unless forwarded headers are set up.
+    // The real visitor's IP: behind nginx, UseForwardedHeaders (Program.cs) has already
+    // replaced the proxy's address with the one from X-Forwarded-For.
     private static string ClientAddress(HttpContext context) =>
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 }
