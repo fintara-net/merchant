@@ -165,7 +165,7 @@ try
 
     // Required settings: refuse to start while one is empty or still a placeholder, rather than
     // run with a fake issuer or fail later with a confusing database error. In production they
-    // come from environment variables (see Backend/deploy/production.env.example).
+    // come from environment variables.
     static bool IsPlaceholder(string? value) =>
         string.IsNullOrWhiteSpace(value)
         || value.StartsWith("your_", StringComparison.OrdinalIgnoreCase)

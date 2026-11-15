@@ -42,3 +42,7 @@ logs/
 
 # Local-only reference docs, not part of the shipped app
 docs/
+
+# Local tools and server setup files: kept on disk, not in git
+scripts/
+deploy/
