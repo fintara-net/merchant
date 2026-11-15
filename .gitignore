@@ -39,6 +39,8 @@ $RECYCLE.BIN/
 # ── Local reference documents ─────────────────
 # Brand guideline PDF is a 28 MB internal file — keep it out of the repo
 /*.pdf
+# Generated API document (Word); not versioned
+/docs/
 
 # ── Local AI assistant settings ───────────────
 .claude/settings.local.json
