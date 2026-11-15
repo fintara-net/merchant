@@ -1,4 +1,4 @@
-using PermissionApp.Application.Features.Auth;
+using PermissionApp.Application.Features.Authentication;
 
 namespace PermissionApp.WebApi.Authentication;
 

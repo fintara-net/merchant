@@ -23,7 +23,7 @@ public sealed class LogLevelSwitchRegistry
     // refresh below is only about changing levels for modules that already exist.
     public static readonly string[] KnownModules =
     {
-        "PermissionApp.Application.Features.Auth",
+        "PermissionApp.Application.Features.Authentication",
         "PermissionApp.Application.Features.Branches",
         "PermissionApp.Application.Features.Me",
         "PermissionApp.Application.Features.Permissions",

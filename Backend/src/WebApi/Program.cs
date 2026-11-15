@@ -156,8 +156,8 @@ try
     }
 
     // Authenticator secrets are encrypted with this key; refuse to start without a valid one
-    PermissionApp.Infrastructure.Auth.AesGcmSecretProtector.ParseKey(
-        builder.Configuration[$"{PermissionApp.Application.Features.Auth.TwoFactor.TwoFactorSettings.SectionName}:EncryptionKey"]);
+    PermissionApp.Infrastructure.Authentication.AesGcmSecretProtector.ParseKey(
+        builder.Configuration[$"{PermissionApp.Application.Features.Authentication.TwoFactor.TwoFactorSettings.SectionName}:EncryptionKey"]);
 
     //jwt
     builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

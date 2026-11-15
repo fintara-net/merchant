@@ -1,6 +1,6 @@
 using PermissionApp.Application.Features.Authorization;
 using MediatR;
-using PermissionApp.Application.Features.Auth;
+using PermissionApp.Application.Features.Authentication;
 using PermissionApp.Application.Features.Branches;
 using PermissionApp.Application.Features.Menus;
 using PermissionApp.Application.Features.Permissions;

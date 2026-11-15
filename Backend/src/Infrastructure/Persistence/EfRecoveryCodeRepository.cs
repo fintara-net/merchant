@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using PermissionApp.Application.Features.Auth.TwoFactor;
+using PermissionApp.Application.Features.Authentication.TwoFactor;
 using PermissionApp.Domain.Entities;
 
 namespace PermissionApp.Infrastructure.Persistence;

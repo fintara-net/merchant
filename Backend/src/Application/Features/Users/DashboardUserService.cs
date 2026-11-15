@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using PermissionApp.Application.Common;
-using PermissionApp.Application.Features.Auth;
-using PermissionApp.Application.Features.Auth.TwoFactor;
+using PermissionApp.Application.Features.Authentication;
+using PermissionApp.Application.Features.Authentication.TwoFactor;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Organisations;
 using PermissionApp.Application.Features.Roles;

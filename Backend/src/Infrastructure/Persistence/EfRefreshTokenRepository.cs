@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using PermissionApp.Application.Features.Auth;
+using PermissionApp.Application.Features.Authentication;
 using PermissionApp.Domain.Entities;
 
 namespace PermissionApp.Infrastructure.Persistence;

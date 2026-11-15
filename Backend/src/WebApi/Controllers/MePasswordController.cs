@@ -3,7 +3,7 @@ using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
-using PermissionApp.Application.Features.Auth;
+using PermissionApp.Application.Features.Authentication;
 using PermissionApp.WebApi.Authentication;
 using PermissionApp.WebApi.Extensions;
 using PermissionApp.WebApi.RateLimiting;
