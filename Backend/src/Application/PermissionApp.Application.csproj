@@ -6,7 +6,8 @@
 
   <ItemGroup>
     <PackageReference Include="FluentValidation" Version="12.1.1" />
-    <PackageReference Include="MediatR" Version="12.5.0" />
+    <!-- Locked: 12.5.0 is the last Apache-2.0 release; 13+ needs a paid licence -->
+    <PackageReference Include="MediatR" Version="[12.5.0]" />
     <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.10" />
   </ItemGroup>
 
