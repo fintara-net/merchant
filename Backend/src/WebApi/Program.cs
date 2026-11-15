@@ -163,9 +163,27 @@ try
     //default claims mapping disabled to avoid issues with claim types like "sub" being mapped to ClaimTypes.NameIdentifier
     System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 
+    // Required settings: refuse to start while one is empty or still a placeholder, rather than
+    // run with a fake issuer or fail later with a confusing database error. In production they
+    // come from environment variables (see Backend/deploy/production.env.example).
+    static bool IsPlaceholder(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+        || value.StartsWith("your_", StringComparison.OrdinalIgnoreCase)
+        || value.Contains("REPLACE_", StringComparison.OrdinalIgnoreCase)
+        || value.Contains("CHANGE_ME", StringComparison.OrdinalIgnoreCase);
+
+    foreach (var key in new[] { "ConnectionStrings:DefaultConnection", "JwtSettings:Issuer", "JwtSettings:Audience", "JwtSettings:SecretKey", "AllowedHosts" })
+    {
+        if (IsPlaceholder(builder.Configuration[key]))
+        {
+            throw new InvalidOperationException(
+                $"{key} is not set (or is still a placeholder). Set it in appsettings.Development.json or the {key.Replace(":", "__")} environment variable.");
+        }
+    }
+
     // HMAC-SHA256 needs a key of at least 256 bits; anything shorter is rejected up front.
     var jwtSecret = builder.Configuration["JwtSettings:SecretKey"];
-    if (string.IsNullOrWhiteSpace(jwtSecret) || System.Text.Encoding.UTF8.GetByteCount(jwtSecret) < 32 || jwtSecret == "your_secret_key_here")
+    if (System.Text.Encoding.UTF8.GetByteCount(jwtSecret!) < 32)
     {
         throw new InvalidOperationException(
             "JwtSettings:SecretKey must be set to a random value of at least 32 characters (e.g. in appsettings.Development.json or the JwtSettings__SecretKey environment variable).");
