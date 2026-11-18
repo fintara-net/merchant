@@ -76,8 +76,57 @@ public sealed class DashboardUserService
 
         var result = await _users.SearchAsync(new UserSearch(UserTypeNames.Parse(type), organisationId, page, pageSize), cancellationToken);
         var protectedId = await GetProtectedSuperAdminIdAsync(result.Items, cancellationToken);
-        var items = result.Items.Select(u => ToResponse(u, u.Id == protectedId)).ToList();
+        var roles = await _userRoles.GetAssignedRolesAsync(result.Items.Select(u => u.Id).ToList(), cancellationToken);
+        var items = result.Items.Select(u => ToResponse(u, u.Id == protectedId, roles.GetValueOrDefault(u.Id))).ToList();
         return new DashboardUserPage(items, page, pageSize, result.Total, result.ActiveCount);
+    }
+
+    /// <summary>The roles a merchant user can be given, strongest first.</summary>
+    public static IReadOnlyList<DashboardRoleOption> ListMerchantRoles() =>
+        DashboardRoles.MerchantRoles.Select(r => new DashboardRoleOption(r.Code, r.Name, r.Description)).ToList();
+
+    /// <summary>
+    /// Gives a merchant user a different role. A user holds one role, so this replaces what
+    /// they had. It applies at once, because permissions are read on every request.
+    /// </summary>
+    public async Task<DashboardUserResponse> ChangeRoleAsync(Guid callerId, Guid id, ChangeUserRoleRequest request, CancellationToken cancellationToken)
+    {
+        await RequireSuperAdminAsync(callerId, cancellationToken);
+        var user = await GetUserAsync(id, cancellationToken);
+        if (user.Type != UserType.Merchant || user.OrganisationId is not { } merchantId)
+        {
+            throw new ForbiddenAccessException("Only merchant users can be given a role here.");
+        }
+
+        if (DashboardRoles.MerchantRoles.All(r => r.Code != request.RoleCode))
+        {
+            throw new ConflictException(new Dictionary<string, string> { ["roleCode"] = "Select a role from the list" });
+        }
+
+        var role = await _roles.GetByCodeAsync(request.RoleCode, tenantId: null, cancellationToken)
+            ?? throw new InvalidOperationException($"The {request.RoleCode} role has not been seeded.");
+
+        var current = await _userRoles.GetByUserAsync(user.Id, merchantId, cancellationToken);
+        if (current.Count == 1 && current[0].RoleId == role.Id)
+        {
+            return await RespondAsync(user, isProtected: false, cancellationToken);
+        }
+
+        var previous = await _userRoles.GetAssignedRolesAsync([user.Id], cancellationToken);
+        await _transaction.RunAsync(async () =>
+        {
+            foreach (var assignment in current)
+            {
+                await _userRoles.RemoveAsync(assignment, cancellationToken);
+            }
+            await _userRoles.AddAsync(new UserRole(user.Id, merchantId, role.Id), cancellationToken);
+
+            await _audit.WriteAsync(callerId, "user.role_changed", "User", user.Id,
+                new { user.Username, From = previous.GetValueOrDefault(user.Id)?.Code, To = role.Code }, cancellationToken);
+            return user;
+        }, cancellationToken);
+
+        return await RespondAsync(user, isProtected: false, cancellationToken);
     }
 
     public async Task<CreatedDashboardUserResponse> CreateAsync(Guid callerId, CreateDashboardUserRequest request, CancellationToken cancellationToken)
@@ -119,7 +168,7 @@ public sealed class DashboardUserService
             return user;
         }, cancellationToken);
 
-        return new CreatedDashboardUserResponse(ToResponse(user, isProtected: false), temporaryPassword);
+        return new CreatedDashboardUserResponse(await RespondAsync(user, isProtected: false, cancellationToken), temporaryPassword);
     }
 
     public async Task<DashboardUserResponse> UpdateAsync(Guid callerId, Guid id, UpdateDashboardUserRequest request, CancellationToken cancellationToken)
@@ -148,7 +197,7 @@ public sealed class DashboardUserService
 
         await _audit.WriteAsync(callerId, "user.updated", "User", user.Id,
             new { user.Username, user.Email, user.FirstName, user.MiddleName, user.LastName, user.PhoneNumber, request.Status }, cancellationToken);
-        return ToResponse(user, isProtected);
+        return await RespondAsync(user, isProtected, cancellationToken);
     }
 
     public Task<DashboardUserResponse> LockAsync(Guid callerId, Guid id, CancellationToken cancellationToken) =>
@@ -197,7 +246,7 @@ public sealed class DashboardUserService
             return user;
         }, cancellationToken);
 
-        return new CreatedDashboardUserResponse(ToResponse(user, isProtected: false), temporaryPassword);
+        return new CreatedDashboardUserResponse(await RespondAsync(user, isProtected: false, cancellationToken), temporaryPassword);
     }
 
     /// <summary>
@@ -224,7 +273,7 @@ public sealed class DashboardUserService
             return user;
         }, cancellationToken);
 
-        return ToResponse(user, isProtected: false);
+        return await RespondAsync(user, isProtected: false, cancellationToken);
     }
 
     private async Task<DashboardUserResponse> ChangeAsync(
@@ -246,7 +295,7 @@ public sealed class DashboardUserService
         }
 
         await _audit.WriteAsync(callerId, action, "User", user.Id, new { user.Username }, cancellationToken);
-        return ToResponse(user, isProtected);
+        return await RespondAsync(user, isProtected, cancellationToken);
     }
 
     private async Task CheckUniqueAsync(string username, string email, Guid? exceptId, CancellationToken cancellationToken)
@@ -288,7 +337,13 @@ public sealed class DashboardUserService
         return null;
     }
 
-    private DashboardUserResponse ToResponse(User user, bool isProtected) => new(
+    private async Task<DashboardUserResponse> RespondAsync(User user, bool isProtected, CancellationToken cancellationToken)
+    {
+        var roles = await _userRoles.GetAssignedRolesAsync([user.Id], cancellationToken);
+        return ToResponse(user, isProtected, roles.GetValueOrDefault(user.Id));
+    }
+
+    private DashboardUserResponse ToResponse(User user, bool isProtected, AssignedRole? role) => new(
         user.Id,
         user.Username,
         user.FirstName,
@@ -302,5 +357,7 @@ public sealed class DashboardUserService
         user.Status == UserStatus.Active ? StatusValues.Active : StatusValues.Inactive,
         user.IsLockedAt(_time.GetUtcNow().UtcDateTime),
         isProtected,
-        user.TwoFactorEnabled);
+        user.TwoFactorEnabled,
+        role?.Code,
+        role?.Name);
 }

@@ -21,12 +21,26 @@ public static class DashboardResources
     ];
 }
 
-/// <summary>The three fixed roles, one per user type.</summary>
+/// <summary>A role the dashboard seeds, with what it allows.</summary>
+public sealed record DashboardRoleDefinition(
+    string Code,
+    string Name,
+    string Description,
+    IReadOnlyDictionary<string, PermissionAction> Grants);
+
+/// <summary>The fixed roles: super admin, bank, and the roles a merchant user can hold.</summary>
 public static class DashboardRoles
 {
     public const string SuperAdmin = "super-admin";
     public const string Bank = "bank";
+
+    /// <summary>
+    /// Merchant Admin. Keeps the original "merchant" code so every existing merchant login
+    /// becomes a Merchant Admin without moving any data.
+    /// </summary>
     public const string Merchant = "merchant";
+    public const string MerchantManager = "merchant-manager";
+    public const string MerchantViewer = "merchant-viewer";
 
     public static string ForUserType(UserType type) => type switch
     {
@@ -37,8 +51,8 @@ public static class DashboardRoles
     };
 
     /// <summary>
-    /// What bank and merchant users may do: see their own transactions (and export them), and
-    /// see their own organisation's users. Only the super admin can change anything.
+    /// What bank users may do: see their own transactions (and export them), and see their own
+    /// organisation's users. Only the super admin can change anything.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, PermissionAction> OrganisationGrants =
         new Dictionary<string, PermissionAction>
@@ -46,4 +60,19 @@ public static class DashboardRoles
             [DashboardResources.Transactions] = PermissionAction.Read | PermissionAction.Export,
             [DashboardResources.Users] = PermissionAction.Read
         };
+
+    /// <summary>
+    /// The roles a merchant user can hold, strongest first. Merchant Admin gets its user
+    /// management rights together with the checks that keep it inside its own merchant;
+    /// until then only the super admin changes users.
+    /// </summary>
+    public static readonly IReadOnlyList<DashboardRoleDefinition> MerchantRoles =
+    [
+        new(Merchant, "Merchant Admin", "Sees transactions and manages this merchant's users.", OrganisationGrants),
+        new(MerchantManager, "Manager", "Sees and exports transactions, and sees this merchant's users.", OrganisationGrants),
+        new(MerchantViewer, "Viewer", "Sees transactions only.", new Dictionary<string, PermissionAction>
+        {
+            [DashboardResources.Transactions] = PermissionAction.Read
+        })
+    ];
 }

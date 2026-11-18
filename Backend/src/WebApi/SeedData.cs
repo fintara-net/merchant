@@ -42,8 +42,8 @@ public static class SeedData
     }
 
     /// <summary>
-    /// Makes sure every permission and the three fixed roles exist:
-    /// super admin (everything), bank and merchant (see DashboardRoles.OrganisationGrants).
+    /// Makes sure every permission and the fixed roles exist: super admin (everything), bank
+    /// (see DashboardRoles.OrganisationGrants) and the merchant roles (DashboardRoles.MerchantRoles).
     /// Never removes anything an admin added.
     /// </summary>
     private static async Task<Role> EnsureRolesAndPermissionsAsync(IServiceProvider services)
@@ -104,11 +104,25 @@ public static class SeedData
         }
 
         var bankRole = await EnsureRoleAsync(DashboardRoles.Bank, "Bank", "Bank staff: their own bank's transactions and users, read-only.");
-        var merchantRole = await EnsureRoleAsync(DashboardRoles.Merchant, "Merchant", "Merchant staff: their own transactions and users, read-only.");
         foreach (var (resource, actions) in DashboardRoles.OrganisationGrants)
         {
             await GrantAsync(bankRole, resource, actions);
-            await GrantAsync(merchantRole, resource, actions);
+        }
+
+        foreach (var definition in DashboardRoles.MerchantRoles)
+        {
+            var role = await EnsureRoleAsync(definition.Code, definition.Name, definition.Description);
+            // The original "merchant" role is now Merchant Admin
+            if (role.Name != definition.Name || role.Description != definition.Description)
+            {
+                role.UpdateDetails(definition.Name, definition.Description);
+                await roleRepository.UpdateAsync(role);
+            }
+
+            foreach (var (resource, actions) in definition.Grants)
+            {
+                await GrantAsync(role, resource, actions);
+            }
         }
 
         return superAdminRole;

@@ -17,7 +17,14 @@ publish/
 appsettings.*.local.json
 *.env
 .env
+.env.*
+!.env.example
 secrets.json
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
 
 # OS files
 .DS_Store

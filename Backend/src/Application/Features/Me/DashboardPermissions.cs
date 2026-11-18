@@ -17,6 +17,9 @@ public static class DashboardPermissions
     public const string MerchantsManage = "merchants:manage";
     public const string UsersRead = "users:read";
     public const string UsersManage = "users:manage";
+    public const string UsersCreate = "users:create";
+    public const string UsersUpdate = "users:update";
+    public const string UsersDeactivate = "users:deactivate";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -28,7 +31,10 @@ public static class DashboardPermissions
         MerchantsRead,
         MerchantsManage,
         UsersRead,
-        UsersManage
+        UsersManage,
+        UsersCreate,
+        UsersUpdate,
+        UsersDeactivate
     ];
 
     private const PermissionAction AnyChange = PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete;
@@ -52,6 +58,9 @@ public static class DashboardPermissions
         if (Has(DashboardResources.Merchants, AnyChange)) names.Add(MerchantsManage);
         if (Has(DashboardResources.Users, PermissionAction.Read)) names.Add(UsersRead);
         if (Has(DashboardResources.Users, AnyChange)) names.Add(UsersManage);
+        if (Has(DashboardResources.Users, PermissionAction.Create)) names.Add(UsersCreate);
+        if (Has(DashboardResources.Users, PermissionAction.Update)) names.Add(UsersUpdate);
+        if (Has(DashboardResources.Users, PermissionAction.Delete)) names.Add(UsersDeactivate);
         return names;
     }
 }

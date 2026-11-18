@@ -17,7 +17,14 @@ public sealed record DashboardUserResponse(
     bool Locked,
     bool IsProtected,
     /// <summary>The user has set up an authenticator app.</summary>
-    bool TwoFactorEnabled);
+    bool TwoFactorEnabled,
+    string? RoleCode,
+    string? RoleName);
+
+/// <summary>A role that can be chosen for a merchant user.</summary>
+public sealed record DashboardRoleOption(string Code, string Name, string Description);
+
+public sealed record ChangeUserRoleRequest(string RoleCode);
 
 public sealed record DashboardUserPage(
     IReadOnlyList<DashboardUserResponse> Items,

@@ -19,6 +19,28 @@ public sealed class EfUserRoleRepository : IUserRoleRepository
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<UserRole>> GetByUserAsync(Guid userId, Guid? tenantId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.UserRoles
+            .Where(ur => ur.UserId == userId && ur.TenantId == tenantId)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, AssignedRole>> GetAssignedRolesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default)
+    {
+        var rows = await (
+            from userRole in _dbContext.UserRoles
+            join role in _dbContext.Roles on userRole.RoleId equals role.Id
+            where userIds.Contains(userRole.UserId)
+            orderby role.Code
+            select new { userRole.UserId, role.Code, role.Name })
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .GroupBy(r => r.UserId)
+            .ToDictionary(g => g.Key, g => new AssignedRole(g.First().Code, g.First().Name));
+    }
+
     public async Task<UserRole?> GetAsync(Guid userId, Guid? tenantId, Guid roleId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.UserRoles.FirstOrDefaultAsync(

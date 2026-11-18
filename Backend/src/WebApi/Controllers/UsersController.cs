@@ -38,6 +38,17 @@ public sealed class UsersController : DashboardControllerBase
         CancellationToken cancellationToken = default) =>
         Ok(await _users.ListAsync(CallerId, type, merchant, page, pageSize, cancellationToken));
 
+    /// <summary>The roles a merchant user can be given.</summary>
+    [HttpGet("merchant-roles")]
+    [RequirePermission(DashboardResources.Users, PermissionAction.Update)]
+    public IActionResult MerchantRoles() => Ok(DashboardUserService.ListMerchantRoles());
+
+    /// <summary>Replaces a merchant user's role.</summary>
+    [HttpPut("{id:guid}/role")]
+    [RequirePermission(DashboardResources.Users, PermissionAction.Update)]
+    public async Task<IActionResult> ChangeRole(Guid id, ChangeUserRoleRequest request, CancellationToken cancellationToken) =>
+        Ok(await _users.ChangeRoleAsync(CallerId, id, request, cancellationToken));
+
     [HttpPost]
     [RequirePermission(DashboardResources.Users, PermissionAction.Create)]
     public async Task<IActionResult> Create(CreateDashboardUserRequest request, CancellationToken cancellationToken)
@@ -66,12 +77,12 @@ public sealed class UsersController : DashboardControllerBase
         Ok(await _users.UnlockAsync(CallerId, id, cancellationToken));
 
     [HttpPost("{id:guid}/activate")]
-    [RequirePermission(DashboardResources.Users, PermissionAction.Update)]
+    [RequirePermission(DashboardResources.Users, PermissionAction.Delete)]
     public async Task<IActionResult> Activate(Guid id, CancellationToken cancellationToken) =>
         Ok(await _users.ActivateAsync(CallerId, id, cancellationToken));
 
     [HttpPost("{id:guid}/deactivate")]
-    [RequirePermission(DashboardResources.Users, PermissionAction.Update)]
+    [RequirePermission(DashboardResources.Users, PermissionAction.Delete)]
     public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken) =>
         Ok(await _users.DeactivateAsync(CallerId, id, cancellationToken));
 
