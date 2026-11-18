@@ -104,7 +104,13 @@ export function useCreateUser() {
   return useMutation({
     mutationFn: (values: UserFormValues) =>
       api.post('/users', createdUserSchema, {
-        body: { ...detailsOf(values), userType: values.userType, bankId: values.bankId || null },
+        body: {
+          ...detailsOf(values),
+          userType: values.userType,
+          bankId: values.bankId || null,
+          merchantId: values.merchantId || null,
+          roleCode: values.roleCode || null,
+        },
       }),
     onSuccess: invalidate,
   })

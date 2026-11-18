@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { emailField, personNameField, phoneField, usernameField } from '@/lib/schemas'
+import { emailField, phoneField } from '@/lib/schemas'
 
 export const MERCHANT_STATUSES = ['active', 'inactive'] as const
 export type MerchantStatus = (typeof MERCHANT_STATUSES)[number]
@@ -14,8 +14,6 @@ export const merchantSchema = z.object({
   phoneNumber: z.string(),
   email: z.string(),
   status: z.enum(MERCHANT_STATUSES),
-  /** The merchant's first login; null if it has none */
-  loginUsername: z.string().nullable(),
 })
 export type Merchant = z.infer<typeof merchantSchema>
 
@@ -36,19 +34,3 @@ export const merchantFormSchema = z.object({
 })
 export type MerchantFormInput = z.input<typeof merchantFormSchema>
 export type MerchantFormValues = z.output<typeof merchantFormSchema>
-
-/**
- * The merchant's login, created together with the merchant. It uses the
- * merchant's email and phone. After creation it's managed on the Users page.
- */
-export const merchantLoginSchema = z.object({
-  username: usernameField,
-  firstName: personNameField('First name'),
-  lastName: personNameField('Last name'),
-})
-export type MerchantLoginValues = z.output<typeof merchantLoginSchema>
-
-/** Adding a merchant = business details + its first login */
-export const merchantCreateFormSchema = merchantFormSchema.extend({ login: merchantLoginSchema })
-export type MerchantCreateFormInput = z.input<typeof merchantCreateFormSchema>
-export type MerchantCreateFormValues = z.output<typeof merchantCreateFormSchema>

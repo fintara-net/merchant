@@ -35,6 +35,8 @@ interface UsersTableProps {
   onSelectedChange: (selected: Set<string>) => void
   /** Omit to hide the actions column (user can't manage users) */
   actions?: UserActions
+  /** The signed-in user: they can edit their details but not their own access */
+  currentUserId?: string
   emptyAction?: ReactNode
   /** Set when a filter hides every user */
   onClearFilters?: () => void
@@ -52,6 +54,7 @@ export function UsersTable({
   selected,
   onSelectedChange,
   actions,
+  currentUserId,
   emptyAction,
   onClearFilters,
 }: UsersTableProps) {
@@ -103,7 +106,7 @@ export function UsersTable({
     const items: RowMenuItem[] = [
       { label: 'Edit details', icon: SquarePen, onSelect: () => actions.onEdit(u) },
     ]
-    if (u.isProtected) return items
+    if (u.isProtected || u.id === currentUserId) return items
     items.push(
       {
         label: 'Reset password',

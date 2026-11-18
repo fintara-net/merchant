@@ -11,6 +11,7 @@ import { Pagination } from '@/components/ui/pagination'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/ui/table'
 import { toast } from '@/components/ui/toast'
+import { sessionQueryOptions } from '@/features/auth/api'
 import { useOrganisationOptions } from '@/features/organisations'
 import { PERMISSIONS, requirePermission, usePermissions } from '@/features/permissions'
 import {
@@ -106,8 +107,11 @@ const DEFAULT_PAGE_SIZE = 10
 function UsersPage() {
   const { merchants } = useOrganisationOptions()
   const { can } = usePermissions()
-  // Bank and merchant users only read their own organisation's users
+  // The super admin manages everyone, a Merchant Admin manages their own merchant's users,
+  // and everyone else only reads their own organisation's users
   const canManage = can(PERMISSIONS.USERS_MANAGE)
+  const { data: me } = useQuery(sessionQueryOptions)
+  const ownMerchant = me?.userType === 'merchant' ? (me.organisation ?? undefined) : undefined
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const [dialog, setDialog] = useState<DialogState>(null)
@@ -234,6 +238,8 @@ function UsersPage() {
           : undefined
       }
       toolbar={
+        // A merchant's users are all one type, so there's nothing to filter
+        !ownMerchant &&
         (total > 0 || hasFilters) && (
           <>
             <div className="w-full sm:w-48">
@@ -260,7 +266,7 @@ function UsersPage() {
             </div>
             {search.merchant && (
               <span className="inline-flex h-9 items-center gap-1 rounded-md border border-primary-soft-border bg-primary-soft pr-1 pl-3 text-sm text-primary">
-                Logins for {merchantFilter?.name ?? 'unknown merchant'}
+                Users of {merchantFilter?.name ?? 'unknown merchant'}
                 <button
                   type="button"
                   aria-label="Show all users"
@@ -300,6 +306,7 @@ function UsersPage() {
             loading={isPending}
             selected={selected}
             onSelectedChange={setSelected}
+            currentUserId={me?.id}
             emptyAction={newUserButton}
             onClearFilters={hasFilters ? clearFilters : undefined}
             actions={
@@ -348,6 +355,9 @@ function UsersPage() {
         <UserForm
           key={editing?.id ?? 'new'}
           isEdit={!!editing}
+          ownMerchant={ownMerchant}
+          presetMerchantId={search.merchant}
+          isOwnAccount={editing?.id === me?.id}
           defaultValues={
             editing
               ? {

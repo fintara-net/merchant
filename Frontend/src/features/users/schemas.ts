@@ -15,11 +15,10 @@ export const USER_TYPE_LABELS: Record<UserType, string> = {
   merchant: 'Merchant',
 }
 /**
- * Types that can be created from the Users page. Merchant logins are created
- * together with their merchant on the Merchants page, and there is only ever one
+ * Types the super admin can create from the Users page. There is only ever one
  * super admin (the backend refuses to create another).
  */
-export const CREATABLE_USER_TYPES: readonly UserType[] = ['bank']
+export const CREATABLE_USER_TYPES: readonly UserType[] = ['bank', 'merchant']
 
 export const USER_STATUSES = ['active', 'inactive'] as const
 export type UserStatus = (typeof USER_STATUSES)[number]
@@ -89,19 +88,24 @@ export const userFormSchema = z
     path: ['merchantId'],
     message: "Select the user's merchant",
   })
+  .refine((v) => v.userType !== 'merchant' || v.roleCode !== '', {
+    path: ['roleCode'],
+    message: "Select the user's role",
+  })
   // Keep only the link that matches the type, so a user can never end up
   // tied to both a bank and a merchant
   .transform((v) => ({
     ...v,
     bankId: v.userType === 'bank' ? v.bankId : '',
     merchantId: v.userType === 'merchant' ? v.merchantId : '',
+    roleCode: v.userType === 'merchant' ? v.roleCode : '',
   }))
 export type UserFormInput = z.input<typeof userFormSchema>
 export type UserFormValues = z.output<typeof userFormSchema>
 
 export const usersSearchSchema = z.object({
   type: z.enum(USER_TYPES).optional().catch(undefined),
-  /** Show only the logins of one merchant (from the Merchants page "Manage login" link) */
+  /** Show only the users of one merchant (from the Merchants page "Manage users" link) */
   merchant: z.string().optional().catch(undefined),
   page: z.number().int().positive().optional().catch(undefined),
   pageSize: z.number().int().positive().max(100).optional().catch(undefined),

@@ -11,7 +11,7 @@ import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useQuery } from '@tanstack/react-query'
 import { issuingBanksQueryOptions } from '@/features/issuing-banks'
-import { useOrganisationOptions } from '@/features/organisations'
+import { merchantsQueryOptions } from '@/features/merchants'
 import { merchantRolesQueryOptions } from '../api'
 import { useOrganisationName } from '../organisation'
 import {
@@ -26,6 +26,12 @@ interface UserFormProps {
   defaultValues?: UserFormInput
   /** Username, user type and organisation can't change once created */
   isEdit?: boolean
+  /** Set for a Merchant Admin: new users always join this merchant */
+  ownMerchant?: { id: string; name: string }
+  /** Starts a new user on this merchant (coming from a merchant's "Manage users") */
+  presetMerchantId?: string
+  /** People can't change their own role or deactivate themselves */
+  isOwnAccount?: boolean
   submitLabel: string
   /** Saves; resolves to errors from the server (e.g. duplicates) when it fails */
   onSubmit: (values: UserFormValues) => Promise<FormErrors | void>
@@ -46,28 +52,43 @@ const EMPTY: UserFormInput = {
 }
 
 export function UserForm({
-  defaultValues = EMPTY,
+  defaultValues,
   isEdit = false,
+  ownMerchant,
+  presetMerchantId,
+  isOwnAccount = false,
   submitLabel,
   onSubmit,
   onCancel,
 }: UserFormProps) {
-  // Only active organisations can get new users
-  const { data: banks = [] } = useQuery(issuingBanksQueryOptions)
+  // Only the super admin picks an organisation, and only active ones can get new users
+  const canPickOrganisation = !isEdit && !ownMerchant
+  const { data: banks = [] } = useQuery({
+    ...issuingBanksQueryOptions,
+    enabled: canPickOrganisation,
+  })
   const activeBanks = banks.filter((b) => b.status === 'active')
-  // Merchant logins are created on the Merchants page; this list only labels existing ones
-  const activeMerchants = useOrganisationOptions().merchants
+  const { data: merchants = [] } = useQuery({
+    ...merchantsQueryOptions,
+    enabled: canPickOrganisation,
+  })
+  const activeMerchants = merchants.filter((m) => m.status === 'active')
   const organisationName = useOrganisationName()
+  const startingMerchantId = ownMerchant?.id ?? presetMerchantId
   const form = useForm<UserFormInput, unknown, UserFormValues>({
     resolver: zodResolver(userFormSchema),
-    defaultValues,
+    defaultValues:
+      defaultValues ??
+      (startingMerchantId
+        ? { ...EMPTY, userType: 'merchant', merchantId: startingMerchantId }
+        : EMPTY),
   })
   const { errors, isSubmitting } = form.formState
   const [userType, bankId, merchantId, roleCode] = useWatch({
     control: form.control,
     name: ['userType', 'bankId', 'merchantId', 'roleCode'],
   })
-  const canChooseRole = isEdit && userType === 'merchant'
+  const canChooseRole = userType === 'merchant'
   const { data: merchantRoles = [] } = useQuery({
     ...merchantRolesQueryOptions,
     enabled: canChooseRole,
@@ -161,36 +182,13 @@ export function UserForm({
                 value={organisationName({ userType, bankId, merchantId })}
               />
             </Field>
-            {canChooseRole && (
-              <div className="sm:col-span-2">
-                <Field
-                  id="user-role"
-                  label="Role"
-                  error={errors.roleCode}
-                  hint={merchantRoles.find((r) => r.code === roleCode)?.description}
-                >
-                  <Controller
-                    control={form.control}
-                    name="roleCode"
-                    render={({ field }) => (
-                      <Select
-                        id="user-role"
-                        aria-invalid={!!errors.roleCode}
-                        disabled={merchantRoles.length === 0}
-                        {...field}
-                      >
-                        {merchantRoles.map((r) => (
-                          <option key={r.code} value={r.code}>
-                            {r.name}
-                          </option>
-                        ))}
-                      </Select>
-                    )}
-                  />
-                </Field>
-              </div>
-            )}
           </>
+        ) : ownMerchant ? (
+          <div className="sm:col-span-2">
+            <Field id="user-organisation" label="Merchant">
+              <Input id="user-organisation" readOnly value={ownMerchant.name} />
+            </Field>
+          </div>
         ) : (
           <>
             <Field id="user-type" label="User type" error={errors.userType}>
@@ -216,8 +214,6 @@ export function UserForm({
               </Field>
             )}
 
-            {/* Not reachable yet: merchant logins are created on the Merchants page.
-                Kept for when merchants can have several staff logins. */}
             {userType === 'merchant' && (
               <Field id="user-merchant" label="Merchant" error={errors.merchantId}>
                 <Select
@@ -243,6 +239,41 @@ export function UserForm({
             )}
           </>
         )}
+
+        {canChooseRole && (
+          <div className="sm:col-span-2">
+            <Field
+              id="user-role"
+              label="Role"
+              error={errors.roleCode}
+              hint={
+                isOwnAccount
+                  ? "You can't change your own role."
+                  : merchantRoles.find((r) => r.code === roleCode)?.description
+              }
+            >
+              <Controller
+                control={form.control}
+                name="roleCode"
+                render={({ field }) => (
+                  <Select
+                    id="user-role"
+                    aria-invalid={!!errors.roleCode}
+                    disabled={isOwnAccount || merchantRoles.length === 0}
+                    {...field}
+                  >
+                    <option value="">Select a role</option>
+                    {merchantRoles.map((r) => (
+                      <option key={r.code} value={r.code}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              />
+            </Field>
+          </div>
+        )}
       </div>
 
       <Controller
@@ -256,6 +287,7 @@ export function UserForm({
             </div>
             <Switch
               id="user-status"
+              disabled={isOwnAccount}
               checked={field.value === 'active'}
               onCheckedChange={(on) => field.onChange(on ? 'active' : 'inactive')}
             />

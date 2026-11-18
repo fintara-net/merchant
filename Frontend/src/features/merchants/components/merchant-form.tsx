@@ -1,6 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import type { ReactNode } from 'react'
-import { Controller, useForm, type Resolver } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import { FormActions } from '@/components/ui/form-actions'
 import { FormError } from '@/components/ui/form-error'
@@ -8,58 +7,33 @@ import { applyFormErrors, type FormErrors } from '@/lib/form-errors'
 import { Field } from '@/components/ui/field'
 import { Input, Label } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import {
-  merchantCreateFormSchema,
-  merchantFormSchema,
-  type MerchantCreateFormInput,
-  type MerchantCreateFormValues,
-  type MerchantFormValues,
-} from '../schemas'
-
-/** On edit there's no login part: the login is managed on the Users page */
-export type MerchantSubmitValues = MerchantFormValues & {
-  login?: MerchantCreateFormValues['login']
-}
+import { merchantFormSchema, type MerchantFormInput, type MerchantFormValues } from '../schemas'
 
 interface MerchantFormProps {
-  defaultValues?: MerchantCreateFormInput
-  /** Editing hides the login fields and shows the existing username instead */
-  isEdit?: boolean
-  /** Username of the merchant's login, shown when editing */
-  loginUsername?: string
+  defaultValues?: MerchantFormInput
   submitLabel: string
   /** Saves; resolves to errors from the server (e.g. duplicates) when it fails */
-  onSubmit: (values: MerchantSubmitValues) => Promise<FormErrors | void>
+  onSubmit: (values: MerchantFormValues) => Promise<FormErrors | void>
   onCancel: () => void
 }
 
-const EMPTY: MerchantCreateFormInput = {
+const EMPTY: MerchantFormInput = {
   name: '',
   merchantCode: '',
   panNumber: '',
   phoneNumber: '',
   email: '',
   status: 'active',
-  login: { username: '', firstName: '', lastName: '' },
 }
 
 export function MerchantForm({
   defaultValues = EMPTY,
-  isEdit = false,
-  loginUsername,
   submitLabel,
   onSubmit,
   onCancel,
 }: MerchantFormProps) {
-  const form = useForm<MerchantCreateFormInput, unknown, MerchantCreateFormValues>({
-    // Editing validates business details only; the login fields aren't shown
-    resolver: (isEdit
-      ? zodResolver(merchantFormSchema)
-      : zodResolver(merchantCreateFormSchema)) as Resolver<
-      MerchantCreateFormInput,
-      unknown,
-      MerchantCreateFormValues
-    >,
+  const form = useForm<MerchantFormInput, unknown, MerchantFormValues>({
+    resolver: zodResolver(merchantFormSchema),
     defaultValues,
   })
   const { errors, isSubmitting } = form.formState
@@ -73,7 +47,7 @@ export function MerchantForm({
         if (errors) applyFormErrors(form.setError, errors)
       })}
     >
-      <Section title="Business details">
+      <div className="flex flex-col gap-4">
         <Field id="merchant-name" label="Merchant name" error={errors.name}>
           <Input
             id="merchant-name"
@@ -135,63 +109,7 @@ export function MerchantForm({
             />
           </Field>
         </div>
-      </Section>
-
-      <Section
-        title="Login"
-        description={
-          isEdit
-            ? 'Lock, reset password or edit the login on the Users page.'
-            : 'The merchant signs in with this username. The email and phone above are used for the login too.'
-        }
-      >
-        {isEdit ? (
-          <Field id="merchant-login-username" label="Username">
-            <Input id="merchant-login-username" readOnly value={loginUsername ?? 'No login yet'} />
-          </Field>
-        ) : (
-          <>
-            <Field id="merchant-login-username" label="Username" error={errors.login?.username}>
-              <Input
-                id="merchant-login-username"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="Enter username"
-                aria-invalid={!!errors.login?.username}
-                {...form.register('login.username')}
-              />
-            </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                id="merchant-login-first-name"
-                label="Contact first name"
-                error={errors.login?.firstName}
-              >
-                <Input
-                  id="merchant-login-first-name"
-                  autoComplete="off"
-                  placeholder="Enter first name"
-                  aria-invalid={!!errors.login?.firstName}
-                  {...form.register('login.firstName')}
-                />
-              </Field>
-              <Field
-                id="merchant-login-last-name"
-                label="Contact last name"
-                error={errors.login?.lastName}
-              >
-                <Input
-                  id="merchant-login-last-name"
-                  autoComplete="off"
-                  placeholder="Enter last name"
-                  aria-invalid={!!errors.login?.lastName}
-                  {...form.register('login.lastName')}
-                />
-              </Field>
-            </div>
-          </>
-        )}
-      </Section>
+      </div>
 
       <Controller
         control={form.control}
@@ -224,28 +142,5 @@ export function MerchantForm({
         </Button>
       </FormActions>
     </form>
-  )
-}
-
-function Section({
-  title,
-  description,
-  children,
-}: {
-  title: string
-  description?: string
-  children: ReactNode
-}) {
-  return (
-    <fieldset className="flex flex-col gap-4">
-      {/* legend must be the fieldset's first child for screen readers */}
-      <legend className="float-left w-full text-sm font-semibold">
-        {title}
-        {description && (
-          <span className="mt-0.5 block text-xs font-normal text-muted">{description}</span>
-        )}
-      </legend>
-      {children}
-    </fieldset>
   )
 }

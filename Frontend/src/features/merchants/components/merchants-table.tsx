@@ -16,8 +16,8 @@ interface MerchantsTableProps {
   onEdit?: (merchant: Merchant) => void
   /** Shown when there are no merchants at all */
   emptyAction?: ReactNode
-  /** Show "Manage login" (needs access to the Users page) */
-  canManageLogins?: boolean
+  /** Show "Manage users" (needs access to the Users page) */
+  canManageUsers?: boolean
   /** Set when a search or filter hides every merchant */
   onClearFilters?: () => void
 }
@@ -26,7 +26,7 @@ export function MerchantsTable({
   merchants,
   onEdit,
   emptyAction,
-  canManageLogins = false,
+  canManageUsers = false,
   onClearFilters,
 }: MerchantsTableProps) {
   const navigate = useNavigate()
@@ -52,7 +52,7 @@ export function MerchantsTable({
       <EmptyState
         icon={<Store />}
         title="No merchants yet"
-        description="Adding a merchant also creates its first login, so the merchant can see its own transactions."
+        description="Add a merchant, then create its admins and staff in User management."
         action={emptyAction}
       />
     )
@@ -62,17 +62,17 @@ export function MerchantsTable({
     ...(onEdit
       ? [{ label: 'Edit details', icon: SquarePen, onSelect: () => onEdit(merchant) }]
       : []),
-    ...(canManageLogins
+    ...(canManageUsers
       ? [
           {
-            label: 'Manage login',
+            label: 'Manage users',
             icon: UserCog,
             onSelect: () => void navigate({ to: '/users', search: { merchant: merchant.id } }),
           },
         ]
       : []),
   ]
-  const hasActions = !!onEdit || canManageLogins
+  const hasActions = !!onEdit || canManageUsers
   const menu = (merchant: Merchant) =>
     hasActions && <RowMenu label={`Actions for ${merchant.name}`} items={menuItems(merchant)} />
 
@@ -91,7 +91,6 @@ export function MerchantsTable({
               </SortableTh>
               <Th>PAN/VAT</Th>
               <Th>Contact</Th>
-              <Th>Login</Th>
               <SortableTh column="status" sort={sort} onSort={toggle}>
                 Status
               </SortableTh>
@@ -116,9 +115,6 @@ export function MerchantsTable({
                   </span>
                   <span className="block text-xs text-muted">{merchant.phoneNumber}</span>
                 </Td>
-                <Td className="max-w-40 truncate">
-                  {merchant.loginUsername ?? <span className="text-muted">No login</span>}
-                </Td>
                 <Td>
                   <StatusBadge status={merchant.status} />
                 </Td>
@@ -139,9 +135,7 @@ export function MerchantsTable({
                 <span className="text-xs tracking-wide text-muted">{merchant.merchantCode}</span>
                 <StatusBadge status={merchant.status} />
               </div>
-              <p className="mt-1 truncate text-xs text-muted">
-                {merchant.loginUsername ?? 'No login'}, {merchant.email}
-              </p>
+              <p className="mt-1 truncate text-xs text-muted">{merchant.email}</p>
             </div>
             {menu(merchant)}
           </li>

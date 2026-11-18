@@ -1,9 +1,4 @@
 export * from './schemas'
-export {
-  merchantsQueryOptions,
-  useCreateMerchant,
-  useUpdateMerchant,
-  type CreatedMerchant,
-} from './api'
+export { merchantsQueryOptions, useCreateMerchant, useUpdateMerchant } from './api'
 export { MerchantsTable } from './components/merchants-table'
-export { MerchantForm, type MerchantSubmitValues } from './components/merchant-form'
+export { MerchantForm } from './components/merchant-form'

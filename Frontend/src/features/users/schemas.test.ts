@@ -39,13 +39,31 @@ describe('user type and organisation', () => {
     expect(errorPaths({ ...base, userType: 'bank', bankId: 'bank_1' })).toEqual([])
   })
 
-  it('requires a merchant for merchant users', () => {
-    expect(errorPaths({ ...base, userType: 'merchant' })).toEqual(['merchantId'])
-    expect(errorPaths({ ...base, userType: 'merchant', merchantId: 'mer_1' })).toEqual([])
+  it('requires a merchant and a role for merchant users', () => {
+    expect(errorPaths({ ...base, userType: 'merchant' })).toEqual(['merchantId', 'roleCode'])
+    expect(
+      errorPaths({
+        ...base,
+        userType: 'merchant',
+        merchantId: 'mer_1',
+        roleCode: 'merchant-viewer',
+      }),
+    ).toEqual([])
+  })
+
+  it('keeps a role only on merchant users', () => {
+    expect(
+      userFormSchema.parse({
+        ...base,
+        userType: 'bank',
+        bankId: 'bank_1',
+        roleCode: 'merchant-viewer',
+      }).roleCode,
+    ).toBe('')
   })
 
   it('keeps only the link that matches the user type', () => {
-    const both = { bankId: 'bank_1', merchantId: 'mer_1' }
+    const both = { bankId: 'bank_1', merchantId: 'mer_1', roleCode: 'merchant-viewer' }
     expect(userFormSchema.parse({ ...base, ...both, userType: 'bank' })).toMatchObject({
       bankId: 'bank_1',
       merchantId: '',
