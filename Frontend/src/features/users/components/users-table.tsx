@@ -42,6 +42,10 @@ interface UsersTableProps {
 
 const COLUMNS = 8
 
+/** Merchant users show their role; everyone else shows their type */
+const roleLabel = (u: ManagedUser) =>
+  u.userType === 'merchant' && u.roleName ? u.roleName : USER_TYPE_LABELS[u.userType]
+
 export function UsersTable({
   users,
   loading = false,
@@ -150,7 +154,7 @@ export function UsersTable({
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{fullName(u)}</p>
                   <p className="truncate text-xs text-muted">
-                    {u.username}, {USER_TYPE_LABELS[u.userType]}, {organisationName(u)}
+                    {u.username}, {roleLabel(u)}, {organisationName(u)}
                   </p>
                   <div className="mt-1">
                     <UserStatusBadge user={u} />
@@ -211,7 +215,12 @@ export function UsersTable({
                     </span>
                     <span className="block text-xs text-muted">{u.phoneNumber}</span>
                   </Td>
-                  <Td>{USER_TYPE_LABELS[u.userType]}</Td>
+                  <Td>
+                    <span className="block">{USER_TYPE_LABELS[u.userType]}</span>
+                    {u.userType === 'merchant' && u.roleName && (
+                      <span className="block text-xs text-muted">{u.roleName}</span>
+                    )}
+                  </Td>
                   <Td className="max-w-44 truncate" title={organisationName(u)}>
                     {organisationName(u)}
                   </Td>

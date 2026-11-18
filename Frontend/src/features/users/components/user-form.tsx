@@ -12,6 +12,7 @@ import { Switch } from '@/components/ui/switch'
 import { useQuery } from '@tanstack/react-query'
 import { issuingBanksQueryOptions } from '@/features/issuing-banks'
 import { useOrganisationOptions } from '@/features/organisations'
+import { merchantRolesQueryOptions } from '../api'
 import { useOrganisationName } from '../organisation'
 import {
   CREATABLE_USER_TYPES,
@@ -62,9 +63,14 @@ export function UserForm({
     defaultValues,
   })
   const { errors, isSubmitting } = form.formState
-  const [userType, bankId, merchantId] = useWatch({
+  const [userType, bankId, merchantId, roleCode] = useWatch({
     control: form.control,
-    name: ['userType', 'bankId', 'merchantId'],
+    name: ['userType', 'bankId', 'merchantId', 'roleCode'],
+  })
+  const canChooseRole = isEdit && userType === 'merchant'
+  const { data: merchantRoles = [] } = useQuery({
+    ...merchantRolesQueryOptions,
+    enabled: canChooseRole,
   })
 
   return (
@@ -155,6 +161,35 @@ export function UserForm({
                 value={organisationName({ userType, bankId, merchantId })}
               />
             </Field>
+            {canChooseRole && (
+              <div className="sm:col-span-2">
+                <Field
+                  id="user-role"
+                  label="Role"
+                  error={errors.roleCode}
+                  hint={merchantRoles.find((r) => r.code === roleCode)?.description}
+                >
+                  <Controller
+                    control={form.control}
+                    name="roleCode"
+                    render={({ field }) => (
+                      <Select
+                        id="user-role"
+                        aria-invalid={!!errors.roleCode}
+                        disabled={merchantRoles.length === 0}
+                        {...field}
+                      >
+                        {merchantRoles.map((r) => (
+                          <option key={r.code} value={r.code}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  />
+                </Field>
+              </div>
+            )}
           </>
         ) : (
           <>

@@ -3,6 +3,7 @@ export {
   usersQueryOptions,
   useCreateUser,
   useUpdateUser,
+  useChangeUserRole,
   useResetPassword,
   useResetTwoFactor,
   useUserCommand,

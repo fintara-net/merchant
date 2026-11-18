@@ -20,6 +20,7 @@ import {
   USER_TYPES,
   usersQueryOptions,
   usersSearchSchema,
+  useChangeUserRole,
   useCreateUser,
   useResetPassword,
   useResetTwoFactor,
@@ -136,6 +137,7 @@ function UsersPage() {
 
   const createUser = useCreateUser()
   const updateUser = useUpdateUser()
+  const changeRole = useChangeUserRole()
   const userCommand = useUserCommand()
   const resetPassword = useResetPassword()
   const resetTwoFactor = useResetTwoFactor()
@@ -152,6 +154,13 @@ function UsersPage() {
     try {
       if (editing) {
         await updateUser.mutateAsync({ id: editing.id, values })
+        if (
+          editing.userType === 'merchant' &&
+          values.roleCode &&
+          values.roleCode !== editing.roleCode
+        ) {
+          await changeRole.mutateAsync({ id: editing.id, roleCode: values.roleCode })
+        }
         toast.success(`${editing.username} updated`)
       } else {
         const created = await createUser.mutateAsync(values)
@@ -346,6 +355,7 @@ function UsersPage() {
                   middleName: editing.middleName ?? '',
                   bankId: editing.bankId ?? '',
                   merchantId: editing.merchantId ?? '',
+                  roleCode: editing.roleCode ?? '',
                 }
               : undefined
           }

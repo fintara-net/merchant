@@ -46,8 +46,22 @@ export const managedUserSchema = z.object({
   isProtected: z.boolean(),
   /** Has set up an authenticator app */
   twoFactorEnabled: z.boolean(),
+  /**
+   * What the user may do, e.g. "merchant-viewer". Defaults to null because the frontend and
+   * backend deploy separately, so this page must still load on a backend without roles.
+   */
+  roleCode: z.string().nullable().default(null),
+  /** The role's display name, e.g. "Viewer" */
+  roleName: z.string().nullable().default(null),
 })
 export type ManagedUser = z.infer<typeof managedUserSchema>
+
+export const merchantRoleSchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  description: z.string(),
+})
+export type MerchantRole = z.infer<typeof merchantRoleSchema>
 
 export const userFormSchema = z
   .object({
@@ -64,6 +78,8 @@ export const userFormSchema = z
     /** '' when no merchant is selected */
     merchantId: z.string(),
     status: z.enum(USER_STATUSES),
+    /** Only merchant users have a role to choose */
+    roleCode: z.string().default(''),
   })
   .refine((v) => v.userType !== 'bank' || v.bankId !== '', {
     path: ['bankId'],

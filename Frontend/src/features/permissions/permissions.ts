@@ -12,6 +12,9 @@ export const PERMISSIONS = {
   MERCHANTS_MANAGE: 'merchants:manage',
   USERS_READ: 'users:read',
   USERS_MANAGE: 'users:manage',
+  USERS_CREATE: 'users:create',
+  USERS_UPDATE: 'users:update',
+  USERS_DEACTIVATE: 'users:deactivate',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

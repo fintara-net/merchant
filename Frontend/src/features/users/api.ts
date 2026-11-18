@@ -1,7 +1,12 @@
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { api } from '@/lib/api-client'
-import { managedUserSchema, type UserFormValues, type UserType } from './schemas'
+import {
+  managedUserSchema,
+  merchantRoleSchema,
+  type UserFormValues,
+  type UserType,
+} from './schemas'
 
 export interface UsersQuery {
   type?: UserType
@@ -22,7 +27,16 @@ const usersPageSchema = z.object({
 export const userKeys = {
   all: ['users'] as const,
   list: (query: UsersQuery) => [...userKeys.all, 'list', query] as const,
+  merchantRoles: () => [...userKeys.all, 'merchant-roles'] as const,
 }
+
+/** The roles a merchant user can be given */
+export const merchantRolesQueryOptions = queryOptions({
+  queryKey: userKeys.merchantRoles(),
+  queryFn: ({ signal }) =>
+    api.get('/users/merchant-roles', z.array(merchantRoleSchema), { signal }),
+  staleTime: Infinity,
+})
 
 /**
  * Bank and merchant users get only their own organisation's users; the backend decides
@@ -102,6 +116,16 @@ export function useUpdateUser() {
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: UserFormValues }) =>
       api.put(`/users/${id}`, managedUserSchema, { body: detailsOf(values) }),
+    onSuccess: invalidate,
+  })
+}
+
+/** Replaces a merchant user's role; it applies from their next action */
+export function useChangeUserRole() {
+  const invalidate = useInvalidateUsers()
+  return useMutation({
+    mutationFn: ({ id, roleCode }: { id: string; roleCode: string }) =>
+      api.put(`/users/${id}/role`, managedUserSchema, { body: { roleCode } }),
     onSuccess: invalidate,
   })
 }
