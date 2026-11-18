@@ -14,7 +14,8 @@ namespace PermissionApp.Application.Features.Users;
 /// <summary>
 /// Users page rules:
 /// - Bank and merchant users only ever see their own organisation's users.
-/// - Only the super admin changes anything (enforced by permissions on the endpoints, and
+/// - The super admin can change any user. A Merchant Admin can change only the users of their
+///   own merchant, and not their own access (enforced by permissions on the endpoints, and
 ///   again here).
 /// - No new super admins; the seeded one can't be locked or deactivated.
 /// - A user's type and organisation never change after creation.
@@ -91,20 +92,14 @@ public sealed class DashboardUserService
     /// </summary>
     public async Task<DashboardUserResponse> ChangeRoleAsync(Guid callerId, Guid id, ChangeUserRoleRequest request, CancellationToken cancellationToken)
     {
-        await RequireSuperAdminAsync(callerId, cancellationToken);
-        var user = await GetUserAsync(id, cancellationToken);
+        var (caller, user) = await GetManagedUserAsync(callerId, id, cancellationToken);
+        RefuseOwnAccount(caller, user, "You can't change your own role.");
         if (user.Type != UserType.Merchant || user.OrganisationId is not { } merchantId)
         {
             throw new ForbiddenAccessException("Only merchant users can be given a role here.");
         }
 
-        if (DashboardRoles.MerchantRoles.All(r => r.Code != request.RoleCode))
-        {
-            throw new ConflictException(new Dictionary<string, string> { ["roleCode"] = "Select a role from the list" });
-        }
-
-        var role = await _roles.GetByCodeAsync(request.RoleCode, tenantId: null, cancellationToken)
-            ?? throw new InvalidOperationException($"The {request.RoleCode} role has not been seeded.");
+        var role = await GetMerchantRoleAsync(request.RoleCode, cancellationToken);
 
         var current = await _userRoles.GetByUserAsync(user.Id, merchantId, cancellationToken);
         if (current.Count == 1 && current[0].RoleId == role.Id)
@@ -131,40 +126,35 @@ public sealed class DashboardUserService
 
     public async Task<CreatedDashboardUserResponse> CreateAsync(Guid callerId, CreateDashboardUserRequest request, CancellationToken cancellationToken)
     {
-        await RequireSuperAdminAsync(callerId, cancellationToken);
+        var caller = await RequireUserManagerAsync(callerId, cancellationToken);
 
-        // Only bank users are created here (the validator says so too; this is the backstop)
-        if (UserTypeNames.Parse(request.UserType) != UserType.Bank || request.BankId is null)
+        // The validator allows these two types as well; this is the backstop
+        var type = UserTypeNames.Parse(request.UserType);
+        var (organisation, role) = type switch
         {
-            throw new ForbiddenAccessException("Only bank users can be created here.");
-        }
-
-        var bank = await _tenants.GetByIdAsync(request.BankId.Value, cancellationToken);
-        if (bank is null || bank.Type != TenantType.Bank)
-        {
-            throw new ConflictException(new Dictionary<string, string> { ["bankId"] = "Select an existing bank" });
-        }
+            UserType.Bank when caller.Type == UserType.SuperAdmin => await GetBankPlacementAsync(request, cancellationToken),
+            UserType.Merchant => await GetMerchantPlacementAsync(caller, request, cancellationToken),
+            _ => throw new ForbiddenAccessException("You can't create this type of user.")
+        };
 
         var email = request.Email.Trim().ToLowerInvariant();
         var username = request.Username.Trim();
         await CheckUniqueAsync(username, email, exceptId: null, cancellationToken);
 
-        var bankRole = await _roles.GetByCodeAsync(DashboardRoles.Bank, tenantId: null, cancellationToken)
-            ?? throw new InvalidOperationException("The bank role has not been seeded.");
         var temporaryPassword = TemporaryPassword.Generate();
 
         var user = await _transaction.RunAsync(async () =>
         {
             var user = new User(username, email, "pending", request.FirstName.Trim(), request.LastName.Trim(),
-                request.PhoneNumber, UserType.Bank, bank.Id, request.MiddleName?.Trim());
+                request.PhoneNumber, type!.Value, organisation.Id, request.MiddleName?.Trim());
             user.SetTemporaryPassword(_passwordHasher.HashPassword(user, temporaryPassword));
             user.SetActive(request.Status == StatusValues.Active);
             await _users.AddAsync(user, cancellationToken);
-            await _userTenants.AddAsync(new UserTenant(user.Id, bank.Id, isDefault: true, isActive: true), cancellationToken);
-            await _userRoles.AddAsync(new UserRole(user.Id, bank.Id, bankRole.Id), cancellationToken);
+            await _userTenants.AddAsync(new UserTenant(user.Id, organisation.Id, isDefault: true, isActive: true), cancellationToken);
+            await _userRoles.AddAsync(new UserRole(user.Id, organisation.Id, role.Id), cancellationToken);
 
             await _audit.WriteAsync(callerId, "user.created", "User", user.Id,
-                new { user.Username, user.Email, Type = UserTypeNames.Bank, BankId = bank.Id, request.Status }, cancellationToken);
+                new { user.Username, user.Email, Type = UserTypeNames.Of(user.Type), OrganisationId = organisation.Id, Role = role.Code, request.Status }, cancellationToken);
             return user;
         }, cancellationToken);
 
@@ -173,13 +163,16 @@ public sealed class DashboardUserService
 
     public async Task<DashboardUserResponse> UpdateAsync(Guid callerId, Guid id, UpdateDashboardUserRequest request, CancellationToken cancellationToken)
     {
-        await RequireSuperAdminAsync(callerId, cancellationToken);
-        var user = await GetUserAsync(id, cancellationToken);
+        var (caller, user) = await GetManagedUserAsync(callerId, id, cancellationToken);
         var isProtected = await _superAdminGuard.IsProtectedSuperAdminAsync(user.Id, cancellationToken);
         var active = request.Status == StatusValues.Active;
         if (isProtected && !active)
         {
             throw new ForbiddenAccessException("The main super admin can't be deactivated.");
+        }
+        if (!active)
+        {
+            RefuseOwnAccount(caller, user, "You can't deactivate your own account.");
         }
 
         var email = request.Email.Trim().ToLowerInvariant();
@@ -223,8 +216,8 @@ public sealed class DashboardUserService
     /// </summary>
     public async Task<CreatedDashboardUserResponse> ResetPasswordAsync(Guid callerId, Guid id, CancellationToken cancellationToken)
     {
-        await RequireSuperAdminAsync(callerId, cancellationToken);
-        var user = await GetUserAsync(id, cancellationToken);
+        var (caller, user) = await GetManagedUserAsync(callerId, id, cancellationToken);
+        RefuseOwnAccount(caller, user, "You can't reset your own password here.");
         // The main super admin's password is managed through configuration, not this page
         if (await _superAdminGuard.IsProtectedSuperAdminAsync(user.Id, cancellationToken))
         {
@@ -255,8 +248,8 @@ public sealed class DashboardUserService
     /// </summary>
     public async Task<DashboardUserResponse> ResetTwoFactorAsync(Guid callerId, Guid id, CancellationToken cancellationToken)
     {
-        await RequireSuperAdminAsync(callerId, cancellationToken);
-        var user = await GetUserAsync(id, cancellationToken);
+        var (caller, user) = await GetManagedUserAsync(callerId, id, cancellationToken);
+        RefuseOwnAccount(caller, user, "You can't reset your own two-factor sign-in here.");
         // The main super admin's 2FA is reset with the server command instead (see README)
         if (await _superAdminGuard.IsProtectedSuperAdminAsync(user.Id, cancellationToken))
         {
@@ -279,8 +272,8 @@ public sealed class DashboardUserService
     private async Task<DashboardUserResponse> ChangeAsync(
         Guid callerId, Guid id, string action, string verb, Action<User> change, bool signOut, CancellationToken cancellationToken)
     {
-        await RequireSuperAdminAsync(callerId, cancellationToken);
-        var user = await GetUserAsync(id, cancellationToken);
+        var (caller, user) = await GetManagedUserAsync(callerId, id, cancellationToken);
+        RefuseOwnAccount(caller, user, "You can't change your own access.");
         var isProtected = await _superAdminGuard.IsProtectedSuperAdminAsync(user.Id, cancellationToken);
         if (isProtected)
         {
@@ -312,13 +305,94 @@ public sealed class DashboardUserService
         await _users.GetByIdAsync(callerId, cancellationToken)
         ?? throw new ForbiddenAccessException("Unknown user.");
 
-    private async Task RequireSuperAdminAsync(Guid callerId, CancellationToken cancellationToken)
+    /// <summary>Returns the caller if they may change users: the super admin or a Merchant Admin.</summary>
+    private async Task<User> RequireUserManagerAsync(Guid callerId, CancellationToken cancellationToken)
     {
         var caller = await GetCallerAsync(callerId, cancellationToken);
-        if (caller.Type != UserType.SuperAdmin)
+        if (caller.Type == UserType.SuperAdmin)
         {
-            throw new ForbiddenAccessException("Only the super admin can change users.");
+            return caller;
         }
+
+        if (caller.Type == UserType.Merchant && caller.OrganisationId is not null)
+        {
+            var roles = await _userRoles.GetAssignedRolesAsync([caller.Id], cancellationToken);
+            if (roles.GetValueOrDefault(caller.Id)?.Code == DashboardRoles.Merchant)
+            {
+                return caller;
+            }
+        }
+
+        throw new ForbiddenAccessException("You don't have permission to change users.");
+    }
+
+    /// <summary>
+    /// Loads a user the caller may change. Another merchant's user is reported as not found,
+    /// so a Merchant Admin can't discover who exists outside their own merchant.
+    /// </summary>
+    private async Task<(User Caller, User Target)> GetManagedUserAsync(Guid callerId, Guid id, CancellationToken cancellationToken)
+    {
+        var caller = await RequireUserManagerAsync(callerId, cancellationToken);
+        var target = await GetUserAsync(id, cancellationToken);
+        if (caller.Type != UserType.SuperAdmin
+            && (target.Type != UserType.Merchant || target.OrganisationId != caller.OrganisationId))
+        {
+            throw new NotFoundException("User not found.");
+        }
+
+        return (caller, target);
+    }
+
+    /// <summary>Stops a Merchant Admin locking themselves out, which keeps one admin in charge.</summary>
+    private static void RefuseOwnAccount(User caller, User target, string message)
+    {
+        if (caller.Id == target.Id)
+        {
+            throw new ForbiddenAccessException(message);
+        }
+    }
+
+    private async Task<(Tenant Organisation, Role Role)> GetBankPlacementAsync(CreateDashboardUserRequest request, CancellationToken cancellationToken)
+    {
+        var bank = request.BankId is { } bankId ? await _tenants.GetByIdAsync(bankId, cancellationToken) : null;
+        if (bank is null || bank.Type != TenantType.Bank)
+        {
+            throw new ConflictException(new Dictionary<string, string> { ["bankId"] = "Select an existing bank" });
+        }
+
+        var role = await _roles.GetByCodeAsync(DashboardRoles.Bank, tenantId: null, cancellationToken)
+            ?? throw new InvalidOperationException("The bank role has not been seeded.");
+        return (bank, role);
+    }
+
+    private async Task<(Tenant Organisation, Role Role)> GetMerchantPlacementAsync(User caller, CreateDashboardUserRequest request, CancellationToken cancellationToken)
+    {
+        var isSuperAdmin = caller.Type == UserType.SuperAdmin;
+        if (!isSuperAdmin && request.MerchantId is { } requested && requested != caller.OrganisationId)
+        {
+            throw new ForbiddenAccessException("You can only add users to your own merchant.");
+        }
+
+        var merchantId = isSuperAdmin ? request.MerchantId : caller.OrganisationId;
+        var merchant = merchantId is { } id ? await _tenants.GetByIdAsync(id, cancellationToken) : null;
+        if (merchant is null || merchant.Type != TenantType.Merchant)
+        {
+            throw new ConflictException(new Dictionary<string, string> { ["merchantId"] = "Select an existing merchant" });
+        }
+
+        return (merchant, await GetMerchantRoleAsync(request.RoleCode, cancellationToken));
+    }
+
+    /// <summary>Only the merchant roles can be given here, so nobody can be made a super admin.</summary>
+    private async Task<Role> GetMerchantRoleAsync(string? roleCode, CancellationToken cancellationToken)
+    {
+        if (roleCode is null || DashboardRoles.MerchantRoles.All(r => r.Code != roleCode))
+        {
+            throw new ConflictException(new Dictionary<string, string> { ["roleCode"] = "Select a role from the list" });
+        }
+
+        return await _roles.GetByCodeAsync(roleCode, tenantId: null, cancellationToken)
+            ?? throw new InvalidOperationException($"The {roleCode} role has not been seeded.");
     }
 
     private async Task<User> GetUserAsync(Guid id, CancellationToken cancellationToken) =>

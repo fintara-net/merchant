@@ -62,13 +62,16 @@ public static class DashboardRoles
         };
 
     /// <summary>
-    /// The roles a merchant user can hold, strongest first. Merchant Admin gets its user
-    /// management rights together with the checks that keep it inside its own merchant;
-    /// until then only the super admin changes users.
+    /// The roles a merchant user can hold, strongest first. DashboardUserService keeps a
+    /// Merchant Admin's user management inside their own merchant.
     /// </summary>
     public static readonly IReadOnlyList<DashboardRoleDefinition> MerchantRoles =
     [
-        new(Merchant, "Merchant Admin", "Sees transactions and manages this merchant's users.", OrganisationGrants),
+        new(Merchant, "Merchant Admin", "Sees and exports transactions, and manages this merchant's users.", new Dictionary<string, PermissionAction>
+        {
+            [DashboardResources.Transactions] = PermissionAction.Read | PermissionAction.Export,
+            [DashboardResources.Users] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete
+        }),
         new(MerchantManager, "Manager", "Sees and exports transactions, and sees this merchant's users.", OrganisationGrants),
         new(MerchantViewer, "Viewer", "Sees transactions only.", new Dictionary<string, PermissionAction>
         {

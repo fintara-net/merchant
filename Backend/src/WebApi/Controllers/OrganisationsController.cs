@@ -20,5 +20,5 @@ public sealed class OrganisationsController : DashboardControllerBase
     [HttpGet("options")]
     [RequirePermission(DashboardResources.Transactions, PermissionAction.Read)]
     public async Task<IActionResult> Options(CancellationToken cancellationToken) =>
-        Ok(await _organisations.ListOptionsAsync(cancellationToken));
+        Ok(await _organisations.ListOptionsAsync(CallerId, cancellationToken));
 }

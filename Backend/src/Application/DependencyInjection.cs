@@ -51,7 +51,6 @@ public static class DependencyInjection
         services.AddScoped<TransactionService>();
         services.AddScoped<IValidator<IssuingBankRequest>, IssuingBankRequestValidator>();
         services.AddScoped<IValidator<MerchantRequest>, MerchantRequestValidator>();
-        services.AddScoped<IValidator<CreateMerchantRequest>, CreateMerchantRequestValidator>();
         services.AddScoped<IValidator<CreateDashboardUserRequest>, CreateDashboardUserRequestValidator>();
         services.AddScoped<IValidator<UpdateDashboardUserRequest>, UpdateDashboardUserRequestValidator>();
         services.TryAddSingleton(TimeProvider.System);

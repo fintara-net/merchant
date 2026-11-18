@@ -19,7 +19,4 @@ public interface IUserRepository
     Task<bool> IsEmailTakenAsync(string email, Guid? exceptUserId = null, CancellationToken cancellationToken = default);
 
     Task<UserSearchResult> SearchAsync(UserSearch search, CancellationToken cancellationToken = default);
-
-    /// <summary>The first login (by creation time) of each given organisation, keyed by organisation id.</summary>
-    Task<IReadOnlyDictionary<Guid, string>> GetFirstLoginUsernamesAsync(IReadOnlyCollection<Guid> organisationIds, CancellationToken cancellationToken = default);
 }

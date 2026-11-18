@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Me;
+using PermissionApp.Application.Features.Organisations;
 using PermissionApp.Application.Features.Users;
 using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
@@ -98,13 +99,170 @@ public sealed class MerchantRoleTests : IDisposable
     }
 
     [Fact]
-    public async Task Only_the_super_admin_can_change_a_role()
+    public async Task A_merchant_admin_cannot_change_their_own_role()
     {
         await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.ChangeRoleAsync(
             _merchantUser.Id, _merchantUser.Id, new ChangeUserRoleRequest(DashboardRoles.MerchantViewer), Token));
 
         Assert.Equal([DashboardRoles.Merchant], RoleCodesOf(_merchantUser.Id));
     }
+
+    private static CreateDashboardUserRequest NewMerchantUser(string username, Guid? merchantId, string? roleCode) =>
+        new(username, "New", null, "Person", "9800000002", $"{username}@example.test", "active", "merchant", null, merchantId, roleCode);
+
+    private User AddMerchantUser(string username, Guid merchantId, string roleCode)
+    {
+        var user = NewUser(username, UserType.Merchant, merchantId);
+        _db.Users.Add(user);
+        _db.SaveChanges();
+        _db.UserRoles.Add(new UserRole(user.Id, merchantId, _db.Roles.Single(r => r.Code == roleCode).Id));
+        _db.SaveChanges();
+        return user;
+    }
+
+    private Tenant AddOtherMerchant()
+    {
+        var other = Tenant.CreateMerchant("Other Store", "MER002", "987654321", "9800000003", "owner@other.test");
+        _db.Tenants.Add(other);
+        _db.SaveChanges();
+        return other;
+    }
+
+    [Fact]
+    public async Task The_super_admin_can_add_a_user_to_any_merchant_with_a_role()
+    {
+        var created = await _service.CreateAsync(
+            _superAdmin.Id, NewMerchantUser("newstaff", _merchant.Id, DashboardRoles.MerchantManager), Token);
+
+        Assert.Equal(_merchant.Id, created.User.MerchantId);
+        Assert.Equal(DashboardRoles.MerchantManager, created.User.RoleCode);
+        Assert.NotEmpty(created.TemporaryPassword);
+    }
+
+    [Fact]
+    public async Task A_merchant_admin_adds_users_to_their_own_merchant()
+    {
+        var created = await _service.CreateAsync(
+            _merchantUser.Id, NewMerchantUser("cashier", null, DashboardRoles.MerchantViewer), Token);
+
+        Assert.Equal(_merchant.Id, created.User.MerchantId);
+        Assert.Equal(DashboardRoles.MerchantViewer, created.User.RoleCode);
+    }
+
+    [Fact]
+    public async Task A_merchant_admin_cannot_add_users_to_another_merchant()
+    {
+        var other = AddOtherMerchant();
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.CreateAsync(
+            _merchantUser.Id, NewMerchantUser("intruder", other.Id, DashboardRoles.MerchantViewer), Token));
+    }
+
+    [Fact]
+    public async Task A_merchant_admin_cannot_create_a_bank_user()
+    {
+        var request = new CreateDashboardUserRequest("banker", "New", null, "Person", "9800000002",
+            "banker@example.test", "active", "bank", _bankUser.OrganisationId);
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.CreateAsync(_merchantUser.Id, request, Token));
+    }
+
+    [Theory]
+    [InlineData(DashboardRoles.SuperAdmin)]
+    [InlineData(DashboardRoles.Bank)]
+    public async Task A_merchant_admin_cannot_grant_a_role_outside_the_merchant_list(string roleCode)
+    {
+        await Assert.ThrowsAsync<ConflictException>(() => _service.CreateAsync(
+            _merchantUser.Id, NewMerchantUser("climber", null, roleCode), Token));
+    }
+
+    [Theory]
+    [InlineData(DashboardRoles.MerchantManager)]
+    [InlineData(DashboardRoles.MerchantViewer)]
+    public async Task Managers_and_viewers_cannot_change_users(string roleCode)
+    {
+        var staff = AddMerchantUser("staff", _merchant.Id, roleCode);
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.CreateAsync(
+            staff.Id, NewMerchantUser("another", null, DashboardRoles.MerchantViewer), Token));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.LockAsync(staff.Id, _merchantUser.Id, Token));
+    }
+
+    [Fact]
+    public async Task A_merchant_admin_manages_their_own_team()
+    {
+        var staff = AddMerchantUser("staff", _merchant.Id, DashboardRoles.MerchantViewer);
+
+        var locked = await _service.LockAsync(_merchantUser.Id, staff.Id, Token);
+        var promoted = await _service.ChangeRoleAsync(
+            _merchantUser.Id, staff.Id, new ChangeUserRoleRequest(DashboardRoles.MerchantManager), Token);
+
+        Assert.True(locked.Locked);
+        Assert.Equal(DashboardRoles.MerchantManager, promoted.RoleCode);
+    }
+
+    [Fact]
+    public async Task Another_merchants_user_looks_like_they_do_not_exist()
+    {
+        var other = AddOtherMerchant();
+        var outsider = AddMerchantUser("outsider", other.Id, DashboardRoles.MerchantViewer);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => _service.LockAsync(_merchantUser.Id, outsider.Id, Token));
+        await Assert.ThrowsAsync<NotFoundException>(() => _service.ResetPasswordAsync(_merchantUser.Id, outsider.Id, Token));
+        await Assert.ThrowsAsync<NotFoundException>(() => _service.ChangeRoleAsync(
+            _merchantUser.Id, outsider.Id, new ChangeUserRoleRequest(DashboardRoles.Merchant), Token));
+        await Assert.ThrowsAsync<NotFoundException>(() => _service.LockAsync(_merchantUser.Id, _superAdmin.Id, Token));
+    }
+
+    [Fact]
+    public async Task A_merchant_admin_cannot_lock_themselves_out()
+    {
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.LockAsync(_merchantUser.Id, _merchantUser.Id, Token));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.DeactivateAsync(_merchantUser.Id, _merchantUser.Id, Token));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.UpdateAsync(_merchantUser.Id, _merchantUser.Id,
+            new UpdateDashboardUserRequest("himal", "Test", null, "User", "9800000001", "himal@example.test", "inactive"), Token));
+    }
+
+    [Fact]
+    public async Task A_merchant_user_only_sees_their_own_merchant_in_the_options()
+    {
+        AddOtherMerchant();
+        var organisations = NewOrganisationService();
+
+        var mine = await organisations.ListOptionsAsync(_merchantUser.Id, Token);
+        var all = await organisations.ListOptionsAsync(_superAdmin.Id, Token);
+
+        Assert.Equal(_merchant.Id, Assert.Single(mine.Merchants).Id);
+        Assert.Equal(2, all.Merchants.Count);
+    }
+
+    [Fact]
+    public async Task Adding_a_merchant_creates_no_login()
+    {
+        var usersBefore = await _db.Users.CountAsync(Token);
+
+        var created = await NewOrganisationService().CreateMerchantAsync(_superAdmin.Id,
+            new MerchantRequest("New Store", "MER003", "111222333", "9800000004", "Owner@New.test", "active"), Token);
+
+        Assert.Equal("owner@new.test", created.Email);
+        Assert.Equal(usersBefore, await _db.Users.CountAsync(Token));
+    }
+
+    [Fact]
+    public async Task A_new_merchants_first_admin_is_added_from_user_management()
+    {
+        var created = await NewOrganisationService().CreateMerchantAsync(_superAdmin.Id,
+            new MerchantRequest("New Store", "MER003", "111222333", "9800000004", "owner@new.test", "active"), Token);
+
+        var admin = await _service.CreateAsync(
+            _superAdmin.Id, NewMerchantUser("newadmin", created.Id, DashboardRoles.Merchant), Token);
+
+        Assert.Equal(created.Id, admin.User.MerchantId);
+        Assert.Equal("Merchant Admin", admin.User.RoleName);
+    }
+
+    private OrganisationService NewOrganisationService() =>
+        new(new EfTenantRepository(_db), new EfUserRepository(_db), new EfAuditLog(_db));
 
     [Fact]
     public async Task Bank_users_cannot_be_given_a_merchant_role()

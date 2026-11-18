@@ -24,9 +24,12 @@ public sealed class CreateDashboardUserRequestValidator : AbstractValidator<Crea
     public CreateDashboardUserRequestValidator()
     {
         Include(new UserDetailFieldsValidator());
-        RuleFor(x => x.UserType).Equal(UserTypeNames.Bank)
-            .WithMessage("Only bank users can be created here. Merchant logins are created with their merchant.");
-        RuleFor(x => x.BankId).NotEmpty().WithMessage("Select the user's bank");
+        RuleFor(x => x.UserType).Must(type => type is UserTypeNames.Bank or UserTypeNames.Merchant)
+            .WithMessage("Only bank and merchant users can be created here.");
+        RuleFor(x => x.BankId).NotEmpty().When(x => x.UserType == UserTypeNames.Bank)
+            .WithMessage("Select the user's bank");
+        RuleFor(x => x.RoleCode).NotEmpty().When(x => x.UserType == UserTypeNames.Merchant)
+            .WithMessage("Select the user's role");
     }
 }
 

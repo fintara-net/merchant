@@ -45,7 +45,9 @@ public interface IUserDetailFields
     string Status { get; }
 }
 
-/// <param name="UserType">Only "bank" can be created here. Merchant logins come with their merchant; no new super admins.</param>
+/// <param name="UserType">"bank" or "merchant". There are no new super admins.</param>
+/// <param name="MerchantId">The merchant a merchant user joins. A Merchant Admin can only use their own.</param>
+/// <param name="RoleCode">The role of a merchant user.</param>
 public sealed record CreateDashboardUserRequest(
     string Username,
     string FirstName,
@@ -55,7 +57,9 @@ public sealed record CreateDashboardUserRequest(
     string Email,
     string Status,
     string UserType,
-    Guid? BankId) : IUserDetailFields;
+    Guid? BankId,
+    Guid? MerchantId = null,
+    string? RoleCode = null) : IUserDetailFields;
 
 public sealed record UpdateDashboardUserRequest(
     string Username,

@@ -6,7 +6,7 @@ public sealed record IssuingBankResponse(Guid Id, string Name, string SwiftCode,
 
 public sealed record IssuingBankRequest(string Name, string SwiftCode, string Status);
 
-/// <param name="LoginUsername">The merchant's first login, if it has one.</param>
+/// <summary>A merchant is the top-level store. Its users are added on the Users page.</summary>
 public sealed record MerchantResponse(
     Guid Id,
     string Name,
@@ -14,8 +14,7 @@ public sealed record MerchantResponse(
     string PanNumber,
     string PhoneNumber,
     string Email,
-    string Status,
-    string? LoginUsername);
+    string Status);
 
 /// <summary>The merchant's business details, shared by create and update.</summary>
 public interface IMerchantFields
@@ -35,21 +34,6 @@ public sealed record MerchantRequest(
     string PhoneNumber,
     string Email,
     string Status) : IMerchantFields;
-
-public sealed record MerchantLoginRequest(string Username, string FirstName, string LastName);
-
-/// <summary>Adding a merchant also creates its first login.</summary>
-public sealed record CreateMerchantRequest(
-    string Name,
-    string MerchantCode,
-    string PanNumber,
-    string PhoneNumber,
-    string Email,
-    string Status,
-    MerchantLoginRequest Login) : IMerchantFields;
-
-/// <param name="TemporaryPassword">Shown once so the admin can pass it on; never stored in plain text.</param>
-public sealed record CreatedMerchantResponse(MerchantResponse Merchant, string LoginUsername, string TemporaryPassword);
 
 public sealed record OrganisationOption(Guid Id, string Name);
 

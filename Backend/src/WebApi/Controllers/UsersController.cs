@@ -9,7 +9,8 @@ namespace PermissionApp.WebApi.Controllers;
 
 /// <summary>
 /// The dashboard's Users page. Bank and merchant users can list their own organisation's
-/// users; every change needs the super admin (checked by permission and again in the service).
+/// users. Changes need the super admin, or a Merchant Admin for their own merchant's users
+/// (checked by permission and again in the service).
 /// </summary>
 [Route("api/v1/users")]
 public sealed class UsersController : DashboardControllerBase

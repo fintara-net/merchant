@@ -1,7 +1,5 @@
-using Microsoft.AspNetCore.Identity;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authorization;
-using PermissionApp.Application.Features.Roles;
 using PermissionApp.Application.Features.Tenants;
 using PermissionApp.Application.Features.Users;
 using PermissionApp.Domain.Entities;
@@ -14,30 +12,12 @@ public sealed class OrganisationService
 {
     private readonly ITenantRepository _tenants;
     private readonly IUserRepository _users;
-    private readonly IUserTenantRepository _userTenants;
-    private readonly IUserRoleRepository _userRoles;
-    private readonly IRoleRepository _roles;
-    private readonly IPasswordHasher<User> _passwordHasher;
-    private readonly ITransactionRunner _transaction;
     private readonly IAuditLog _audit;
 
-    public OrganisationService(
-        ITenantRepository tenants,
-        IUserRepository users,
-        IUserTenantRepository userTenants,
-        IUserRoleRepository userRoles,
-        IRoleRepository roles,
-        IPasswordHasher<User> passwordHasher,
-        ITransactionRunner transaction,
-        IAuditLog audit)
+    public OrganisationService(ITenantRepository tenants, IUserRepository users, IAuditLog audit)
     {
         _tenants = tenants;
         _users = users;
-        _userTenants = userTenants;
-        _userRoles = userRoles;
-        _roles = roles;
-        _passwordHasher = passwordHasher;
-        _transaction = transaction;
         _audit = audit;
     }
 
@@ -89,52 +69,23 @@ public sealed class OrganisationService
     public async Task<IReadOnlyList<MerchantResponse>> ListMerchantsAsync(CancellationToken cancellationToken)
     {
         var merchants = await _tenants.GetByTypeAsync(TenantType.Merchant, cancellationToken);
-        var logins = await _users.GetFirstLoginUsernamesAsync(merchants.Select(m => m.Id).ToList(), cancellationToken);
-        return merchants
-            .OrderBy(m => m.Name)
-            .Select(m => ToResponse(m, logins.GetValueOrDefault(m.Id)))
-            .ToList();
+        return merchants.OrderBy(m => m.Name).Select(ToMerchantResponse).ToList();
     }
 
-    /// <summary>Creates the merchant and its first login together: both are saved, or neither is.</summary>
-    public async Task<CreatedMerchantResponse> CreateMerchantAsync(Guid actorId, CreateMerchantRequest request, CancellationToken cancellationToken)
+    /// <summary>Adds the merchant only. Its admins and staff are added on the Users page.</summary>
+    public async Task<MerchantResponse> CreateMerchantAsync(Guid actorId, MerchantRequest request, CancellationToken cancellationToken)
     {
-        var email = request.Email.Trim().ToLowerInvariant();
-        var username = request.Login.Username.Trim();
-
         var check = new DuplicateCheck();
         await AddMerchantDuplicateChecksAsync(check, request, exceptId: null, cancellationToken);
-        await check.AddIfAsync(_users.IsUsernameTakenAsync(username, null, cancellationToken),
-            "login.username", "This username is already taken");
-        await check.AddIfAsync(_users.IsEmailTakenAsync(email, null, cancellationToken),
-            "email", "A user with this email already exists");
         check.ThrowIfAny();
 
-        var merchantRole = await _roles.GetByCodeAsync(DashboardRoles.Merchant, tenantId: null, cancellationToken)
-            ?? throw new InvalidOperationException("The merchant role has not been seeded.");
-        var temporaryPassword = TemporaryPassword.Generate();
+        var merchant = Tenant.CreateMerchant(request.Name.Trim(), request.MerchantCode, request.PanNumber, request.PhoneNumber, request.Email.Trim().ToLowerInvariant());
+        merchant.SetActive(request.Status == StatusValues.Active);
+        await _tenants.AddAsync(merchant, cancellationToken);
 
-        var merchant = await _transaction.RunAsync(async () =>
-        {
-            var merchant = Tenant.CreateMerchant(request.Name.Trim(), request.MerchantCode, request.PanNumber, request.PhoneNumber, email);
-            merchant.SetActive(request.Status == StatusValues.Active);
-            await _tenants.AddAsync(merchant, cancellationToken);
-
-            var login = new User(
-                username, email, "pending", request.Login.FirstName.Trim(), request.Login.LastName.Trim(),
-                request.PhoneNumber, UserType.Merchant, merchant.Id);
-            login.SetTemporaryPassword(_passwordHasher.HashPassword(login, temporaryPassword));
-            await _users.AddAsync(login, cancellationToken);
-            await _userTenants.AddAsync(new UserTenant(login.Id, merchant.Id, isDefault: true, isActive: true), cancellationToken);
-            await _userRoles.AddAsync(new UserRole(login.Id, merchant.Id, merchantRole.Id), cancellationToken);
-
-            await _audit.WriteAsync(actorId, "merchant.created", "Tenant", merchant.Id,
-                new { merchant.Name, merchant.Code, merchant.PanNumber, request.Status, LoginUserId = login.Id, LoginUsername = username },
-                cancellationToken);
-            return merchant;
-        }, cancellationToken);
-
-        return new CreatedMerchantResponse(ToResponse(merchant, username), username, temporaryPassword);
+        await _audit.WriteAsync(actorId, "merchant.created", "Tenant", merchant.Id,
+            new { merchant.Name, merchant.Code, merchant.PanNumber, merchant.PhoneNumber, merchant.Email, request.Status }, cancellationToken);
+        return ToMerchantResponse(merchant);
     }
 
     public async Task<MerchantResponse> UpdateMerchantAsync(Guid actorId, Guid id, MerchantRequest request, CancellationToken cancellationToken)
@@ -151,9 +102,7 @@ public sealed class OrganisationService
 
         await _audit.WriteAsync(actorId, "merchant.updated", "Tenant", merchant.Id,
             new { merchant.Name, merchant.Code, merchant.PanNumber, merchant.PhoneNumber, merchant.Email, request.Status }, cancellationToken);
-
-        var logins = await _users.GetFirstLoginUsernamesAsync([merchant.Id], cancellationToken);
-        return ToResponse(merchant, logins.GetValueOrDefault(merchant.Id));
+        return ToMerchantResponse(merchant);
     }
 
     private async Task AddMerchantDuplicateChecksAsync(DuplicateCheck check, IMerchantFields request, Guid? exceptId, CancellationToken cancellationToken)
@@ -166,11 +115,14 @@ public sealed class OrganisationService
 
     // ── Shared ─────────────────────────────────────────────────
 
-    /// <summary>Bank and merchant names for filter dropdowns.</summary>
-    public async Task<OrganisationOptions> ListOptionsAsync(CancellationToken cancellationToken)
+    /// <summary>Bank and merchant names for dropdowns. A merchant user only sees their own merchant.</summary>
+    public async Task<OrganisationOptions> ListOptionsAsync(Guid callerId, CancellationToken cancellationToken)
     {
+        var caller = await _users.GetByIdAsync(callerId, cancellationToken)
+            ?? throw new ForbiddenAccessException("Unknown user.");
         var banks = await _tenants.GetByTypeAsync(TenantType.Bank, cancellationToken);
-        var merchants = await _tenants.GetByTypeAsync(TenantType.Merchant, cancellationToken);
+        var merchants = (await _tenants.GetByTypeAsync(TenantType.Merchant, cancellationToken))
+            .Where(m => caller.Type != UserType.Merchant || m.Id == caller.OrganisationId);
         static List<OrganisationOption> Options(IEnumerable<Tenant> tenants) =>
             tenants.OrderBy(t => t.Name).Select(t => new OrganisationOption(t.Id, t.Name)).ToList();
         return new OrganisationOptions(Options(banks), Options(merchants));
@@ -190,7 +142,7 @@ public sealed class OrganisationService
     private static IssuingBankResponse ToResponse(Tenant bank) =>
         new(bank.Id, bank.Name, bank.SwiftCode ?? bank.Code, StatusOf(bank));
 
-    private static MerchantResponse ToResponse(Tenant merchant, string? loginUsername) =>
+    private static MerchantResponse ToMerchantResponse(Tenant merchant) =>
         new(merchant.Id, merchant.Name, merchant.Code, merchant.PanNumber ?? "", merchant.PhoneNumber ?? "",
-            merchant.Email ?? "", StatusOf(merchant), loginUsername);
+            merchant.Email ?? "", StatusOf(merchant));
 }

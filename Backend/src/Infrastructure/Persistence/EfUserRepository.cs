@@ -75,19 +75,6 @@ public sealed class EfUserRepository : IUserRepository
         return new UserSearchResult(items, total, activeCount);
     }
 
-    public async Task<IReadOnlyDictionary<Guid, string>> GetFirstLoginUsernamesAsync(IReadOnlyCollection<Guid> organisationIds, CancellationToken cancellationToken = default)
-    {
-        var rows = await _dbContext.Users
-            .Where(u => u.OrganisationId != null && organisationIds.Contains(u.OrganisationId.Value))
-            .OrderBy(u => u.CreatedAt)
-            .Select(u => new { OrganisationId = u.OrganisationId!.Value, u.Username })
-            .ToListAsync(cancellationToken);
-
-        return rows
-            .GroupBy(r => r.OrganisationId)
-            .ToDictionary(g => g.Key, g => g.First().Username);
-    }
-
     public async Task<IReadOnlyList<User>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         return await _dbContext.Users.ToListAsync(cancellationToken);

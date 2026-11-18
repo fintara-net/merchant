@@ -34,19 +34,6 @@ public sealed class MerchantRequestValidator : AbstractValidator<MerchantRequest
     public MerchantRequestValidator() => Include(new MerchantFieldsValidator());
 }
 
-public sealed class CreateMerchantRequestValidator : AbstractValidator<CreateMerchantRequest>
-{
-    public CreateMerchantRequestValidator()
-    {
-        Include(new MerchantFieldsValidator());
-        RuleFor(x => x.Login).NotNull();
-        RuleFor(x => x.Login.Username).NotEmpty().Length(3, 50).Matches(UserFieldRules.UsernamePattern)
-            .WithMessage(UserFieldRules.UsernameMessage).When(x => x.Login is not null).OverridePropertyName("login.username");
-        RuleFor(x => x.Login.FirstName).NotEmpty().MaximumLength(50).When(x => x.Login is not null).OverridePropertyName("login.firstName");
-        RuleFor(x => x.Login.LastName).NotEmpty().MaximumLength(50).When(x => x.Login is not null).OverridePropertyName("login.lastName");
-    }
-}
-
 public static class StatusValues
 {
     public const string Active = "active";
