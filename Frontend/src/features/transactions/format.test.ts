@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  amountClass,
   formatAmount,
   formatMoney,
   formatTenure,
@@ -35,10 +36,20 @@ describe('transaction formatting', () => {
   })
 })
 
+describe('amountClass', () => {
+  it('counts only successful sales as money received', () => {
+    expect(amountClass('success')).toBe('font-semibold')
+    expect(amountClass('pending')).toBe('')
+    for (const status of ['failed', 'voided', 'reversed', 'refunded'] as const) {
+      expect(amountClass(status)).toContain('line-through')
+    }
+  })
+})
+
 describe('transaction search params', () => {
   it('drops unknown filter values instead of failing', async () => {
     const { transactionSearchSchema } = await import('./schemas')
-    expect(transactionSearchSchema.parse({ status: 'pending', mode: 'qr', page: -3 })).toEqual({
+    expect(transactionSearchSchema.parse({ status: 'settled', mode: 'qr', page: -3 })).toEqual({
       mode: 'qr',
     })
   })

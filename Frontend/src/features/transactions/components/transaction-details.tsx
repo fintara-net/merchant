@@ -2,7 +2,14 @@ import { Check, Copy } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
-import { formatMoney, formatTenure, formatTransactionDate, maskCardNumber } from '../format'
+import { cn } from '@/lib/utils'
+import {
+  amountClass,
+  formatMoney,
+  formatTenure,
+  formatTransactionDate,
+  maskCardNumber,
+} from '../format'
 import { PAYMENT_MODE_LABELS, type Transaction } from '../schemas'
 import { TransactionStatusBadge } from './transactions-table'
 
@@ -56,13 +63,7 @@ export function TransactionDetails({
           <div className="flex items-end justify-between gap-4 border-b-2 border-foreground/80 pb-4">
             <div>
               <p className="text-sm text-muted">Amount ({t.currency})</p>
-              <p
-                className={
-                  t.status === 'success'
-                    ? 'text-2xl font-semibold'
-                    : 'text-2xl font-semibold text-muted line-through'
-                }
-              >
+              <p className={cn('text-2xl font-semibold', amountClass(t.status))}>
                 {formatMoney(t.amount)}
               </p>
             </div>
@@ -71,21 +72,24 @@ export function TransactionDetails({
 
           <Section title="Where">
             <Row label="Store">{t.storeName}</Row>
-            <Row label="Address">{t.storeAddress}</Row>
-            <Row label="Terminal ID">{t.terminalId}</Row>
+            {/* Details the transaction didn't carry are left out rather than shown blank */}
+            {t.storeAddress && <Row label="Address">{t.storeAddress}</Row>}
+            {t.terminalId && <Row label="Terminal ID">{t.terminalId}</Row>}
           </Section>
 
           <Section title="Payment">
             <Row label="RRN / reference">
               <span className="select-all">{t.rrn}</span>
             </Row>
-            <Row label="Approval code">{t.approvalCode}</Row>
-            <Row label="Card">
-              <span className="tracking-wide">{maskCardNumber(t.cardNumber)}</span>
-            </Row>
-            {showBank && <Row label="Issuing bank">{t.bankName}</Row>}
+            {t.approvalCode && <Row label="Approval code">{t.approvalCode}</Row>}
+            {t.cardNumber && (
+              <Row label="Card">
+                <span className="tracking-wide">{maskCardNumber(t.cardNumber)}</span>
+              </Row>
+            )}
+            {showBank && t.bankName && <Row label="Issuing bank">{t.bankName}</Row>}
             <Row label="Payment mode">{PAYMENT_MODE_LABELS[t.paymentMode]}</Row>
-            <Row label="Tenure">{formatTenure(t.tenureMonths)}</Row>
+            {t.tenureMonths > 0 && <Row label="Tenure">{formatTenure(t.tenureMonths)}</Row>}
           </Section>
         </div>
       )}

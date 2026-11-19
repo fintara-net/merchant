@@ -23,7 +23,8 @@ export const merchantFormSchema = z.object({
     .string()
     .trim()
     .toUpperCase()
-    .regex(/^[A-Z0-9]{3,15}$/, 'Use 3–15 letters or numbers'),
+    // Transactions carry this code as their merchantId, so it fits a real MID such as MER-0001
+    .regex(/^[A-Z0-9][A-Z0-9-]{1,18}[A-Z0-9]$/, 'Use 3–20 capital letters, numbers or hyphens'),
   panNumber: z
     .string()
     .trim()

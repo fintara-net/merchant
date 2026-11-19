@@ -27,7 +27,18 @@ describe('merchantFormSchema', () => {
     )
   })
 
-  it('rejects merchant codes with symbols', () => {
-    expect(merchantFormSchema.safeParse({ ...valid, merchantCode: 'MER-01' }).success).toBe(false)
+  it('accepts merchant codes up to 20 characters with hyphens', () => {
+    expect(merchantFormSchema.parse({ ...valid, merchantCode: 'mer-0001' }).merchantCode).toBe(
+      'MER-0001',
+    )
+    expect(merchantFormSchema.safeParse({ ...valid, merchantCode: 'A'.repeat(20) }).success).toBe(
+      true,
+    )
+  })
+
+  it('rejects merchant codes that are too long, too short or have other symbols', () => {
+    for (const merchantCode of ['A'.repeat(21), 'AB', 'MER_01', '-MER01', 'MER01-']) {
+      expect(merchantFormSchema.safeParse({ ...valid, merchantCode }).success).toBe(false)
+    }
   })
 })

@@ -1,9 +1,15 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { SkeletonRows } from '@/components/ui/skeleton'
 import { Table, TBody, Td, TFoot, Th, THead } from '@/components/ui/table'
-import { formatMoney, formatTransactionDate, maskCardNumber } from '../format'
-import { PAYMENT_MODE_LABELS, TRANSACTION_STATUS_LABELS, type Transaction } from '../schemas'
+import { cn } from '@/lib/utils'
+import { amountClass, formatMoney, formatTransactionDate, maskCardNumber } from '../format'
+import {
+  PAYMENT_MODE_LABELS,
+  TRANSACTION_STATUS_LABELS,
+  type Transaction,
+  type TransactionStatus,
+} from '../schemas'
 
 interface TransactionsTableProps {
   transactions: Transaction[]
@@ -16,15 +22,20 @@ interface TransactionsTableProps {
   empty: ReactNode
 }
 
-export function TransactionStatusBadge({ status }: { status: Transaction['status'] }) {
-  return (
-    <Badge tone={status === 'success' ? 'success' : 'danger'}>
-      {TRANSACTION_STATUS_LABELS[status]}
-    </Badge>
-  )
+const STATUS_TONES: Record<TransactionStatus, ComponentProps<typeof Badge>['tone']> = {
+  success: 'success',
+  failed: 'danger',
+  pending: 'warning',
+  voided: 'neutral',
+  reversed: 'neutral',
+  refunded: 'neutral',
 }
 
-/** Successful amounts on this page; failed ones moved no money */
+export function TransactionStatusBadge({ status }: { status: TransactionStatus }) {
+  return <Badge tone={STATUS_TONES[status]}>{TRANSACTION_STATUS_LABELS[status]}</Badge>
+}
+
+/** Successful amounts on this page; every other status moved no money */
 function pageTotal(transactions: Transaction[]) {
   return transactions.reduce((sum, t) => (t.status === 'success' ? sum + t.amount : sum), 0)
 }
@@ -102,13 +113,7 @@ export function TransactionsTable({
                   <Td>
                     <TransactionStatusBadge status={t.status} />
                   </Td>
-                  <Td
-                    className={
-                      t.status === 'success'
-                        ? 'text-right font-semibold'
-                        : 'text-right text-muted line-through'
-                    }
-                  >
+                  <Td className={cn('text-right', amountClass(t.status))}>
                     {formatMoney(t.amount)}
                     {t.currency !== 'NPR' && ` ${t.currency}`}
                   </Td>
@@ -147,7 +152,7 @@ export function TransactionsTable({
                     </span>
                   </span>
                   <span className="flex flex-col items-end gap-1">
-                    <span className="font-semibold">{formatMoney(t.amount)}</span>
+                    <span className={amountClass(t.status)}>{formatMoney(t.amount)}</span>
                     <TransactionStatusBadge status={t.status} />
                   </span>
                 </button>

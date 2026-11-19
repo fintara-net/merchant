@@ -14,11 +14,26 @@ export const DATE_RANGE_LABELS: Record<DateRange, string> = {
 }
 export const DEFAULT_DATE_RANGE: DateRange = '7d'
 
-export const TRANSACTION_STATUSES = ['success', 'failed'] as const
+/**
+ * A sale's final status, after any void, reversal or refund. Only `success` moved money
+ * to the merchant, so only it counts towards totals.
+ */
+export const TRANSACTION_STATUSES = [
+  'success',
+  'failed',
+  'pending',
+  'voided',
+  'reversed',
+  'refunded',
+] as const
 export type TransactionStatus = (typeof TRANSACTION_STATUSES)[number]
 export const TRANSACTION_STATUS_LABELS: Record<TransactionStatus, string> = {
   success: 'Successful',
   failed: 'Failed',
+  pending: 'Pending',
+  voided: 'Voided',
+  reversed: 'Reversed',
+  refunded: 'Refunded',
 }
 
 export const PAYMENT_MODES = ['card', 'qr'] as const

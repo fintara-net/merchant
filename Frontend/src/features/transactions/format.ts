@@ -1,4 +1,15 @@
 import { formatDateTime } from '@/lib/utils'
+import type { TransactionStatus } from './schemas'
+
+/**
+ * How an amount reads: successful sales are bold, pending ones plain, and the rest are
+ * struck through because no money reached the merchant.
+ */
+export function amountClass(status: TransactionStatus) {
+  if (status === 'success') return 'font-semibold'
+  if (status === 'pending') return ''
+  return 'text-muted line-through'
+}
 
 /** 500000 (paisa) → "NPR. 5,000". Uses Nepali/Indian digit grouping (1,00,000). */
 export function formatAmount(minor: number, currency = 'NPR') {

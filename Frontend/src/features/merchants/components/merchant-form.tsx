@@ -63,7 +63,7 @@ export function MerchantForm({
           <Field id="merchant-code" label="Merchant code" error={errors.merchantCode}>
             <Input
               id="merchant-code"
-              maxLength={15}
+              maxLength={20}
               autoComplete="off"
               spellCheck={false}
               placeholder="Enter merchant code"
