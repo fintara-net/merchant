@@ -3,11 +3,14 @@ using PermissionApp.Application.Features.Transactions;
 namespace PermissionApp.Infrastructure.Transactions;
 
 /// <summary>
-/// Placeholder until the external transactions API is connected: always returns an empty
-/// page. Replace with a client for the real API (see ITransactionSource).
+/// Used when ConnectionStrings:TransactionsReadOnly isn't set: the list is always empty and no
+/// merchant counts as having transactions.
 /// </summary>
 public sealed class NotConfiguredTransactionSource : ITransactionSource
 {
-    public Task<TransactionPage> SearchAsync(TransactionQuery query, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new TransactionPage([], query.Page, query.PageSize, 0));
+    public Task<TransactionRecordPage> SearchAsync(TransactionSearch search, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new TransactionRecordPage([], 0));
+
+    public Task<bool> HasMerchantActivityAsync(string merchantCode, CancellationToken cancellationToken = default) =>
+        Task.FromResult(false);
 }

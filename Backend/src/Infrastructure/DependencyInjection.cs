@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authentication;
 using PermissionApp.Application.Features.Authentication.TwoFactor;
@@ -49,8 +50,18 @@ public static class DependencyInjection
         services.AddScoped<ITransactionRunner, EfTransactionRunner>();
         services.AddScoped<IAuditLog, EfAuditLog>();
 
-        // Swap for the external transactions API client once it is available
-        services.AddScoped<ITransactionSource, NotConfiguredTransactionSource>();
+        // Transactions are read from the txn schema with a separate read-only login and raw SQL,
+        // never through EF Core. Without the setting, the list stays empty.
+        var transactionsConnection = configuration.GetConnectionString("TransactionsReadOnly");
+        if (string.IsNullOrWhiteSpace(transactionsConnection))
+        {
+            services.AddScoped<ITransactionSource, NotConfiguredTransactionSource>();
+        }
+        else
+        {
+            services.AddSingleton(_ => new TransactionsDatabase(NpgsqlDataSource.Create(transactionsConnection)));
+            services.AddScoped<ITransactionSource, PostgresTransactionSource>();
+        }
 
         return services;
     }

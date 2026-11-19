@@ -1,15 +1,16 @@
 namespace PermissionApp.Application.Features.Transactions;
 
 /// <summary>
-/// Where transactions come from: the external transactions API. Implement this once its
-/// address, credentials and response format are known, and register it instead of the
-/// empty placeholder in Infrastructure.
+/// Where transactions are read from: the txn schema written by the transactions API
+/// (MinimalapiTxn). Reading uses a read-only login; nothing here may write.
 ///
-/// The query passed in is already scoped to the signed-in user: a bank user's query always
-/// carries their own BankId, a merchant user's their own MerchantId. The source must apply
-/// both filters when present.
+/// The search passed in is already limited to what the signed-in user may see. The store must
+/// apply every filter that is set.
 /// </summary>
 public interface ITransactionSource
 {
-    Task<TransactionPage> SearchAsync(TransactionQuery query, CancellationToken cancellationToken = default);
+    Task<TransactionRecordPage> SearchAsync(TransactionSearch search, CancellationToken cancellationToken = default);
+
+    /// <summary>True when any transaction or settlement carries this merchant code.</summary>
+    Task<bool> HasMerchantActivityAsync(string merchantCode, CancellationToken cancellationToken = default);
 }

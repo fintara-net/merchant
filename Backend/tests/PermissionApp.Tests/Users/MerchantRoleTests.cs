@@ -9,6 +9,7 @@ using PermissionApp.Application.Features.Users;
 using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
 using PermissionApp.Infrastructure.Persistence;
+using PermissionApp.Infrastructure.Transactions;
 
 namespace PermissionApp.Tests.Users;
 
@@ -349,7 +350,7 @@ public sealed class MerchantRoleTests : IDisposable
     }
 
     private OrganisationService NewOrganisationService() =>
-        new(new EfTenantRepository(_db), new EfUserRepository(_db), new EfAuditLog(_db));
+        new(new EfTenantRepository(_db), new EfUserRepository(_db), new EfAuditLog(_db), new NotConfiguredTransactionSource());
 
     [Fact]
     public async Task Bank_users_cannot_be_given_a_merchant_role()

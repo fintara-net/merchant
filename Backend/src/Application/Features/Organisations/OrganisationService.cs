@@ -1,6 +1,7 @@
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Tenants;
+using PermissionApp.Application.Features.Transactions;
 using PermissionApp.Application.Features.Users;
 using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
@@ -13,12 +14,14 @@ public sealed class OrganisationService
     private readonly ITenantRepository _tenants;
     private readonly IUserRepository _users;
     private readonly IAuditLog _audit;
+    private readonly ITransactionSource _transactions;
 
-    public OrganisationService(ITenantRepository tenants, IUserRepository users, IAuditLog audit)
+    public OrganisationService(ITenantRepository tenants, IUserRepository users, IAuditLog audit, ITransactionSource transactions)
     {
         _tenants = tenants;
         _users = users;
         _audit = audit;
+        _transactions = transactions;
     }
 
     // ── Issuing banks ──────────────────────────────────────────
@@ -91,6 +94,16 @@ public sealed class OrganisationService
     public async Task<MerchantResponse> UpdateMerchantAsync(Guid actorId, Guid id, MerchantRequest request, CancellationToken cancellationToken)
     {
         var merchant = await GetOfTypeAsync(id, TenantType.Merchant, "Merchant", cancellationToken);
+
+        // Transactions find their merchant by this code, so changing it would orphan them
+        if (merchant.Code != request.MerchantCode
+            && await _transactions.HasMerchantActivityAsync(merchant.Code, cancellationToken))
+        {
+            throw new ConflictException(new Dictionary<string, string>
+            {
+                ["merchantCode"] = "This code can't change because the merchant already has transactions"
+            });
+        }
 
         var check = new DuplicateCheck();
         await AddMerchantDuplicateChecksAsync(check, request, exceptId: id, cancellationToken);

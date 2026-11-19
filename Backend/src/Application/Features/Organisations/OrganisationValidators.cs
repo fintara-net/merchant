@@ -21,7 +21,8 @@ public sealed class MerchantFieldsValidator : AbstractValidator<IMerchantFields>
     public MerchantFieldsValidator()
     {
         RuleFor(x => x.Name).NotEmpty().Length(2, 100);
-        RuleFor(x => x.MerchantCode).NotEmpty().Matches("^[A-Z0-9]{3,15}$").WithMessage("Use 3–15 letters or numbers");
+        // The code is the merchantId that transactions carry, so it fits a real MID such as MER-0001
+        RuleFor(x => x.MerchantCode).NotEmpty().Matches(MerchantCodeRule.Pattern).WithMessage(MerchantCodeRule.Message);
         RuleFor(x => x.PanNumber).NotEmpty().Matches(@"^\d{9}$").WithMessage("PAN number must be 9 digits");
         RuleFor(x => x.PhoneNumber).NotEmpty().Matches(UserFieldRules.PhonePattern).WithMessage(UserFieldRules.PhoneMessage);
         RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(254);
@@ -32,6 +33,13 @@ public sealed class MerchantFieldsValidator : AbstractValidator<IMerchantFields>
 public sealed class MerchantRequestValidator : AbstractValidator<MerchantRequest>
 {
     public MerchantRequestValidator() => Include(new MerchantFieldsValidator());
+}
+
+/// <summary>3–20 capital letters, numbers or hyphens, starting and ending with a letter or number.</summary>
+public static class MerchantCodeRule
+{
+    public const string Pattern = "^[A-Z0-9][A-Z0-9-]{1,18}[A-Z0-9]$";
+    public const string Message = "Use 3–20 capital letters, numbers or hyphens";
 }
 
 public static class StatusValues
