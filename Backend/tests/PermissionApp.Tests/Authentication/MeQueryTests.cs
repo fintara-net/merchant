@@ -35,7 +35,7 @@ public sealed class MeQueryTests : IDisposable
     public async Task Super_admin_gets_every_dashboard_permission_and_no_organisation()
     {
         var user = await _h.AddSuperAdminAsync();
-        _grants.Grants = DashboardResources.All.ToDictionary(r => r.Code, _ => PermissionAction.All);
+        _grants.Grants = PermissionCatalogue.Areas.ToDictionary(a => a.Code, _ => PermissionAction.All);
 
         var me = await _handler.Handle(new GetMeQuery(user.Id, null), TestContext.Current.CancellationToken);
 

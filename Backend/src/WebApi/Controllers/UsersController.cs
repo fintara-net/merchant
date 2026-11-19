@@ -9,8 +9,8 @@ namespace PermissionApp.WebApi.Controllers;
 
 /// <summary>
 /// The dashboard's Users page. Bank and merchant users can list their own organisation's
-/// users. Changes need the super admin, or a Merchant Admin for their own merchant's users
-/// (checked by permission and again in the service).
+/// users. Each change needs its own permission, and merchant users can only change users of
+/// their own merchant (checked by permission and again in the service).
 /// </summary>
 [Route("api/v1/users")]
 public sealed class UsersController : DashboardControllerBase
@@ -39,10 +39,11 @@ public sealed class UsersController : DashboardControllerBase
         CancellationToken cancellationToken = default) =>
         Ok(await _users.ListAsync(CallerId, type, merchant, page, pageSize, cancellationToken));
 
-    /// <summary>The roles a merchant user can be given.</summary>
+    /// <summary>The active roles the caller can give to a merchant user.</summary>
     [HttpGet("merchant-roles")]
-    [RequirePermission(DashboardResources.Users, PermissionAction.Update)]
-    public IActionResult MerchantRoles() => Ok(DashboardUserService.ListMerchantRoles());
+    [RequirePermission(DashboardResources.Users, PermissionAction.Read)]
+    public async Task<IActionResult> MerchantRoles(CancellationToken cancellationToken) =>
+        Ok(await _users.ListMerchantRolesAsync(CallerId, cancellationToken));
 
     /// <summary>Replaces a merchant user's role.</summary>
     [HttpPut("{id:guid}/role")]
@@ -68,12 +69,12 @@ public sealed class UsersController : DashboardControllerBase
     }
 
     [HttpPost("{id:guid}/lock")]
-    [RequirePermission(DashboardResources.Users, PermissionAction.Update)]
+    [RequirePermission(DashboardResources.Users, PermissionAction.Lock)]
     public async Task<IActionResult> Lock(Guid id, CancellationToken cancellationToken) =>
         Ok(await _users.LockAsync(CallerId, id, cancellationToken));
 
     [HttpPost("{id:guid}/unlock")]
-    [RequirePermission(DashboardResources.Users, PermissionAction.Update)]
+    [RequirePermission(DashboardResources.Users, PermissionAction.Lock)]
     public async Task<IActionResult> Unlock(Guid id, CancellationToken cancellationToken) =>
         Ok(await _users.UnlockAsync(CallerId, id, cancellationToken));
 
@@ -89,13 +90,13 @@ public sealed class UsersController : DashboardControllerBase
 
     /// <summary>Sets a new temporary password (returned once) and signs the user out everywhere.</summary>
     [HttpPost("{id:guid}/reset-password")]
-    [RequirePermission(DashboardResources.Users, PermissionAction.Update)]
+    [RequirePermission(DashboardResources.Users, PermissionAction.ResetPassword)]
     public async Task<IActionResult> ResetPassword(Guid id, CancellationToken cancellationToken) =>
         Ok(await _users.ResetPasswordAsync(CallerId, id, cancellationToken));
 
     /// <summary>Removes the user's authenticator (lost phone) and signs them out everywhere.</summary>
     [HttpPost("{id:guid}/reset-2fa")]
-    [RequirePermission(DashboardResources.Users, PermissionAction.Update)]
+    [RequirePermission(DashboardResources.Users, PermissionAction.ResetTwoFactor)]
     public async Task<IActionResult> ResetTwoFactor(Guid id, CancellationToken cancellationToken) =>
         Ok(await _users.ResetTwoFactorAsync(CallerId, id, cancellationToken));
 }

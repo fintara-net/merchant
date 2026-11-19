@@ -33,6 +33,8 @@ public sealed class MerchantRoleTests : IDisposable
 
         var roles = new EfRoleRepository(_db);
         var userRoles = new EfUserRoleRepository(_db);
+        var rolePermissions = new EfRolePermissionRepository(_db);
+        var permissions = new EfPermissionRepository(_db);
         _service = new DashboardUserService(
             new EfUserRepository(_db),
             new EfTenantRepository(_db),
@@ -42,14 +44,25 @@ public sealed class MerchantRoleTests : IDisposable
             new EfRefreshTokenRepository(_db),
             new EfRecoveryCodeRepository(_db),
             new SuperAdminGuard(roles, userRoles),
+            new EffectivePermissionsResolver(userRoles, rolePermissions, permissions, roles),
+            rolePermissions,
+            permissions,
             new PasswordHasher<User>(),
             new EfTransactionRunner(_db),
             new EfAuditLog(_db),
             TimeProvider.System);
 
+        var catalogue = PermissionCatalogue.Areas
+            .ToDictionary(a => a.Code, a => new Permission(a.Code, a.Name, a.Name, null, isSystemPermission: true, isActive: true));
+        _db.Permissions.AddRange(catalogue.Values);
         foreach (var definition in DashboardRoles.MerchantRoles)
         {
-            _db.Roles.Add(new Role(null, definition.Name, definition.Code, definition.Description, isSystemRole: true, isActive: true));
+            var role = new Role(null, definition.Name, definition.Code, definition.Description, isSystemRole: true, isActive: true);
+            _db.Roles.Add(role);
+            foreach (var (resource, actions) in definition.Grants)
+            {
+                _db.RolePermissions.Add(new RolePermission(role.Id, catalogue[resource].Id, actions));
+            }
         }
 
         _merchant = Tenant.CreateMerchant("Himal Traders", "MER001", "123456789", "9800000000", "owner@himal.test");
@@ -234,6 +247,80 @@ public sealed class MerchantRoleTests : IDisposable
 
         Assert.Equal(_merchant.Id, Assert.Single(mine.Merchants).Id);
         Assert.Equal(2, all.Merchants.Count);
+    }
+
+    private Role AddCustomRole(string code, PermissionAction userActions)
+    {
+        var role = new Role(null, code, code, null, isSystemRole: true, isActive: true);
+        _db.Roles.Add(role);
+        var users = _db.Permissions.Single(p => p.Code == DashboardResources.Users);
+        _db.RolePermissions.Add(new RolePermission(role.Id, users.Id, userActions));
+        _db.SaveChanges();
+        return role;
+    }
+
+    [Fact]
+    public async Task A_custom_role_only_allows_the_actions_it_was_given()
+    {
+        AddCustomRole("custom-locker", PermissionAction.Read | PermissionAction.Lock);
+        AddCustomRole("custom-reader", PermissionAction.Read);
+        var locker = AddMerchantUser("locker", _merchant.Id, "custom-locker");
+        var staff = AddMerchantUser("staff", _merchant.Id, "custom-reader");
+
+        var locked = await _service.LockAsync(locker.Id, staff.Id, Token);
+
+        Assert.True(locked.Locked);
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.ResetPasswordAsync(locker.Id, staff.Id, Token));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.DeactivateAsync(locker.Id, staff.Id, Token));
+    }
+
+    [Fact]
+    public async Task Editing_cannot_be_used_to_deactivate_without_that_permission()
+    {
+        AddCustomRole("custom-editor", PermissionAction.Read | PermissionAction.Update);
+        AddCustomRole("custom-reader", PermissionAction.Read);
+        var editor = AddMerchantUser("editor", _merchant.Id, "custom-editor");
+        var staff = AddMerchantUser("staff", _merchant.Id, "custom-reader");
+
+        var error = await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.UpdateAsync(editor.Id, staff.Id,
+            new UpdateDashboardUserRequest("staff", "Test", null, "User", "9800000001", "staff@example.test", "inactive"), Token));
+
+        Assert.Equal("You don't have permission to change users.", error.Message);
+        var renamed = await _service.UpdateAsync(editor.Id, staff.Id,
+            new UpdateDashboardUserRequest("staff", "Renamed", null, "User", "9800000001", "staff@example.test", "active"), Token);
+        Assert.Equal("Renamed", renamed.FirstName);
+    }
+
+    [Fact]
+    public async Task Nobody_can_change_a_user_with_more_access_than_they_have()
+    {
+        AddCustomRole("custom-locker", PermissionAction.Read | PermissionAction.Lock);
+        var locker = AddMerchantUser("locker", _merchant.Id, "custom-locker");
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.LockAsync(locker.Id, _merchantUser.Id, Token));
+    }
+
+    [Fact]
+    public async Task Nobody_can_give_a_role_with_more_access_than_their_own()
+    {
+        AddCustomRole("custom-adder", PermissionAction.Read | PermissionAction.Create);
+        var adder = AddMerchantUser("adder", _merchant.Id, "custom-adder");
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.CreateAsync(
+            adder.Id, NewMerchantUser("climber", null, DashboardRoles.Merchant), Token));
+        var offered = await _service.ListMerchantRolesAsync(adder.Id, Token);
+        Assert.DoesNotContain(offered, r => r.Code == DashboardRoles.Merchant);
+    }
+
+    [Fact]
+    public async Task Inactive_roles_cannot_be_given()
+    {
+        var role = AddCustomRole("custom-old", PermissionAction.Read);
+        role.Deactivate();
+        _db.SaveChanges();
+
+        await Assert.ThrowsAsync<ConflictException>(() => _service.CreateAsync(
+            _superAdmin.Id, NewMerchantUser("newstaff", _merchant.Id, "custom-old"), Token));
     }
 
     [Fact]

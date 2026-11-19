@@ -48,6 +48,8 @@ public static class DependencyInjection
         // Dashboard features
         services.AddScoped<OrganisationService>();
         services.AddScoped<DashboardUserService>();
+        services.AddScoped<RoleManagementService>();
+        services.AddScoped<IValidator<SaveRoleRequest>, SaveRoleRequestValidator>();
         services.AddScoped<TransactionService>();
         services.AddScoped<IValidator<IssuingBankRequest>, IssuingBankRequestValidator>();
         services.AddScoped<IValidator<MerchantRequest>, MerchantRequestValidator>();

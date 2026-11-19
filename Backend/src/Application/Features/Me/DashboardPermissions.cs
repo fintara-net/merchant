@@ -20,6 +20,13 @@ public static class DashboardPermissions
     public const string UsersCreate = "users:create";
     public const string UsersUpdate = "users:update";
     public const string UsersDeactivate = "users:deactivate";
+    public const string UsersLock = "users:lock";
+    public const string UsersResetPassword = "users:reset_password";
+    public const string UsersResetTwoFactor = "users:reset_two_factor";
+    public const string RolesRead = "roles:read";
+    public const string RolesCreate = "roles:create";
+    public const string RolesUpdate = "roles:update";
+    public const string RolesDelete = "roles:delete";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -34,10 +41,18 @@ public static class DashboardPermissions
         UsersManage,
         UsersCreate,
         UsersUpdate,
-        UsersDeactivate
+        UsersDeactivate,
+        UsersLock,
+        UsersResetPassword,
+        UsersResetTwoFactor,
+        RolesRead,
+        RolesCreate,
+        RolesUpdate,
+        RolesDelete
     ];
 
-    private const PermissionAction AnyChange = PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete;
+    private const PermissionAction AnyChange = PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete
+        | PermissionAction.Lock | PermissionAction.ResetPassword | PermissionAction.ResetTwoFactor;
 
     /// <summary>
     /// Turns resource bitmasks ({ "merchants": Read|Update }) into the names the dashboard
@@ -61,6 +76,13 @@ public static class DashboardPermissions
         if (Has(DashboardResources.Users, PermissionAction.Create)) names.Add(UsersCreate);
         if (Has(DashboardResources.Users, PermissionAction.Update)) names.Add(UsersUpdate);
         if (Has(DashboardResources.Users, PermissionAction.Delete)) names.Add(UsersDeactivate);
+        if (Has(DashboardResources.Users, PermissionAction.Lock)) names.Add(UsersLock);
+        if (Has(DashboardResources.Users, PermissionAction.ResetPassword)) names.Add(UsersResetPassword);
+        if (Has(DashboardResources.Users, PermissionAction.ResetTwoFactor)) names.Add(UsersResetTwoFactor);
+        if (Has(DashboardResources.Roles, PermissionAction.Read)) names.Add(RolesRead);
+        if (Has(DashboardResources.Roles, PermissionAction.Create)) names.Add(RolesCreate);
+        if (Has(DashboardResources.Roles, PermissionAction.Update)) names.Add(RolesUpdate);
+        if (Has(DashboardResources.Roles, PermissionAction.Delete)) names.Add(RolesDelete);
         return names;
     }
 }

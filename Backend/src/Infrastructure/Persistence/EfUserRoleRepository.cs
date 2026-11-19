@@ -41,6 +41,14 @@ public sealed class EfUserRoleRepository : IUserRoleRepository
             .ToDictionary(g => g.Key, g => new AssignedRole(g.First().Code, g.First().Name));
     }
 
+    public async Task<IReadOnlyDictionary<Guid, int>> GetUserCountsByRoleAsync(CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.UserRoles
+            .GroupBy(ur => ur.RoleId)
+            .Select(g => new { RoleId = g.Key, Count = g.Select(ur => ur.UserId).Distinct().Count() })
+            .ToDictionaryAsync(r => r.RoleId, r => r.Count, cancellationToken);
+    }
+
     public async Task<UserRole?> GetAsync(Guid userId, Guid? tenantId, Guid roleId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.UserRoles.FirstOrDefaultAsync(

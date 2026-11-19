@@ -10,6 +10,7 @@ public static class DashboardResources
     public const string IssuingBanks = "issuing_banks";
     public const string Merchants = "merchants";
     public const string Users = "users";
+    public const string Roles = "role";
 
     public static readonly (string Code, string Name)[] All =
     [
@@ -18,6 +19,46 @@ public static class DashboardResources
         (IssuingBanks, "Issuing banks"),
         (Merchants, "Merchants"),
         (Users, "Users")
+    ];
+}
+
+/// <summary>One permission that can be ticked on a role, e.g. "Export" on Transactions.</summary>
+public sealed record PermissionActionDefinition(string Key, string Label, PermissionAction Action);
+
+/// <param name="AllowedForMerchants">
+/// False for areas that show every organisation's data. Their endpoints aren't limited to one
+/// merchant, so a merchant role must never hold them.
+/// </param>
+public sealed record PermissionAreaDefinition(
+    string Code,
+    string Name,
+    bool AllowedForMerchants,
+    IReadOnlyList<PermissionActionDefinition> Actions);
+
+/// <summary>Every permission the Roles page can control.</summary>
+public static class PermissionCatalogue
+{
+    private static readonly PermissionActionDefinition View = new("read", "View", PermissionAction.Read);
+    private static readonly PermissionActionDefinition Add = new("create", "Add", PermissionAction.Create);
+    private static readonly PermissionActionDefinition Edit = new("update", "Edit", PermissionAction.Update);
+
+    public static readonly IReadOnlyList<PermissionAreaDefinition> Areas =
+    [
+        new(DashboardResources.Dashboard, "Overview", true, [View]),
+        new(DashboardResources.Transactions, "Transactions", true,
+            [View, new("export", "Export", PermissionAction.Export)]),
+        new(DashboardResources.Users, "Users", true,
+        [
+            View, Add, Edit,
+            new("lock", "Lock and unlock", PermissionAction.Lock),
+            new("reset_password", "Reset password", PermissionAction.ResetPassword),
+            new("reset_two_factor", "Reset two-factor", PermissionAction.ResetTwoFactor),
+            new("delete", "Activate and deactivate", PermissionAction.Delete)
+        ]),
+        new(DashboardResources.Merchants, "Merchants", false, [View, Add, Edit]),
+        new(DashboardResources.IssuingBanks, "Issuing banks", false, [View, Add, Edit]),
+        new(DashboardResources.Roles, "Roles", false,
+            [View, Add, Edit, new("delete", "Delete", PermissionAction.Delete)])
     ];
 }
 
@@ -41,6 +82,15 @@ public static class DashboardRoles
     public const string Merchant = "merchant";
     public const string MerchantManager = "merchant-manager";
     public const string MerchantViewer = "merchant-viewer";
+
+    /// <summary>Locked roles can't be edited, so every merchant always has a role that can run its team.</summary>
+    public static bool IsLocked(string code) => code is SuperAdmin or Bank or Merchant;
+
+    /// <summary>Built-in roles can't be deleted. Manager and Viewer can still be edited.</summary>
+    public static bool IsBuiltIn(string code) => IsLocked(code) || code is MerchantManager or MerchantViewer;
+
+    /// <summary>Every role except the super admin and bank roles is for merchant users.</summary>
+    public static bool IsForMerchants(string code) => code is not (SuperAdmin or Bank);
 
     public static string ForUserType(UserType type) => type switch
     {
@@ -71,6 +121,7 @@ public static class DashboardRoles
         {
             [DashboardResources.Transactions] = PermissionAction.Read | PermissionAction.Export,
             [DashboardResources.Users] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete
+                | PermissionAction.Lock | PermissionAction.ResetPassword | PermissionAction.ResetTwoFactor
         }),
         new(MerchantManager, "Manager", "Sees and exports transactions, and sees this merchant's users.", OrganisationGrants),
         new(MerchantViewer, "Viewer", "Sees transactions only.", new Dictionary<string, PermissionAction>

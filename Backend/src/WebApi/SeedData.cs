@@ -111,8 +111,17 @@ public static class SeedData
 
         foreach (var definition in DashboardRoles.MerchantRoles)
         {
+            var isNew = await roleRepository.GetByCodeAsync(definition.Code, tenantId: null) is null;
             var role = await EnsureRoleAsync(definition.Code, definition.Name, definition.Description);
-            // The original "merchant" role is now Merchant Admin
+
+            // Roles edited on the Roles page keep their changes across restarts. Only locked
+            // roles and brand new ones are set from the definitions here.
+            var isLocked = DashboardRoles.IsLocked(definition.Code);
+            if (!isNew && !isLocked)
+            {
+                continue;
+            }
+
             if (role.Name != definition.Name || role.Description != definition.Description)
             {
                 role.UpdateDetails(definition.Name, definition.Description);
