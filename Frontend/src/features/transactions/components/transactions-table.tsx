@@ -1,9 +1,16 @@
+import { Eye, ReceiptText } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { SkeletonRows } from '@/components/ui/skeleton'
 import { Table, TBody, Td, Th, THead } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
-import { amountClass, formatMoney, formatTransactionDate, maskCardNumber } from '../format'
+import {
+  amountClass,
+  formatMoney,
+  formatTenure,
+  formatTransactionDate,
+  maskCardNumber,
+} from '../format'
 import {
   PAYMENT_MODE_LABELS,
   TRANSACTION_STATUS_LABELS,
@@ -16,6 +23,10 @@ interface TransactionsTableProps {
   loading?: boolean
   /** Opens a transaction's details */
   onOpen: (transaction: Transaction) => void
+  /** Opens a transaction's receipt */
+  onReceipt: (transaction: Transaction) => void
+  /** Row number of the first transaction on this page, for the S.N column */
+  firstNumber?: number
   /** Hide the bank column, e.g. for bank users who only see their own bank */
   hideBankColumn?: boolean
   /** Shown instead of rows when there are none */
@@ -35,78 +46,97 @@ export function TransactionStatusBadge({ status }: { status: TransactionStatus }
   return <Badge tone={STATUS_TONES[status]}>{TRANSACTION_STATUS_LABELS[status]}</Badge>
 }
 
-/** The transaction register: one row per payment, amounts in their own right-aligned column. */
+/** A value the transaction didn't carry */
+function Missing() {
+  return <span className="text-muted">–</span>
+}
+
+/**
+ * The transaction register, with the same columns as the previous dashboard. Status is
+ * added so a voided or reversed sale never reads as money received.
+ */
 export function TransactionsTable({
   transactions,
   loading = false,
   onOpen,
+  onReceipt,
+  firstNumber = 1,
   hideBankColumn = false,
   empty,
 }: TransactionsTableProps) {
   if (!loading && transactions.length === 0) return empty
 
-  const columns = hideBankColumn ? 7 : 8
+  const columns = hideBankColumn ? 13 : 14
 
   return (
     <>
-      {/* Tablet & desktop: register */}
+      {/* Tablet & desktop: register (scrolls sideways when the screen is narrow) */}
       <div className="hidden md:block">
-        <Table>
+        <Table className="whitespace-nowrap">
           <THead>
             <tr>
-              <Th>Date and time</Th>
-              <Th>Store</Th>
-              <Th>Terminal</Th>
-              <Th>RRN / reference</Th>
-              {!hideBankColumn && <Th>Issuing bank</Th>}
-              <Th>Card</Th>
-              <Th>Status</Th>
+              <Th className="w-12">S.N</Th>
+              <Th>Store Name</Th>
+              <Th>Store Address</Th>
+              <Th>TID</Th>
+              <Th>RRN/Ref ID</Th>
+              {!hideBankColumn && <Th>Bank Name</Th>}
+              <Th>Card Number</Th>
+              <Th>APPR Code</Th>
+              <Th>Date &amp; Time</Th>
               <Th className="text-right">Amount (NPR)</Th>
+              <Th>Tenure</Th>
+              <Th>Payment Mode</Th>
+              <Th>Status</Th>
+              {/* Pinned to the right edge so the actions stay in view while the table scrolls */}
+              <Th className="sticky right-0 bg-surface-sunken text-right shadow-[inset_1px_0_0_var(--rule)]">
+                Action
+              </Th>
             </tr>
           </THead>
           <TBody>
             {loading ? (
               <SkeletonRows rows={8} columns={columns} />
             ) : (
-              transactions.map((t) => (
-                <tr key={t.id} onClick={() => onOpen(t)} className="cursor-pointer">
+              transactions.map((t, index) => (
+                <tr key={t.id}>
+                  <Td className="text-muted">{firstNumber + index}</Td>
+                  <Td className="max-w-48 truncate font-medium" title={t.storeName}>
+                    {t.storeName}
+                  </Td>
+                  <Td className="max-w-48 truncate" title={t.storeAddress || undefined}>
+                    {t.storeAddress || <Missing />}
+                  </Td>
+                  <Td>{t.terminalId || <Missing />}</Td>
+                  <Td>{t.rrn}</Td>
+                  {!hideBankColumn && <Td>{t.bankName || <Missing />}</Td>}
+                  <Td className="tracking-wide">
+                    {t.cardNumber ? maskCardNumber(t.cardNumber) : <Missing />}
+                  </Td>
+                  <Td>{t.approvalCode || <Missing />}</Td>
                   <Td>{formatTransactionDate(t.createdAt)}</Td>
-                  <Td className="max-w-56">
-                    <span className="block truncate font-medium" title={t.storeName}>
-                      {t.storeName}
-                    </span>
-                    <span className="block truncate text-xs text-muted" title={t.storeAddress}>
-                      {t.storeAddress}
-                    </span>
-                  </Td>
-                  <Td>{t.terminalId}</Td>
-                  <Td>
-                    {/* The whole row opens on click; the reference is the keyboard route to it */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onOpen(t)
-                      }}
-                      aria-label={`Details for ${t.rrn}`}
-                      className="rounded-sm font-medium text-primary underline-offset-4 hover:underline"
-                    >
-                      {t.rrn}
-                    </button>
-                  </Td>
-                  {!hideBankColumn && <Td>{t.bankName}</Td>}
-                  <Td>
-                    <span className="block tracking-wide">{maskCardNumber(t.cardNumber)}</span>
-                    <span className="block text-xs text-muted">
-                      {PAYMENT_MODE_LABELS[t.paymentMode]}
-                    </span>
-                  </Td>
-                  <Td>
-                    <TransactionStatusBadge status={t.status} />
-                  </Td>
                   <Td className={cn('text-right', amountClass(t.status))}>
                     {formatMoney(t.amount)}
                     {t.currency !== 'NPR' && ` ${t.currency}`}
+                  </Td>
+                  <Td>{t.tenureMonths > 0 ? formatTenure(t.tenureMonths) : <Missing />}</Td>
+                  <Td>{PAYMENT_MODE_LABELS[t.paymentMode]}</Td>
+                  <Td>
+                    <TransactionStatusBadge status={t.status} />
+                  </Td>
+                  <Td className="sticky right-0 bg-surface py-1.5 text-right shadow-[inset_1px_0_0_var(--rule)]">
+                    <span className="inline-flex gap-1">
+                      <ActionButton title="View" label={`View ${t.rrn}`} onClick={() => onOpen(t)}>
+                        <Eye />
+                      </ActionButton>
+                      <ActionButton
+                        title="View receipt"
+                        label={`View receipt for ${t.rrn}`}
+                        onClick={() => onReceipt(t)}
+                      >
+                        <ReceiptText />
+                      </ActionButton>
+                    </span>
                   </Td>
                 </tr>
               ))
@@ -115,7 +145,7 @@ export function TransactionsTable({
         </Table>
       </div>
 
-      {/* Phone: one row per payment */}
+      {/* Phone: one row per payment; the receipt opens from its details */}
       <ul className="divide-y divide-rule md:hidden">
         {loading
           ? null
@@ -141,5 +171,31 @@ export function TransactionsTable({
             ))}
       </ul>
     </>
+  )
+}
+
+function ActionButton({
+  title,
+  label,
+  onClick,
+  children,
+}: {
+  /** Short tooltip */
+  title: string
+  /** Full name for screen readers, naming the transaction */
+  label: string
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={title}
+      onClick={onClick}
+      className="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary [&_svg]:size-4"
+    >
+      {children}
+    </button>
   )
 }

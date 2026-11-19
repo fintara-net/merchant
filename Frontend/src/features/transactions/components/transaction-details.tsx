@@ -1,4 +1,4 @@
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, ReceiptText } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -20,10 +20,13 @@ import { TransactionStatusBadge } from './transactions-table'
 export function TransactionDetails({
   transaction,
   onClose,
+  onReceipt,
   showBank = true,
 }: {
   transaction: Transaction | null
   onClose: () => void
+  /** Opens this transaction's receipt */
+  onReceipt: (transaction: Transaction) => void
   showBank?: boolean
 }) {
   const [copied, setCopied] = useState(false)
@@ -51,10 +54,15 @@ export function TransactionDetails({
       description={t ? formatTransactionDate(t.createdAt) : undefined}
       footer={
         t && (
-          <Button variant="outline" onClick={() => void copyReference()}>
-            {copied ? <Check /> : <Copy />}
-            {copied ? 'Copied' : 'Copy reference'}
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => void copyReference()}>
+              {copied ? <Check /> : <Copy />}
+              {copied ? 'Copied' : 'Copy reference'}
+            </Button>
+            <Button variant="outline" onClick={() => onReceipt(t)}>
+              <ReceiptText /> View receipt
+            </Button>
+          </>
         )
       }
     >

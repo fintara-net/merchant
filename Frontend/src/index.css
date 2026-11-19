@@ -165,3 +165,28 @@
     opacity: 0.55;
   }
 }
+
+/* Printing a receipt: show only the slip, at the top of the page (transaction-receipt.tsx) */
+@media print {
+  html[data-print-receipt],
+  html[data-print-receipt] body {
+    background: #fff;
+  }
+  html[data-print-receipt] body * {
+    visibility: hidden;
+  }
+  html[data-print-receipt] .receipt-print,
+  html[data-print-receipt] .receipt-print * {
+    visibility: visible;
+  }
+  html[data-print-receipt] .receipt-print {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 80mm;
+    border: none;
+  }
+  html[data-print-receipt] dialog::backdrop {
+    background: transparent;
+  }
+}

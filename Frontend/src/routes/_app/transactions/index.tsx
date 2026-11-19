@@ -20,6 +20,7 @@ import {
   transactionSearchSchema,
   TransactionDetails,
   TransactionFilters,
+  TransactionReceipt,
   TransactionSearchBar,
   TransactionsTable,
   transactionScope,
@@ -57,6 +58,12 @@ function TransactionsPage() {
   const filters = applyScope(search, scope)
   const { data, isPending, isError, refetch } = useQuery(transactionsQueryOptions(filters))
   const [open, setOpen] = useState<Transaction | null>(null)
+  const [receipt, setReceipt] = useState<Transaction | null>(null)
+  // The receipt replaces the details panel, so only one dialog is ever open
+  const showReceipt = (transaction: Transaction) => {
+    setOpen(null)
+    setReceipt(transaction)
+  }
 
   const range = search.range ?? DEFAULT_DATE_RANGE
   const page = search.page ?? 1
@@ -176,6 +183,8 @@ function TransactionsPage() {
             transactions={transactions}
             loading={isPending}
             onOpen={setOpen}
+            onReceipt={showReceipt}
+            firstNumber={(page - 1) * pageSize + 1}
             hideBankColumn={!scope.showBankColumn}
             empty={empty}
           />
@@ -197,6 +206,12 @@ function TransactionsPage() {
       <TransactionDetails
         transaction={open}
         onClose={() => setOpen(null)}
+        onReceipt={showReceipt}
+        showBank={scope.showBankColumn}
+      />
+      <TransactionReceipt
+        transaction={receipt}
+        onClose={() => setReceipt(null)}
         showBank={scope.showBankColumn}
       />
     </Page>
