@@ -1,12 +1,74 @@
-import { Link } from '@tanstack/react-router'
-import { X } from 'lucide-react'
-import { useEffect } from 'react'
+import { Link, useRouterState } from '@tanstack/react-router'
+import { ChevronDown, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Logo } from '@/components/brand/logo'
 import { BRAND } from '@/config/brand'
 import { usePermissions } from '@/features/permissions'
 import { cn } from '@/lib/utils'
 import { useUiStore } from '@/stores/ui-store'
-import { NAV_ITEMS } from './nav-items'
+import { isNavGroup, NAV_ENTRIES, type NavEntry, type NavGroup, type NavItem } from './nav-items'
+
+function SidebarLink({ item, nested = false }: { item: NavItem; nested?: boolean }) {
+  const collapsed = useUiStore((s) => s.sidebarCollapsed)
+  const setMobileOpen = useUiStore((s) => s.setMobileNavOpen)
+  const { to, label, icon: Icon } = item
+  return (
+    <Link
+      to={to}
+      title={collapsed ? label : undefined}
+      onClick={() => setMobileOpen(false)}
+      activeOptions={{ exact: to === '/' }}
+      className={cn(
+        'group flex h-10 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted transition-colors',
+        'hover:bg-accent hover:text-foreground',
+        'data-[status=active]:bg-primary-soft data-[status=active]:font-semibold data-[status=active]:text-primary',
+        nested && 'pl-6',
+        collapsed && 'lg:justify-center lg:px-0',
+      )}
+    >
+      <Icon aria-hidden className="size-4.5 shrink-0 group-data-[status=active]:text-gold" />
+      <span className={cn(collapsed && 'lg:sr-only')}>{label}</span>
+    </Link>
+  )
+}
+
+/** A heading that folds its pages. On the icon-only rail the pages show directly. */
+function SidebarGroup({ group }: { group: NavGroup }) {
+  const collapsed = useUiStore((s) => s.sidebarCollapsed)
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const hasCurrentPage = group.children.some((child) => pathname.startsWith(child.to))
+  // Stays open on the current page until the user folds it themselves
+  const [toggled, setToggled] = useState<boolean | null>(null)
+  const open = toggled ?? hasCurrentPage
+  const { label, icon: Icon } = group
+
+  return (
+    <div className="flex flex-col gap-0.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setToggled(!open)}
+        className={cn(
+          'flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm font-medium text-muted transition-colors',
+          'hover:bg-accent hover:text-foreground',
+          collapsed && 'lg:hidden',
+        )}
+      >
+        <Icon aria-hidden className="size-4.5 shrink-0" />
+        <span className="flex-1 text-left">{label}</span>
+        <ChevronDown
+          aria-hidden
+          className={cn('size-4 shrink-0 transition-transform', open && 'rotate-180')}
+        />
+      </button>
+      <div className={cn('flex-col gap-0.5', open ? 'flex' : 'hidden', collapsed && 'lg:flex')}>
+        {group.children.map((child) => (
+          <SidebarLink key={child.to} item={child} nested={!collapsed} />
+        ))}
+      </div>
+    </div>
+  )
+}
 
 /**
  * Statement sidebar. The menu is a fixed list filtered by the user's permissions;
@@ -17,7 +79,13 @@ export function Sidebar() {
   const mobileOpen = useUiStore((s) => s.mobileNavOpen)
   const setMobileOpen = useUiStore((s) => s.setMobileNavOpen)
   const { can } = usePermissions()
-  const items = NAV_ITEMS.filter((item) => can(item.permission))
+  // A group with one allowed page shows just that page
+  const entries = NAV_ENTRIES.flatMap((entry): NavEntry[] => {
+    if (!isNavGroup(entry)) return can(entry.permission) ? [entry] : []
+    const children = entry.children.filter((child) => can(child.permission))
+    if (children.length > 1) return [{ ...entry, children }]
+    return children
+  })
 
   // Escape closes the phone drawer
   useEffect(() => {
@@ -58,27 +126,13 @@ export function Sidebar() {
         </div>
 
         <nav aria-label="Main" className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2.5">
-          {items.map(({ to, label, icon: Icon }) => (
-            <Link
-              key={label}
-              to={to}
-              title={collapsed ? label : undefined}
-              onClick={() => setMobileOpen(false)}
-              activeOptions={{ exact: to === '/' }}
-              className={cn(
-                'group flex h-10 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted transition-colors',
-                'hover:bg-accent hover:text-foreground',
-                'data-[status=active]:bg-primary-soft data-[status=active]:font-semibold data-[status=active]:text-primary',
-                collapsed && 'lg:justify-center lg:px-0',
-              )}
-            >
-              <Icon
-                aria-hidden
-                className="size-4.5 shrink-0 group-data-[status=active]:text-gold"
-              />
-              <span className={cn(collapsed && 'lg:sr-only')}>{label}</span>
-            </Link>
-          ))}
+          {entries.map((entry) =>
+            isNavGroup(entry) ? (
+              <SidebarGroup key={entry.label} group={entry} />
+            ) : (
+              <SidebarLink key={entry.to} item={entry} />
+            ),
+          )}
         </nav>
 
         <p

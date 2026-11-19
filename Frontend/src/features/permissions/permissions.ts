@@ -15,6 +15,13 @@ export const PERMISSIONS = {
   USERS_CREATE: 'users:create',
   USERS_UPDATE: 'users:update',
   USERS_DEACTIVATE: 'users:deactivate',
+  USERS_LOCK: 'users:lock',
+  USERS_RESET_PASSWORD: 'users:reset_password',
+  USERS_RESET_TWO_FACTOR: 'users:reset_two_factor',
+  ROLES_READ: 'roles:read',
+  ROLES_CREATE: 'roles:create',
+  ROLES_UPDATE: 'roles:update',
+  ROLES_DELETE: 'roles:delete',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

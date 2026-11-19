@@ -20,12 +20,13 @@ import { useOrganisationName } from '../organisation'
 import { fullName, USER_TYPE_LABELS, type ManagedUser } from '../schemas'
 import { UserStatusBadge } from './user-status-badge'
 
+/** Each action is left out when the signed-in user's role doesn't allow it */
 export interface UserActions {
-  onEdit: (user: ManagedUser) => void
-  onToggleLock: (user: ManagedUser) => void
-  onToggleStatus: (user: ManagedUser) => void
-  onResetPassword: (user: ManagedUser) => void
-  onResetTwoFactor: (user: ManagedUser) => void
+  onEdit?: (user: ManagedUser) => void
+  onToggleLock?: (user: ManagedUser) => void
+  onToggleStatus?: (user: ManagedUser) => void
+  onResetPassword?: (user: ManagedUser) => void
+  onResetTwoFactor?: (user: ManagedUser) => void
 }
 
 interface UsersTableProps {
@@ -103,42 +104,52 @@ export function UsersTable({
   // The main super admin can't be locked, deactivated or reset here (2FA is reset on the server)
   const menuItems = (u: ManagedUser): RowMenuItem[] => {
     if (!actions) return []
-    const items: RowMenuItem[] = [
-      { label: 'Edit details', icon: SquarePen, onSelect: () => actions.onEdit(u) },
-    ]
+    const { onEdit, onResetPassword, onResetTwoFactor, onToggleLock, onToggleStatus } = actions
+    const items: RowMenuItem[] = []
+    if (onEdit) items.push({ label: 'Edit details', icon: SquarePen, onSelect: () => onEdit(u) })
     if (u.isProtected || u.id === currentUserId) return items
-    items.push(
-      {
+
+    if (onResetPassword) {
+      items.push({
         label: 'Reset password',
         icon: KeyRound,
-        onSelect: () => actions.onResetPassword(u),
-        separated: true,
-      },
-      // Nothing to reset until they've set up an authenticator
-      ...(u.twoFactorEnabled
-        ? [
-            {
-              label: 'Reset two-factor sign-in',
-              icon: ShieldOff,
-              onSelect: () => actions.onResetTwoFactor(u),
-            },
-          ]
-        : []),
-      {
+        onSelect: () => onResetPassword(u),
+        separated: items.length > 0,
+      })
+    }
+    // Nothing to reset until they've set up an authenticator
+    if (onResetTwoFactor && u.twoFactorEnabled) {
+      items.push({
+        label: 'Reset two-factor sign-in',
+        icon: ShieldOff,
+        onSelect: () => onResetTwoFactor(u),
+        separated: items.length > 0 && !onResetPassword,
+      })
+    }
+    if (onToggleLock) {
+      items.push({
         label: u.locked ? 'Unlock' : 'Lock',
         icon: u.locked ? LockOpen : Lock,
-        onSelect: () => actions.onToggleLock(u),
+        onSelect: () => onToggleLock(u),
         tone: u.locked ? undefined : 'danger',
-        separated: true,
-      },
-      {
+        separated: items.length > 0,
+      })
+    }
+    if (onToggleStatus) {
+      items.push({
         label: u.status === 'active' ? 'Deactivate' : 'Activate',
         icon: u.status === 'active' ? Ban : CircleCheck,
-        onSelect: () => actions.onToggleStatus(u),
+        onSelect: () => onToggleStatus(u),
         tone: u.status === 'active' ? 'danger' : undefined,
-      },
-    )
+        separated: items.length > 0 && !onToggleLock,
+      })
+    }
     return items
+  }
+
+  const rowMenu = (u: ManagedUser) => {
+    const items = menuItems(u)
+    return items.length > 0 && <RowMenu label={`Actions for ${u.username}`} items={items} />
   }
 
   return (
@@ -163,7 +174,7 @@ export function UsersTable({
                     <UserStatusBadge user={u} />
                   </div>
                 </div>
-                {actions && <RowMenu label={`Actions for ${u.username}`} items={menuItems(u)} />}
+                {rowMenu(u)}
               </li>
             ))}
       </ul>
@@ -230,11 +241,7 @@ export function UsersTable({
                   <Td>
                     <UserStatusBadge user={u} />
                   </Td>
-                  {actions && (
-                    <Td className="py-1.5 text-right">
-                      <RowMenu label={`Actions for ${u.username}`} items={menuItems(u)} />
-                    </Td>
-                  )}
+                  {actions && <Td className="py-1.5 text-right">{rowMenu(u)}</Td>}
                 </tr>
               ))
             )}

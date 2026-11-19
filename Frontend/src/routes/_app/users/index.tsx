@@ -107,9 +107,16 @@ const DEFAULT_PAGE_SIZE = 10
 function UsersPage() {
   const { merchants } = useOrganisationOptions()
   const { can } = usePermissions()
-  // The super admin manages everyone, a Merchant Admin manages their own merchant's users,
-  // and everyone else only reads their own organisation's users
-  const canManage = can(PERMISSIONS.USERS_MANAGE)
+  // Each action follows its own permission; the server also keeps merchant users inside
+  // their own merchant
+  const canCreate = can(PERMISSIONS.USERS_CREATE)
+  const canUpdate = can(PERMISSIONS.USERS_UPDATE)
+  const canDeactivate = can(PERMISSIONS.USERS_DEACTIVATE)
+  const canLock = can(PERMISSIONS.USERS_LOCK)
+  const canResetPassword = can(PERMISSIONS.USERS_RESET_PASSWORD)
+  const canResetTwoFactor = can(PERMISSIONS.USERS_RESET_TWO_FACTOR)
+  const hasRowActions =
+    canUpdate || canDeactivate || canLock || canResetPassword || canResetTwoFactor
   const { data: me } = useQuery(sessionQueryOptions)
   const ownMerchant = me?.userType === 'merchant' ? (me.organisation ?? undefined) : undefined
   const search = Route.useSearch()
@@ -212,7 +219,7 @@ function UsersPage() {
   const ask = (action: ConfirmAction, user: ManagedUser) =>
     setDialog({ mode: 'confirm', action, user })
 
-  const newUserButton = canManage && (
+  const newUserButton = canCreate && (
     <Button onClick={() => setDialog({ mode: 'add' })}>
       <Plus /> New user
     </Button>
@@ -310,14 +317,21 @@ function UsersPage() {
             emptyAction={newUserButton}
             onClearFilters={hasFilters ? clearFilters : undefined}
             actions={
-              canManage
+              hasRowActions
                 ? {
-                    onEdit: (user) => setDialog({ mode: 'edit', user }),
-                    onToggleLock: (user) => ask(user.locked ? 'unlock' : 'lock', user),
-                    onToggleStatus: (user) =>
-                      ask(user.status === 'active' ? 'deactivate' : 'activate', user),
-                    onResetPassword: (user) => ask('reset-password', user),
-                    onResetTwoFactor: (user) => ask('reset-2fa', user),
+                    onEdit: canUpdate ? (user) => setDialog({ mode: 'edit', user }) : undefined,
+                    onToggleLock: canLock
+                      ? (user) => ask(user.locked ? 'unlock' : 'lock', user)
+                      : undefined,
+                    onToggleStatus: canDeactivate
+                      ? (user) => ask(user.status === 'active' ? 'deactivate' : 'activate', user)
+                      : undefined,
+                    onResetPassword: canResetPassword
+                      ? (user) => ask('reset-password', user)
+                      : undefined,
+                    onResetTwoFactor: canResetTwoFactor
+                      ? (user) => ask('reset-2fa', user)
+                      : undefined,
                   }
                 : undefined
             }
@@ -358,6 +372,7 @@ function UsersPage() {
           ownMerchant={ownMerchant}
           presetMerchantId={search.merchant}
           isOwnAccount={editing?.id === me?.id}
+          canChangeStatus={!editing || canDeactivate}
           defaultValues={
             editing
               ? {

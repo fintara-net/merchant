@@ -32,6 +32,8 @@ interface UserFormProps {
   presetMerchantId?: string
   /** People can't change their own role or deactivate themselves */
   isOwnAccount?: boolean
+  /** False when the signed-in user's role can't activate or deactivate users */
+  canChangeStatus?: boolean
   submitLabel: string
   /** Saves; resolves to errors from the server (e.g. duplicates) when it fails */
   onSubmit: (values: UserFormValues) => Promise<FormErrors | void>
@@ -57,6 +59,7 @@ export function UserForm({
   ownMerchant,
   presetMerchantId,
   isOwnAccount = false,
+  canChangeStatus = true,
   submitLabel,
   onSubmit,
   onCancel,
@@ -287,7 +290,7 @@ export function UserForm({
             </div>
             <Switch
               id="user-status"
-              disabled={isOwnAccount}
+              disabled={isOwnAccount || !canChangeStatus}
               checked={field.value === 'active'}
               onCheckedChange={(on) => field.onChange(on ? 'active' : 'inactive')}
             />

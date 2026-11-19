@@ -3,7 +3,9 @@ import {
   ArrowLeftRight,
   Building2,
   LayoutDashboard,
+  ShieldCheck,
   Store,
+  UserCog,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -16,8 +18,19 @@ export interface NavItem {
   permission: Permission
 }
 
+/** Menu items that fold under one heading */
+export interface NavGroup {
+  label: string
+  icon: LucideIcon
+  children: NavItem[]
+}
+
+export type NavEntry = NavItem | NavGroup
+
+export const isNavGroup = (entry: NavEntry): entry is NavGroup => 'children' in entry
+
 /** The fixed menu. The sidebar shows only the items the user has permission for. */
-export const NAV_ITEMS: NavItem[] = [
+export const NAV_ENTRIES: NavEntry[] = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, permission: PERMISSIONS.DASHBOARD_VIEW },
   {
     to: '/transactions',
@@ -32,8 +45,22 @@ export const NAV_ITEMS: NavItem[] = [
     permission: PERMISSIONS.ISSUING_BANKS_READ,
   },
   { to: '/merchants', label: 'Merchants', icon: Store, permission: PERMISSIONS.MERCHANTS_READ },
-  { to: '/users', label: 'User management', icon: Users, permission: PERMISSIONS.USERS_READ },
+  {
+    label: 'User management',
+    icon: UserCog,
+    children: [
+      { to: '/users', label: 'Users', icon: Users, permission: PERMISSIONS.USERS_READ },
+      { to: '/roles', label: 'Roles', icon: ShieldCheck, permission: PERMISSIONS.ROLES_READ },
+    ],
+  },
 ]
+
+const NAV_ITEMS = NAV_ENTRIES.flatMap((entry) => (isNavGroup(entry) ? entry.children : [entry]))
+
+/** Where to land after sign-in: the first page this user is allowed to open */
+export function firstAllowedPath(granted: readonly string[]) {
+  return NAV_ITEMS.find((item) => granted.includes(item.permission))?.to
+}
 
 /** Pages that are reached from the user menu rather than the sidebar */
 const OTHER_PAGES: Record<string, string> = {

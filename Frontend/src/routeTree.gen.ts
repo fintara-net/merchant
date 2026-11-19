@@ -18,6 +18,7 @@ import { Route as AppForbiddenRouteImport } from './routes/_app/forbidden'
 import { Route as AppTwoFactorRouteImport } from './routes/_app/two-factor'
 import { Route as AppIssuingBanksIndexRouteImport } from './routes/_app/issuing-banks/index'
 import { Route as AppMerchantsIndexRouteImport } from './routes/_app/merchants/index'
+import { Route as AppRolesIndexRouteImport } from './routes/_app/roles/index'
 import { Route as AppTransactionsIndexRouteImport } from './routes/_app/transactions/index'
 import { Route as AppUsersIndexRouteImport } from './routes/_app/users/index'
 
@@ -65,6 +66,11 @@ const AppMerchantsIndexRoute = AppMerchantsIndexRouteImport.update({
   path: '/merchants/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRolesIndexRoute = AppRolesIndexRouteImport.update({
+  id: '/roles/',
+  path: '/roles/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTransactionsIndexRoute = AppTransactionsIndexRouteImport.update({
   id: '/transactions/',
   path: '/transactions/',
@@ -85,6 +91,7 @@ export interface FileRoutesByFullPath {
   '/two-factor': typeof AppTwoFactorRoute
   '/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/merchants/': typeof AppMerchantsIndexRoute
+  '/roles/': typeof AppRolesIndexRoute
   '/transactions/': typeof AppTransactionsIndexRoute
   '/users/': typeof AppUsersIndexRoute
 }
@@ -97,6 +104,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/issuing-banks': typeof AppIssuingBanksIndexRoute
   '/merchants': typeof AppMerchantsIndexRoute
+  '/roles': typeof AppRolesIndexRoute
   '/transactions': typeof AppTransactionsIndexRoute
   '/users': typeof AppUsersIndexRoute
 }
@@ -111,6 +119,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/_app/merchants/': typeof AppMerchantsIndexRoute
+  '/_app/roles/': typeof AppRolesIndexRoute
   '/_app/transactions/': typeof AppTransactionsIndexRoute
   '/_app/users/': typeof AppUsersIndexRoute
 }
@@ -125,6 +134,7 @@ export interface FileRouteTypes {
     | '/two-factor'
     | '/issuing-banks/'
     | '/merchants/'
+    | '/roles/'
     | '/transactions/'
     | '/users/'
   fileRoutesByTo: FileRoutesByTo
@@ -137,6 +147,7 @@ export interface FileRouteTypes {
     | '/'
     | '/issuing-banks'
     | '/merchants'
+    | '/roles'
     | '/transactions'
     | '/users'
   id:
@@ -150,6 +161,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/issuing-banks/'
     | '/_app/merchants/'
+    | '/_app/roles/'
     | '/_app/transactions/'
     | '/_app/users/'
   fileRoutesById: FileRoutesById
@@ -226,6 +238,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMerchantsIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/roles/': {
+      id: '/_app/roles/'
+      path: '/roles'
+      fullPath: '/roles/'
+      preLoaderRoute: typeof AppRolesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/transactions/': {
       id: '/_app/transactions/'
       path: '/transactions'
@@ -249,6 +268,7 @@ interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppIssuingBanksIndexRoute: typeof AppIssuingBanksIndexRoute
   AppMerchantsIndexRoute: typeof AppMerchantsIndexRoute
+  AppRolesIndexRoute: typeof AppRolesIndexRoute
   AppTransactionsIndexRoute: typeof AppTransactionsIndexRoute
   AppUsersIndexRoute: typeof AppUsersIndexRoute
 }
@@ -259,6 +279,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppIssuingBanksIndexRoute: AppIssuingBanksIndexRoute,
   AppMerchantsIndexRoute: AppMerchantsIndexRoute,
+  AppRolesIndexRoute: AppRolesIndexRoute,
   AppTransactionsIndexRoute: AppTransactionsIndexRoute,
   AppUsersIndexRoute: AppUsersIndexRoute,
 }
