@@ -19,7 +19,8 @@ export const TBody = (p: ComponentProps<'tbody'>) => (
   <tbody
     {...p}
     className={cn(
-      '[&>tr]:border-b [&>tr]:border-rule [&>tr]:transition-colors [&>tr:hover]:bg-accent/60',
+      // No line under the last row: the card's edge or the pagination bar already draws one
+      '[&>tr]:border-b [&>tr]:border-rule [&>tr]:transition-colors [&>tr:hover]:bg-accent/60 [&>tr:last-child]:border-b-0',
       p.className,
     )}
   />

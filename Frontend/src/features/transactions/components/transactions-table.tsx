@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { SkeletonRows } from '@/components/ui/skeleton'
-import { Table, TBody, Td, TFoot, Th, THead } from '@/components/ui/table'
+import { Table, TBody, Td, Th, THead } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 import { amountClass, formatMoney, formatTransactionDate, maskCardNumber } from '../format'
 import {
@@ -35,15 +35,7 @@ export function TransactionStatusBadge({ status }: { status: TransactionStatus }
   return <Badge tone={STATUS_TONES[status]}>{TRANSACTION_STATUS_LABELS[status]}</Badge>
 }
 
-/** Successful amounts on this page; every other status moved no money */
-function pageTotal(transactions: Transaction[]) {
-  return transactions.reduce((sum, t) => (t.status === 'success' ? sum + t.amount : sum), 0)
-}
-
-/**
- * The transaction register: one row per payment, amounts in their own right-aligned column,
- * and a total row for the page like the foot of a statement.
- */
+/** The transaction register: one row per payment, amounts in their own right-aligned column. */
 export function TransactionsTable({
   transactions,
   loading = false,
@@ -54,7 +46,6 @@ export function TransactionsTable({
   if (!loading && transactions.length === 0) return empty
 
   const columns = hideBankColumn ? 7 : 8
-  const successful = transactions.filter((t) => t.status === 'success').length
 
   return (
     <>
@@ -121,16 +112,6 @@ export function TransactionsTable({
               ))
             )}
           </TBody>
-          {!loading && (
-            <TFoot>
-              <tr>
-                <Td colSpan={columns - 1}>
-                  Page total, {successful} successful of {transactions.length}
-                </Td>
-                <Td className="text-right">{formatMoney(pageTotal(transactions))}</Td>
-              </tr>
-            </TFoot>
-          )}
         </Table>
       </div>
 
@@ -158,12 +139,6 @@ export function TransactionsTable({
                 </button>
               </li>
             ))}
-        {!loading && (
-          <li className="flex justify-between border-t-2 border-foreground/80 px-4 py-3 text-sm font-semibold">
-            <span>Page total (NPR)</span>
-            <span>{formatMoney(pageTotal(transactions))}</span>
-          </li>
-        )}
       </ul>
     </>
   )
