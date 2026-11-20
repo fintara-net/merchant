@@ -164,7 +164,7 @@ function Status({ onboarding, missing }: { onboarding: MerchantOnboarding; missi
   if (onboarding.status === 'active') {
     return (
       <Notice tone="done">
-        This merchant is approved and active. Change its details from the Merchants page.
+        This merchant is approved. Use Edit on any section to change its details; it stays approved.
       </Notice>
     )
   }

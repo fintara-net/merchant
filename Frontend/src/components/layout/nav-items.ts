@@ -1,12 +1,15 @@
 import type { LinkProps } from '@tanstack/react-router'
 import {
   ArrowLeftRight,
+  Briefcase,
   Building2,
+  Landmark,
   LayoutDashboard,
   ShieldCheck,
   Store,
   UserCog,
   Users,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react'
 import { PERMISSIONS, type Permission } from '@/features/permissions'
@@ -33,18 +36,36 @@ export const isNavGroup = (entry: NavEntry): entry is NavGroup => 'children' in 
 export const NAV_ENTRIES: NavEntry[] = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, permission: PERMISSIONS.DASHBOARD_VIEW },
   {
-    to: '/transactions',
-    label: 'Transactions',
-    icon: ArrowLeftRight,
-    permission: PERMISSIONS.TRANSACTIONS_READ,
+    label: 'Payments',
+    icon: Wallet,
+    children: [
+      {
+        to: '/transactions',
+        label: 'Transactions',
+        icon: ArrowLeftRight,
+        permission: PERMISSIONS.TRANSACTIONS_READ,
+      },
+      {
+        to: '/settlements',
+        label: 'Settlements',
+        icon: Landmark,
+        permission: PERMISSIONS.TRANSACTIONS_READ,
+      },
+    ],
   },
   {
-    to: '/issuing-banks',
-    label: 'Issuing banks',
-    icon: Building2,
-    permission: PERMISSIONS.ISSUING_BANKS_READ,
+    label: 'Organisations',
+    icon: Briefcase,
+    children: [
+      {
+        to: '/issuing-banks',
+        label: 'Issuing banks',
+        icon: Building2,
+        permission: PERMISSIONS.ISSUING_BANKS_READ,
+      },
+      { to: '/merchants', label: 'Merchants', icon: Store, permission: PERMISSIONS.MERCHANTS_READ },
+    ],
   },
-  { to: '/merchants', label: 'Merchants', icon: Store, permission: PERMISSIONS.MERCHANTS_READ },
   {
     label: 'User management',
     icon: UserCog,

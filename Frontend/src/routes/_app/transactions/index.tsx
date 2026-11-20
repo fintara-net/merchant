@@ -1,6 +1,6 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { CircleAlert, FileSpreadsheet, ReceiptText, SearchX } from 'lucide-react'
+import { CircleAlert, FileSpreadsheet, MapPin, ReceiptText, SearchX, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Page } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
@@ -8,14 +8,18 @@ import { Pagination } from '@/components/ui/pagination'
 import { Segmented } from '@/components/ui/segmented'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/ui/table'
+import { toast } from '@/components/ui/toast'
 import { sessionQueryOptions } from '@/features/auth/api'
 import { Can, PERMISSIONS, requirePermission } from '@/features/permissions'
+import { formErrorsFrom } from '@/lib/form-errors'
+import { saveFile } from '@/lib/save-file'
 import {
   applyScope,
   DATE_RANGE_LABELS,
   DATE_RANGES,
   DEFAULT_DATE_RANGE,
   DEFAULT_PAGE_SIZE,
+  exportTransactions,
   PAGE_SIZES,
   transactionSearchSchema,
   TransactionDetails,
@@ -58,6 +62,7 @@ function TransactionsPage() {
   const filters = applyScope(search, scope)
   const { data, isPending, isError, refetch } = useQuery(transactionsQueryOptions(filters))
   const [open, setOpen] = useState<Transaction | null>(null)
+  const [exporting, setExporting] = useState(false)
   const [receipt, setReceipt] = useState<Transaction | null>(null)
   // The receipt replaces the details panel, so only one dialog is ever open
   const showReceipt = (transaction: Transaction) => {
@@ -74,6 +79,8 @@ function TransactionsPage() {
   const filtered = Boolean(
     search.status ||
     search.mode ||
+    search.branch ||
+    search.outlet ||
     search.q ||
     (scope.showBankFilter && search.bank) ||
     (scope.showMerchantFilter && search.merchant),
@@ -87,6 +94,30 @@ function TransactionsPage() {
   )
   const clearFilters = () =>
     void navigate({ search: (prev) => ({ range: prev.range, pageSize: prev.pageSize }) })
+
+  // Everything matching the filters, not just this page; the server refuses very large exports
+  const downloadExport = async () => {
+    setExporting(true)
+    try {
+      const file = await exportTransactions(filters)
+      saveFile(file.blob, file.fileName ?? 'transactions.xlsx')
+      toast.success('Export downloaded')
+    } catch (error) {
+      toast.error(formErrorsFrom(error).root ?? "The export couldn't be made. Try again.")
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  // Opened from a branch page: name the branch or outlet the list is limited to
+  const place = search.outlet
+    ? { label: 'Outlet', name: transactions.find((t) => t.outletId === search.outlet)?.outletName }
+    : search.branch
+      ? {
+          label: 'Branch',
+          name: transactions.find((t) => t.branchId === search.branch)?.branchName,
+        }
+      : null
 
   const period = DATE_RANGE_LABELS[range]
   const description = `${scope.organisationName ?? 'All banks and merchants'}, ${period.toLowerCase()}`
@@ -147,11 +178,12 @@ function TransactionsPage() {
       toolbar={<TransactionSearchBar value={filters} onChange={update} />}
       actions={
         <Can permission={PERMISSIONS.TRANSACTIONS_EXPORT}>
-          {/* Export is built once transactions are connected */}
           <Button
             variant="outline"
-            disabled
-            title="Excel export isn't available yet"
+            loading={exporting}
+            disabled={total === 0}
+            title={total === 0 ? 'Nothing to export for these filters' : 'Download as Excel'}
+            onClick={() => void downloadExport()}
             className="hidden sm:inline-flex"
           >
             <FileSpreadsheet /> Export
@@ -160,6 +192,22 @@ function TransactionsPage() {
       }
       flush
     >
+      {place && (
+        <div className="flex items-center gap-2 border-b border-rule px-4 py-2 text-sm sm:px-6">
+          <MapPin className="size-4 text-primary" aria-hidden />
+          <span>
+            {place.label}: <span className="font-medium">{place.name ?? 'selected'}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => update({ branch: undefined, outlet: undefined })}
+            aria-label={`Show every ${place.label.toLowerCase()}`}
+            className="ml-1 inline-flex size-6 items-center justify-center rounded text-muted hover:bg-accent hover:text-foreground"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
       <TransactionFilters
         value={filters}
         onChange={update}

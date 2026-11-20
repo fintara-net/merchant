@@ -74,6 +74,9 @@ export const transactionSearchSchema = z.object({
   bank: z.string().optional().catch(undefined),
   /** Merchant id */
   merchant: z.string().optional().catch(undefined),
+  /** A branch's or an outlet's id: only transactions from its terminals */
+  branch: z.string().optional().catch(undefined),
+  outlet: z.string().optional().catch(undefined),
   searchBy: z.enum(SEARCH_FIELDS).optional().catch(undefined),
   q: z.string().optional().catch(undefined),
   page: z.number().int().positive().optional().catch(undefined),
@@ -100,5 +103,29 @@ export const transactionSchema = z.object({
   tenureMonths: z.number().int(),
   paymentMode: z.enum(PAYMENT_MODES),
   status: z.enum(TRANSACTION_STATUSES),
+  /**
+   * The outlet and branch whose terminal took the payment. Null when the transaction has no
+   * terminal ID, or its terminal isn't recorded for the merchant (older servers leave them out).
+   */
+  outletId: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  outletName: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  branchId: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  branchName: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
 })
 export type Transaction = z.infer<typeof transactionSchema>
+
+/** "New Road, Kathmandu" when the outlet is known */
+export const placeOf = (t: Pick<Transaction, 'outletName' | 'branchName'>) =>
+  t.outletName ? [t.outletName, t.branchName].filter(Boolean).join(', ') : null

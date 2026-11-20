@@ -1,7 +1,9 @@
 import { useNavigate } from '@tanstack/react-router'
 import {
+  Ban,
   ChevronDown,
   ChevronRight,
+  CircleCheck,
   ClipboardCheck,
   ClipboardList,
   SearchX,
@@ -25,8 +27,10 @@ interface MerchantsTableProps {
   merchants: Merchant[]
   /** Omit to hide "Edit details" (e.g. user can't manage merchants) */
   onEdit?: (merchant: Merchant) => void
-  /** Opens the merchant's onboarding: to continue a draft, approve a submission, or view it */
+  /** Opens the merchant's onboarding: to continue a draft or approve a submission */
   onOpenOnboarding?: (merchant: Merchant) => void
+  /** Activates or deactivates an onboarded merchant */
+  onToggleActive?: (merchant: Merchant) => void
   /** Shown when there are no merchants at all */
   emptyAction?: ReactNode
   /** Show "Manage users" (needs access to the Users page) */
@@ -39,6 +43,7 @@ export function MerchantsTable({
   merchants,
   onEdit,
   onOpenOnboarding,
+  onToggleActive,
   emptyAction,
   canManageUsers = false,
   onClearFilters,
@@ -99,12 +104,13 @@ export function MerchantsTable({
     }
     return [
       ...onboardedMenuItems(merchant),
-      ...(onOpenOnboarding
+      ...(onToggleActive
         ? [
             {
-              label: 'View onboarding',
-              icon: ClipboardList,
-              onSelect: () => onOpenOnboarding(merchant),
+              label: merchant.status === 'active' ? 'Deactivate' : 'Activate',
+              icon: merchant.status === 'active' ? Ban : CircleCheck,
+              onSelect: () => onToggleActive(merchant),
+              tone: merchant.status === 'active' ? ('danger' as const) : undefined,
               separated: true,
             },
           ]
@@ -126,7 +132,7 @@ export function MerchantsTable({
         ]
       : []),
   ]
-  const hasActions = !!onEdit || !!onOpenOnboarding || canManageUsers
+  const hasActions = !!onEdit || !!onOpenOnboarding || !!onToggleActive || canManageUsers
   const menu = (merchant: Merchant) => {
     const items = menuItems(merchant)
     return items.length > 0 && <RowMenu label={`Actions for ${merchant.name}`} items={items} />

@@ -110,8 +110,8 @@ function OnboardingPage() {
     }
   }
 
-  const readOnly = onboarding?.status === 'active'
-  const common = { readOnly, onBack: goBack, onNext: goNext, onDirtyChange: guard.setDirty }
+  // Details stay editable after approval: this is where a merchant's details are changed
+  const common = { readOnly: false, onBack: goBack, onNext: goNext, onDirtyChange: guard.setDirty }
 
   const body = () => {
     if (id && (isPending || !onboarding)) {
@@ -193,7 +193,7 @@ function OnboardingPage() {
         return (
           <ReviewStep
             onboarding={onboarding}
-            onEdit={readOnly ? undefined : goTo}
+            onEdit={goTo}
             onBack={() => goTo('settlement')}
             submitting={submitOnboarding.isPending}
             onSubmit={() =>

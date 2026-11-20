@@ -4,17 +4,15 @@ import { Plus } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Page } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
-import { Dialog } from '@/components/ui/dialog'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SearchInput } from '@/components/ui/search-input'
 import { Segmented } from '@/components/ui/segmented'
 import { toast } from '@/components/ui/toast'
 import {
-  MerchantForm,
   MerchantsTable,
   merchantsQueryOptions,
-  useUpdateMerchant,
+  useSetMerchantActive,
   type Merchant,
-  type MerchantFormValues,
 } from '@/features/merchants'
 import { PERMISSIONS, requirePermission, usePermissions } from '@/features/permissions'
 import { formErrorsFrom } from '@/lib/form-errors'
@@ -25,34 +23,39 @@ export const Route = createFileRoute('/_app/merchants/')({
   component: MerchantsPage,
 })
 
-type DialogState = { mode: 'edit'; merchant: Merchant } | null
-type StatusFilter = 'all' | 'active' | 'inactive'
+type StatusFilter = 'all' | 'active' | 'inactive' | 'onboarding'
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All' },
   { value: 'active', label: 'Active' },
   { value: 'inactive', label: 'Inactive' },
+  { value: 'onboarding', label: 'In onboarding' },
 ] as const
+
+const onboarded = (m: Merchant) => m.onboardingStatus === 'active'
+
+/** Which status filter a merchant falls under: still being onboarded, or active/inactive */
+const filterOf = (m: Merchant): Exclude<StatusFilter, 'all'> =>
+  onboarded(m) ? m.status : 'onboarding'
 
 function MerchantsPage() {
   const { data: merchants } = useSuspenseQuery(merchantsQueryOptions)
-  const updateMerchant = useUpdateMerchant()
+  const setMerchantActive = useSetMerchantActive()
   const navigate = useNavigate()
   const { can } = usePermissions()
   const canManage = can(PERMISSIONS.MERCHANTS_MANAGE)
-  const [dialog, setDialog] = useState<DialogState>(null)
+  const [deactivating, setDeactivating] = useState<Merchant | null>(null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
   const deferredQuery = useDeferredValue(query)
-  const close = () => setDialog(null)
 
-  const editing = dialog?.merchant ?? null
-  const activeCount = merchants.filter((m) => m.status === 'active').length
+  const count = (filter: Exclude<StatusFilter, 'all'>) =>
+    merchants.filter((m) => filterOf(m) === filter).length
 
   const needle = deferredQuery.trim().toLowerCase()
   const visible = merchants.filter(
     (m) =>
-      (status === 'all' || m.status === status) &&
+      (status === 'all' || filterOf(m) === status) &&
       (!needle ||
         [m.name, m.merchantCode, m.email, m.panNumber].some((v) =>
           v.toLowerCase().includes(needle),
@@ -60,15 +63,17 @@ function MerchantsPage() {
   )
   const filtered = needle !== '' || status !== 'all'
 
-  // Duplicate codes and PAN numbers are checked by the server and shown per field
-  const save = async (values: MerchantFormValues) => {
-    if (!editing) return
+  /** Opens a merchant's onboarding: where it was left, its review, or a step to edit */
+  const openOnboarding = (merchant: Merchant, step?: 'company' | 'review') =>
+    void navigate({ to: '/merchants/onboarding', search: { id: merchant.id, step } })
+
+  const changeActive = async (merchant: Merchant, active: boolean) => {
     try {
-      await updateMerchant.mutateAsync({ id: editing.id, values })
-      toast.success(`${values.name} updated`)
-      close()
+      await setMerchantActive.mutateAsync({ id: merchant.id, active })
+      toast.success(`${merchant.name} ${active ? 'activated' : 'deactivated'}`)
     } catch (error) {
-      return formErrorsFrom(error)
+      const failure = formErrorsFrom(error)
+      toast.error(failure.root ?? "That change couldn't be saved. Try again.")
     }
   }
 
@@ -84,8 +89,9 @@ function MerchantsPage() {
       title="Merchants"
       figures={[
         { label: 'Merchants', value: merchants.length },
-        { label: 'Active', value: activeCount },
-        { label: 'Inactive', value: merchants.length - activeCount },
+        { label: 'Active', value: count('active') },
+        { label: 'Inactive', value: count('inactive') },
+        { label: 'In onboarding', value: count('onboarding') },
       ]}
       toolbar={
         merchants.length > 0 && (
@@ -112,18 +118,23 @@ function MerchantsPage() {
       <MerchantsTable
         merchants={visible}
         canManageUsers={can(PERMISSIONS.USERS_MANAGE)}
-        onEdit={canManage ? (merchant) => setDialog({ mode: 'edit', merchant }) : undefined}
+        // Details are changed in onboarding, where they were entered
+        onEdit={canManage ? (merchant) => openOnboarding(merchant, 'company') : undefined}
         onOpenOnboarding={
           canManage
             ? (merchant) =>
-                void navigate({
-                  to: '/merchants/onboarding',
-                  // A draft picks up at the start; anything further along opens on the review
-                  search: {
-                    id: merchant.id,
-                    step: merchant.onboardingStatus === 'draft' ? undefined : 'review',
-                  },
-                })
+                openOnboarding(
+                  merchant,
+                  merchant.onboardingStatus === 'draft' ? undefined : 'review',
+                )
+            : undefined
+        }
+        onToggleActive={
+          canManage
+            ? (merchant) =>
+                merchant.status === 'active'
+                  ? setDeactivating(merchant)
+                  : void changeActive(merchant, true)
             : undefined
         }
         emptyAction={addButton}
@@ -137,22 +148,18 @@ function MerchantsPage() {
         }
       />
 
-      <Dialog
-        variant="sheet"
-        open={dialog !== null}
-        onClose={close}
-        title="Edit merchant"
-        description={editing?.name}
-        className="max-w-xl"
-      >
-        <MerchantForm
-          key={editing?.id ?? 'new'}
-          defaultValues={editing ?? undefined}
-          submitLabel="Save changes"
-          onSubmit={save}
-          onCancel={close}
-        />
-      </Dialog>
+      <ConfirmDialog
+        open={deactivating !== null}
+        onClose={() => setDeactivating(null)}
+        onConfirm={() => {
+          if (deactivating) void changeActive(deactivating, false)
+          setDeactivating(null)
+        }}
+        title="Deactivate merchant?"
+        description={`${deactivating?.name ?? 'This merchant'} and its users won't be able to use the dashboard until it's activated again.`}
+        confirmLabel="Deactivate"
+        tone="danger"
+      />
     </Page>
   )
 }

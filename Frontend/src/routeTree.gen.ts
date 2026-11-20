@@ -20,6 +20,7 @@ import { Route as AppIssuingBanksIndexRouteImport } from './routes/_app/issuing-
 import { Route as AppMerchantsIndexRouteImport } from './routes/_app/merchants/index'
 import { Route as AppMerchantsOnboardingRouteImport } from './routes/_app/merchants/onboarding'
 import { Route as AppRolesIndexRouteImport } from './routes/_app/roles/index'
+import { Route as AppSettlementsIndexRouteImport } from './routes/_app/settlements/index'
 import { Route as AppTransactionsIndexRouteImport } from './routes/_app/transactions/index'
 import { Route as AppUsersIndexRouteImport } from './routes/_app/users/index'
 import { Route as AppMerchantsMerchantIdBranchesBranchIdRouteImport } from './routes/_app/merchants/$merchantId/branches/$branchId'
@@ -78,6 +79,11 @@ const AppRolesIndexRoute = AppRolesIndexRouteImport.update({
   path: '/roles/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettlementsIndexRoute = AppSettlementsIndexRouteImport.update({
+  id: '/settlements/',
+  path: '/settlements/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTransactionsIndexRoute = AppTransactionsIndexRouteImport.update({
   id: '/transactions/',
   path: '/transactions/',
@@ -106,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/merchants/': typeof AppMerchantsIndexRoute
   '/roles/': typeof AppRolesIndexRoute
+  '/settlements/': typeof AppSettlementsIndexRoute
   '/transactions/': typeof AppTransactionsIndexRoute
   '/users/': typeof AppUsersIndexRoute
   '/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
@@ -121,6 +128,7 @@ export interface FileRoutesByTo {
   '/issuing-banks': typeof AppIssuingBanksIndexRoute
   '/merchants': typeof AppMerchantsIndexRoute
   '/roles': typeof AppRolesIndexRoute
+  '/settlements': typeof AppSettlementsIndexRoute
   '/transactions': typeof AppTransactionsIndexRoute
   '/users': typeof AppUsersIndexRoute
   '/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
@@ -138,6 +146,7 @@ export interface FileRoutesById {
   '/_app/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/_app/merchants/': typeof AppMerchantsIndexRoute
   '/_app/roles/': typeof AppRolesIndexRoute
+  '/_app/settlements/': typeof AppSettlementsIndexRoute
   '/_app/transactions/': typeof AppTransactionsIndexRoute
   '/_app/users/': typeof AppUsersIndexRoute
   '/_app/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
@@ -155,6 +164,7 @@ export interface FileRouteTypes {
     | '/issuing-banks/'
     | '/merchants/'
     | '/roles/'
+    | '/settlements/'
     | '/transactions/'
     | '/users/'
     | '/merchants/$merchantId/branches/$branchId'
@@ -170,6 +180,7 @@ export interface FileRouteTypes {
     | '/issuing-banks'
     | '/merchants'
     | '/roles'
+    | '/settlements'
     | '/transactions'
     | '/users'
     | '/merchants/$merchantId/branches/$branchId'
@@ -186,6 +197,7 @@ export interface FileRouteTypes {
     | '/_app/issuing-banks/'
     | '/_app/merchants/'
     | '/_app/roles/'
+    | '/_app/settlements/'
     | '/_app/transactions/'
     | '/_app/users/'
     | '/_app/merchants/$merchantId/branches/$branchId'
@@ -277,6 +289,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRolesIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settlements/': {
+      id: '/_app/settlements/'
+      path: '/settlements'
+      fullPath: '/settlements/'
+      preLoaderRoute: typeof AppSettlementsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/transactions/': {
       id: '/_app/transactions/'
       path: '/transactions'
@@ -309,6 +328,7 @@ interface AppRouteChildren {
   AppIssuingBanksIndexRoute: typeof AppIssuingBanksIndexRoute
   AppMerchantsIndexRoute: typeof AppMerchantsIndexRoute
   AppRolesIndexRoute: typeof AppRolesIndexRoute
+  AppSettlementsIndexRoute: typeof AppSettlementsIndexRoute
   AppTransactionsIndexRoute: typeof AppTransactionsIndexRoute
   AppUsersIndexRoute: typeof AppUsersIndexRoute
   AppMerchantsMerchantIdBranchesBranchIdRoute: typeof AppMerchantsMerchantIdBranchesBranchIdRoute
@@ -322,6 +342,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppIssuingBanksIndexRoute: AppIssuingBanksIndexRoute,
   AppMerchantsIndexRoute: AppMerchantsIndexRoute,
   AppRolesIndexRoute: AppRolesIndexRoute,
+  AppSettlementsIndexRoute: AppSettlementsIndexRoute,
   AppTransactionsIndexRoute: AppTransactionsIndexRoute,
   AppUsersIndexRoute: AppUsersIndexRoute,
   AppMerchantsMerchantIdBranchesBranchIdRoute:

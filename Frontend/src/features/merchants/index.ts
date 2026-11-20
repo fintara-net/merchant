@@ -4,15 +4,13 @@ export {
   merchantsQueryOptions,
   onboardingQueryOptions,
   useApproveMerchant,
-  useCreateMerchant,
   useSaveOnboardingStep,
   useStartOnboarding,
   useSubmitOnboarding,
-  useUpdateMerchant,
+  useSetMerchantActive,
   type SavableStep,
 } from './api'
 export { MerchantsTable } from './components/merchants-table'
-export { MerchantForm } from './components/merchant-form'
 export { OnboardingSteps } from './components/onboarding-steps'
 export { CompanyStep } from './components/company-step'
 export { ShareholdersStep } from './components/shareholders-step'

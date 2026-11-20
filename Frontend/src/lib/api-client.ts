@@ -141,12 +141,12 @@ async function toApiError(res: Response) {
 
 const isAuthPath = (path: string) => path.startsWith('/auth/')
 
-async function request<T>(
+/** Sends with a fresh access token, refreshing once on a 401; throws ApiError when not ok */
+async function authorisedResponse(
   method: string,
   path: string,
-  schema: z.ZodType<T> | null,
-  opts: RequestOptions = {},
-): Promise<T> {
+  opts: RequestOptions,
+): Promise<Response> {
   // Sign-in endpoints use the cookie; everything else needs an access token
   if (!isAuthPath(path) && !hasFreshToken() && accessToken !== null) {
     await refreshSession().catch(() => undefined)
@@ -161,10 +161,33 @@ async function request<T>(
   }
 
   if (!res.ok) throw await toApiError(res)
+  return res
+}
 
+async function request<T>(
+  method: string,
+  path: string,
+  schema: z.ZodType<T> | null,
+  opts: RequestOptions = {},
+): Promise<T> {
+  const res = await authorisedResponse(method, path, opts)
   const data = await readBody(res)
   // Validate every response at runtime so bad backend data can't silently reach the UI
   return schema ? schema.parse(data) : (data as T)
+}
+
+/** The file name from a Content-Disposition header, if the server named one */
+export function fileNameFrom(disposition: string | null) {
+  if (!disposition) return null
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(disposition)
+  if (star?.[1]) return decodeURIComponent(star[1])
+  return /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? null
+}
+
+/** A file from the server, e.g. an Excel export */
+export interface DownloadedFile {
+  blob: Blob
+  fileName: string | null
 }
 
 export const api = {
@@ -178,6 +201,17 @@ export const api = {
     request('PATCH', path, schema, opts),
   delete: <T>(path: string, schema: z.ZodType<T> | null, opts?: RequestOptions) =>
     request('DELETE', path, schema, opts),
+  /** GETs a file rather than JSON, with the same sign-in handling as every other call */
+  download: async (path: string, opts: RequestOptions = {}): Promise<DownloadedFile> => {
+    const res = await authorisedResponse('GET', path, {
+      ...opts,
+      headers: { Accept: '*/*', ...opts.headers },
+    })
+    return {
+      blob: await res.blob(),
+      fileName: fileNameFrom(res.headers.get('Content-Disposition')),
+    }
+  },
 }
 
 export { tokenResponseSchema }

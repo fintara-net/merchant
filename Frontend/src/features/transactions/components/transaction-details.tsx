@@ -80,6 +80,8 @@ export function TransactionDetails({
 
           <Section title="Where">
             <Row label="Store">{t.storeName}</Row>
+            <Row label="Branch">{t.branchName ?? <NotLinked />}</Row>
+            <Row label="Outlet">{t.outletName ?? <NotLinked />}</Row>
             {/* Details the transaction didn't carry are left out rather than shown blank */}
             {t.storeAddress && <Row label="Address">{t.storeAddress}</Row>}
             {t.terminalId && <Row label="Terminal ID">{t.terminalId}</Row>}
@@ -103,6 +105,11 @@ export function TransactionDetails({
       )}
     </Dialog>
   )
+}
+
+/** No outlet: the transaction has no terminal ID, or its terminal isn't recorded */
+function NotLinked() {
+  return <span className="text-muted">Not linked to an outlet</span>
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

@@ -1,10 +1,14 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, Store } from 'lucide-react'
+import { ArrowLeft, ArrowLeftRight, Landmark, Store } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Page } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
 import { EmptyState, Table, TBody, Td, Th, THead } from '@/components/ui/table'
 import type { MerchantOnboarding } from '../onboarding'
+
+/** A link that looks like an outline button */
+const linkButton =
+  'inline-flex h-9 items-center gap-2 rounded-md border border-border bg-surface px-4 text-sm font-medium hover:bg-accent'
 
 type Account = MerchantOnboarding['settlement']['outletAccounts'][number]
 
@@ -52,7 +56,25 @@ export function BranchDetail({
         { label: 'Outlets', value: branch.outlets.length },
         { label: 'Terminals', value: terminals },
       ]}
-      actions={back}
+      actions={
+        <>
+          <Link
+            to="/transactions"
+            search={{ merchant: merchantId, branch: branch.id }}
+            className={linkButton}
+          >
+            <ArrowLeftRight className="size-4" aria-hidden /> Transactions
+          </Link>
+          <Link
+            to="/settlements"
+            search={{ merchant: merchantId, branch: branch.id }}
+            className={linkButton}
+          >
+            <Landmark className="size-4" aria-hidden /> Settlements
+          </Link>
+          {back}
+        </>
+      }
       flush
     >
       <dl className="grid gap-x-8 gap-y-3 border-b border-rule px-4 py-4 text-sm sm:grid-cols-3 sm:px-6">
@@ -87,6 +109,9 @@ export function BranchDetail({
                   <Th>Contact</Th>
                   <Th>Terminals</Th>
                   <Th>Settlement account</Th>
+                  <Th>
+                    <span className="sr-only">Transactions</span>
+                  </Th>
                 </tr>
               </THead>
               <TBody>
@@ -105,6 +130,15 @@ export function BranchDetail({
                         ) : (
                           <span className="text-muted">Company account</span>
                         )}
+                      </Td>
+                      <Td className="text-right">
+                        <Link
+                          to="/transactions"
+                          search={{ merchant: merchantId, outlet: outlet.id }}
+                          className="font-medium text-primary underline-offset-4 hover:underline"
+                        >
+                          Transactions
+                        </Link>
                       </Td>
                     </tr>
                   )
@@ -126,6 +160,13 @@ export function BranchDetail({
                     Paid into:{' '}
                     {account ? `${account.bankName}, ${account.accountNumber}` : 'company account'}
                   </p>
+                  <Link
+                    to="/transactions"
+                    search={{ merchant: merchantId, outlet: outlet.id }}
+                    className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    View transactions
+                  </Link>
                 </li>
               )
             })}

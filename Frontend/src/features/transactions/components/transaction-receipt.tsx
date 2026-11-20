@@ -4,7 +4,12 @@ import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { formatMoney, formatTenure, formatTransactionDate, maskCardNumber } from '../format'
-import { PAYMENT_MODE_LABELS, TRANSACTION_STATUS_LABELS, type Transaction } from '../schemas'
+import {
+  PAYMENT_MODE_LABELS,
+  placeOf,
+  TRANSACTION_STATUS_LABELS,
+  type Transaction,
+} from '../schemas'
 
 /**
  * A payment slip built from the transaction's own details, like the one the terminal prints.
@@ -40,6 +45,7 @@ export function TransactionReceipt({
           <div className="receipt-print rounded-md border border-border bg-surface px-5 py-6 font-mono text-sm">
             <div className="text-center">
               <p className="text-base font-semibold">{t.storeName}</p>
+              {placeOf(t) && <p>{placeOf(t)}</p>}
               {t.storeAddress && <p className="text-muted">{t.storeAddress}</p>}
             </div>
 

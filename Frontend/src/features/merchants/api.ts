@@ -8,7 +8,7 @@ import {
   type MerchantOnboarding,
   type OnboardingStepKey,
 } from './onboarding'
-import { merchantSchema, type MerchantFormValues } from './schemas'
+import { merchantSchema } from './schemas'
 
 export const merchantKeys = {
   all: ['merchants'] as const,
@@ -26,21 +26,12 @@ const invalidateAll = (queryClient: ReturnType<typeof useQueryClient>) =>
     queryClient.invalidateQueries({ queryKey: organisationKeys.all }),
   ])
 
-/** Adds the merchant only; its users are added in User management */
-export function useCreateMerchant() {
+/** Switches an onboarded merchant on or off */
+export function useSetMerchantActive() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (values: MerchantFormValues) =>
-      api.post('/merchants', merchantSchema, { body: values }),
-    onSuccess: () => invalidateAll(queryClient),
-  })
-}
-
-export function useUpdateMerchant() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, values }: { id: string; values: MerchantFormValues }) =>
-      api.put(`/merchants/${id}`, merchantSchema, { body: values }),
+    mutationFn: ({ id, active }: { id: string; active: boolean }) =>
+      api.post(`/merchants/${id}/${active ? 'activate' : 'deactivate'}`, merchantSchema),
     onSuccess: () => invalidateAll(queryClient),
   })
 }

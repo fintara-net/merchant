@@ -77,6 +77,33 @@ describe('companyFormSchema', () => {
   })
 })
 
+describe('merchant code', () => {
+  const company = {
+    name: 'Everest Mart',
+    merchantCode: '',
+    panNumber: '987654321',
+    registrationNumber: 'REG-1',
+    registrationDate: '2015-04-14',
+    phoneNumber: '9801234567',
+    email: 'a@everest.test',
+  }
+
+  it('allows up to 20 capitals, numbers or hyphens, in capitals', () => {
+    expect(companyFormSchema.parse({ ...company, merchantCode: 'mer-0001' }).merchantCode).toBe(
+      'MER-0001',
+    )
+    expect(companyFormSchema.safeParse({ ...company, merchantCode: 'A'.repeat(20) }).success).toBe(
+      true,
+    )
+  })
+
+  it('rejects codes that are too long, too short or have other symbols', () => {
+    for (const merchantCode of ['A'.repeat(21), 'AB', 'MER_01', '-MER01', 'MER01-']) {
+      expect(companyFormSchema.safeParse({ ...company, merchantCode }).success).toBe(false)
+    }
+  })
+})
+
 describe('onboarding search params', () => {
   it('drops an unknown step instead of failing', () => {
     expect(onboardingSearchSchema.parse({ id: 'abc', step: 'nonsense' })).toEqual({ id: 'abc' })

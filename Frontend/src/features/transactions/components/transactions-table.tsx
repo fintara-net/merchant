@@ -13,6 +13,7 @@ import {
 } from '../format'
 import {
   PAYMENT_MODE_LABELS,
+  placeOf,
   TRANSACTION_STATUS_LABELS,
   type Transaction,
   type TransactionStatus,
@@ -101,8 +102,17 @@ export function TransactionsTable({
               transactions.map((t, index) => (
                 <tr key={t.id}>
                   <Td className="text-muted">{firstNumber + index}</Td>
-                  <Td className="max-w-48 truncate font-medium" title={t.storeName}>
-                    {t.storeName}
+                  <Td className="max-w-52">
+                    <span className="block truncate font-medium" title={t.storeName}>
+                      {t.storeName}
+                    </span>
+                    {/* The outlet whose terminal took it; unknown when the TID is missing or unrecorded */}
+                    <span
+                      className="block truncate text-xs text-muted"
+                      title={placeOf(t) ?? 'No outlet linked to this terminal'}
+                    >
+                      {placeOf(t) ?? 'No outlet'}
+                    </span>
                   </Td>
                   <Td className="max-w-48 truncate" title={t.storeAddress || undefined}>
                     {t.storeAddress || <Missing />}
@@ -158,6 +168,9 @@ export function TransactionsTable({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{t.storeName}</span>
+                    {placeOf(t) && (
+                      <span className="block truncate text-xs text-muted">{placeOf(t)}</span>
+                    )}
                     <span className="mt-0.5 block text-xs text-muted">
                       {formatTransactionDate(t.createdAt)}, {t.rrn}
                     </span>
