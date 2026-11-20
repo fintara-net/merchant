@@ -12,6 +12,7 @@ import {
   type CompanyFormInput,
   type CompanyFormValues,
 } from '../onboarding'
+import { useReportDirty } from '../use-report-dirty'
 import { StepFields, StepFooter } from './onboarding-ui'
 
 export interface StepProps<Values> {
@@ -22,6 +23,8 @@ export interface StepProps<Values> {
   onBack?: () => void
   /** Moves on without saving (read-only steps) */
   onNext: () => void
+  /** Told whenever the step gains or loses unsaved changes */
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 const EMPTY: CompanyFormInput = {
@@ -41,12 +44,14 @@ export function CompanyStep({
   onSave,
   onBack,
   onNext,
+  onDirtyChange,
 }: StepProps<CompanyFormValues> & { defaultValues?: CompanyFormInput }) {
   const form = useForm<CompanyFormInput, unknown, CompanyFormValues>({
     resolver: zodResolver(companyFormSchema),
     defaultValues,
   })
-  const { errors, isSubmitting } = form.formState
+  const { errors, isSubmitting, isDirty } = form.formState
+  useReportDirty(isDirty, onDirtyChange)
   const registered = useWatch({ control: form.control, name: 'registrationDate' })
   const years = yearsSince(registered)
 
@@ -173,7 +178,7 @@ export function CompanyStep({
         saving={isSubmitting}
         readOnly={readOnly}
         onNext={onNext}
-        onFillSample={() => form.reset(sampleCompany())}
+        onFillSample={() => form.reset(sampleCompany(), { keepDefaultValues: true })}
       />
     </form>
   )

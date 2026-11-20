@@ -20,6 +20,7 @@ import {
   type OutletsFormInput,
   type OutletsFormValues,
 } from '../onboarding'
+import { useReportDirty } from '../use-report-dirty'
 import type { StepProps } from './company-step'
 import { CountSelect, FormSection, StepFields, StepFooter } from './onboarding-ui'
 
@@ -30,12 +31,14 @@ export function OutletsStep({
   onSave,
   onBack,
   onNext,
+  onDirtyChange,
 }: StepProps<OutletsFormValues> & { defaultValues: OutletsFormInput }) {
   const form = useForm<OutletsFormInput, unknown, OutletsFormValues>({
     resolver: zodResolver(outletsFormSchema),
     defaultValues,
   })
-  const { errors, isSubmitting } = form.formState
+  const { errors, isSubmitting, isDirty } = form.formState
+  useReportDirty(isDirty, onDirtyChange)
   const branches = useFieldArray({ control: form.control, name: 'branches' })
 
   const setCount = (count: number) => {
@@ -86,7 +89,7 @@ export function OutletsStep({
         saving={isSubmitting}
         readOnly={readOnly}
         onNext={onNext}
-        onFillSample={() => form.reset(sampleOutlets())}
+        onFillSample={() => form.reset(sampleOutlets(), { keepDefaultValues: true })}
       />
     </form>
   )

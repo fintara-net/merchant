@@ -12,6 +12,7 @@ import {
   type BusinessFormInput,
   type BusinessFormValues,
 } from '../onboarding'
+import { useReportDirty } from '../use-report-dirty'
 import type { StepProps } from './company-step'
 import { StepFields, StepFooter } from './onboarding-ui'
 
@@ -22,12 +23,14 @@ export function BusinessStep({
   onSave,
   onBack,
   onNext,
+  onDirtyChange,
 }: StepProps<BusinessFormValues> & { defaultValues: BusinessFormInput }) {
   const form = useForm<BusinessFormInput, unknown, BusinessFormValues>({
     resolver: zodResolver(businessFormSchema),
     defaultValues,
   })
-  const { errors, isSubmitting } = form.formState
+  const { errors, isSubmitting, isDirty } = form.formState
+  useReportDirty(isDirty, onDirtyChange)
 
   return (
     <form
@@ -78,7 +81,7 @@ export function BusinessStep({
         saving={isSubmitting}
         readOnly={readOnly}
         onNext={onNext}
-        onFillSample={() => form.reset(sampleBusiness())}
+        onFillSample={() => form.reset(sampleBusiness(), { keepDefaultValues: true })}
       />
     </form>
   )

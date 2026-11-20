@@ -11,6 +11,7 @@ import {
   type ContactsFormInput,
   type ContactsFormValues,
 } from '../onboarding'
+import { useReportDirty } from '../use-report-dirty'
 import type { StepProps } from './company-step'
 import { FormSection, StepFields, StepFooter } from './onboarding-ui'
 
@@ -21,12 +22,14 @@ export function ContactsStep({
   onSave,
   onBack,
   onNext,
+  onDirtyChange,
 }: StepProps<ContactsFormValues> & { defaultValues: ContactsFormInput }) {
   const form = useForm<ContactsFormInput, unknown, ContactsFormValues>({
     resolver: zodResolver(contactsFormSchema),
     defaultValues,
   })
-  const { errors, isSubmitting } = form.formState
+  const { errors, isSubmitting, isDirty } = form.formState
+  useReportDirty(isDirty, onDirtyChange)
 
   return (
     <form
@@ -87,7 +90,7 @@ export function ContactsStep({
         saving={isSubmitting}
         readOnly={readOnly}
         onNext={onNext}
-        onFillSample={() => form.reset(sampleContacts())}
+        onFillSample={() => form.reset(sampleContacts(), { keepDefaultValues: true })}
       />
     </form>
   )

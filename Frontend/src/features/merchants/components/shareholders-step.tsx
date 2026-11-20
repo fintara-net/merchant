@@ -14,6 +14,7 @@ import {
   type ShareholdersFormInput,
   type ShareholdersFormValues,
 } from '../onboarding'
+import { useReportDirty } from '../use-report-dirty'
 import type { StepProps } from './company-step'
 import { CountSelect, FileField, FormSection, StepFields, StepFooter } from './onboarding-ui'
 
@@ -24,12 +25,14 @@ export function ShareholdersStep({
   onSave,
   onBack,
   onNext,
+  onDirtyChange,
 }: StepProps<ShareholdersFormValues> & { defaultValues: ShareholdersFormInput }) {
   const form = useForm<ShareholdersFormInput, unknown, ShareholdersFormValues>({
     resolver: zodResolver(shareholdersFormSchema),
     defaultValues,
   })
-  const { errors, isSubmitting } = form.formState
+  const { errors, isSubmitting, isDirty } = form.formState
+  useReportDirty(isDirty, onDirtyChange)
   const rows = useFieldArray({ control: form.control, name: 'shareholders' })
   const shares = useWatch({ control: form.control, name: 'shareholders' }).map(
     (s) => s.sharePercent,
@@ -164,7 +167,7 @@ export function ShareholdersStep({
         saving={isSubmitting}
         readOnly={readOnly}
         onNext={onNext}
-        onFillSample={() => form.reset(sampleShareholders())}
+        onFillSample={() => form.reset(sampleShareholders(), { keepDefaultValues: true })}
       />
     </form>
   )

@@ -24,6 +24,7 @@ import {
   type SettlementFormInput,
   type SettlementFormValues,
 } from '../onboarding'
+import { useReportDirty } from '../use-report-dirty'
 import type { StepProps } from './company-step'
 import { FileField, FormSection, StepFields, StepFooter } from './onboarding-ui'
 
@@ -37,6 +38,7 @@ export function SettlementStep({
   onSave,
   onBack,
   onNext,
+  onDirtyChange,
 }: StepProps<SettlementFormValues> & {
   onboarding: MerchantOnboarding
   defaultValues: SettlementFormInput
@@ -45,7 +47,8 @@ export function SettlementStep({
     resolver: zodResolver(settlementFormSchema),
     defaultValues,
   })
-  const { errors, isSubmitting } = form.formState
+  const { errors, isSubmitting, isDirty } = form.formState
+  useReportDirty(isDirty, onDirtyChange)
   const outletAccounts = useFieldArray({ control: form.control, name: 'outletAccounts' })
   const outlets = outletChoices(onboarding)
   const listError = errors.outletAccounts?.root?.message ?? errors.outletAccounts?.message
@@ -143,7 +146,7 @@ export function SettlementStep({
         saving={isSubmitting}
         readOnly={readOnly}
         onNext={onNext}
-        onFillSample={() => form.reset(sampleSettlement(onboarding))}
+        onFillSample={() => form.reset(sampleSettlement(onboarding), { keepDefaultValues: true })}
       />
     </form>
   )

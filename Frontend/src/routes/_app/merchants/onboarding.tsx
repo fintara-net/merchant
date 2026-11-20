@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import { Page } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
 import {
@@ -28,6 +29,7 @@ import {
   useSaveOnboardingStep,
   useStartOnboarding,
   useSubmitOnboarding,
+  useUnsavedChangesGuard,
   type CompanyFormValues,
   type MerchantOnboarding,
   type OnboardingStepKey,
@@ -66,6 +68,9 @@ function OnboardingPage() {
   const submitOnboarding = useSubmitOnboarding()
   const approveMerchant = useApproveMerchant()
 
+  // Leaving a step with unsaved changes asks first; "Save and continue" moves on freely
+  const guard = useUnsavedChangesGuard()
+
   // A new merchant always starts with the company
   const step: OnboardingStepKey = id ? requested : 'company'
   const current = ONBOARDING_STEPS.find((s) => s.key === step) ?? ONBOARDING_STEPS[0]
@@ -86,6 +91,7 @@ function OnboardingPage() {
           ? await startOnboarding.mutateAsync(body as CompanyFormValues)
           : await saveStep.mutateAsync({ id, step: savedStep, body })
       toast.success(id ? SAVED_MESSAGE[savedStep] : `${saved.company.name} saved as a draft`)
+      guard.allowNextNavigation()
       goTo(nextStep(savedStep), saved.id)
     } catch (error) {
       return formErrorsFrom(error)
@@ -105,7 +111,7 @@ function OnboardingPage() {
   }
 
   const readOnly = onboarding?.status === 'active'
-  const common = { readOnly, onBack: goBack, onNext: goNext }
+  const common = { readOnly, onBack: goBack, onNext: goNext, onDirtyChange: guard.setDirty }
 
   const body = () => {
     if (id && (isPending || !onboarding)) {
@@ -233,6 +239,16 @@ function OnboardingPage() {
           {body()}
         </section>
       </div>
+
+      <ConfirmDialog
+        open={guard.blocked}
+        onClose={guard.stay}
+        onConfirm={guard.leave}
+        title="Leave without saving?"
+        description="You've changed this step but haven't saved it. Leave now and those changes are lost. To keep them, stay and click Save and continue."
+        confirmLabel="Leave without saving"
+        tone="danger"
+      />
     </Page>
   )
 }
