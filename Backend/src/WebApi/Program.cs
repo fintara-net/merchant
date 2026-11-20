@@ -154,6 +154,13 @@ try
 
     builder.Services.AddAuthRateLimiting();
 
+    builder.Services.AddOptions<RefreshCookieSettings>()
+        .Bind(builder.Configuration.GetSection(RefreshCookieSettings.SectionName))
+        .Validate(s => s.Path.StartsWith('/'), "RefreshCookie:Path must start with /")
+        .Validate(s => s.SecurePolicy is Microsoft.AspNetCore.Http.CookieSecurePolicy.Always or Microsoft.AspNetCore.Http.CookieSecurePolicy.SameAsRequest,
+            "RefreshCookie:SecurePolicy must be Always or SameAsRequest")
+        .ValidateOnStart();
+
     builder.Services.AddHttpContextAccessor();
 
     builder.Services.AddApplicationServices(builder.Configuration);
@@ -212,6 +219,13 @@ try
         });
 
     var app = builder.Build();
+
+    if (!app.Environment.IsDevelopment()
+        && app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<RefreshCookieSettings>>().Value.SecurePolicy
+            != Microsoft.AspNetCore.Http.CookieSecurePolicy.Always)
+    {
+        Log.Warning("RefreshCookie:SecurePolicy is SameAsRequest: sessions also work over plain http. Use this only on a test server");
+    }
 
     // First, so everything after it (logging, HTTPS redirect, rate limits) sees the real client
     app.UseForwardedHeaders();
@@ -279,6 +293,25 @@ try
     app.UseAuthorization();
 
     app.MapControllers();
+
+    // Up or down for monitoring and smoke tests: no sign-in, no details about the setup
+    app.MapGet("/health", async (AppDbContext db, HttpContext http, CancellationToken ct) =>
+    {
+        bool up;
+        try
+        {
+            up = await db.Database.CanConnectAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            up = false;
+        }
+
+        http.Response.Headers.CacheControl = "no-store";
+        return up
+            ? Results.Ok(new { status = "Healthy", database = "Up" })
+            : Results.Json(new { status = "Unhealthy", database = "Down" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }).AllowAnonymous();
 
     using (var scope = app.Services.CreateScope())
     {
