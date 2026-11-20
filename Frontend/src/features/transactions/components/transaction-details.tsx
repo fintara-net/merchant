@@ -12,6 +12,7 @@ import {
 } from '../format'
 import { PAYMENT_MODE_LABELS, type Transaction } from '../schemas'
 import { TransactionStatusBadge } from './transactions-table'
+import { copyText } from '@/lib/copy-text'
 
 /**
  * One transaction laid out like a slip, in a side panel so the list stays where it was.
@@ -34,12 +35,8 @@ export function TransactionDetails({
 
   const copyReference = async () => {
     if (!t) return
-    try {
-      await navigator.clipboard.writeText(t.rrn)
-      setCopied(true)
-    } catch {
-      // Clipboard blocked: the reference is on screen and selectable
-    }
+    // If copying isn't possible, the reference is on screen and selectable
+    if (await copyText(t.rrn)) setCopied(true)
   }
 
   return (

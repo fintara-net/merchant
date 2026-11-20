@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BRAND } from '@/config/brand'
+import { copyText } from '@/lib/copy-text'
 
 interface RecoveryCodesProps {
   codes: string[]
@@ -34,12 +35,8 @@ export function RecoveryCodes({
   ].join('\n')
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-    } catch {
-      // Clipboard blocked: the codes are still on screen and can be downloaded
-    }
+    // If copying isn't possible, the codes are still on screen and can be downloaded
+    if (await copyText(text)) setCopied(true)
   }
 
   const download = () => {

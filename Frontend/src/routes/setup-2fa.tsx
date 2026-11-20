@@ -23,6 +23,7 @@ import {
 } from '@/features/auth/two-factor'
 import { ApiError, isUnauthorized } from '@/lib/api-client'
 import { applyFormErrors, formErrorsFrom } from '@/lib/form-errors'
+import { copyText } from '@/lib/copy-text'
 
 /**
  * Everyone must use an authenticator app. Users without one are sent here after signing in
@@ -145,12 +146,8 @@ function SecretDisplay({ setup }: { setup: TwoFactorSetup }) {
   const [copied, setCopied] = useState(false)
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(setup.secret)
-      setCopied(true)
-    } catch {
-      // Clipboard blocked: the key is still on screen to type in
-    }
+    // If copying isn't possible, the key is still on screen to type in
+    if (await copyText(setup.secret)) setCopied(true)
   }
 
   return (

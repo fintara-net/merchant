@@ -2,6 +2,7 @@ import { Check, Copy } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from './button'
 import { Dialog } from './dialog'
+import { copyText } from '@/lib/copy-text'
 
 interface TemporaryPasswordDialogProps {
   /** null hides the dialog */
@@ -25,12 +26,8 @@ export function TemporaryPasswordDialog({
 
   const copy = async () => {
     if (!login) return
-    try {
-      await navigator.clipboard.writeText(login.password)
-      setCopied(true)
-    } catch {
-      // Clipboard blocked: the password is still on screen to copy by hand
-    }
+    // If copying isn't possible, the password is still on screen to copy by hand
+    if (await copyText(login.password)) setCopied(true)
   }
 
   const close = () => {
