@@ -24,7 +24,6 @@ public sealed class MeQueryTests : IDisposable
             new EfRoleRepository(db),
             new EfUserBranchRepository(db),
             new EfBranchRepository(db),
-            new EfMenuRepository(db),
             _grants,
             new NoLogging());
     }

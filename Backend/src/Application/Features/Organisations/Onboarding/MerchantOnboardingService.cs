@@ -254,14 +254,12 @@ public sealed class MerchantOnboardingService
             : throw new NotFoundException("Merchant not found.");
     }
 
-    /// <summary>Onboarding can change until the merchant is approved.</summary>
-    private async Task<Tenant> GetEditableAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var merchant = await GetMerchantAsync(id, cancellationToken);
-        return merchant.OnboardingStatus is MerchantOnboardingStatus.Draft or MerchantOnboardingStatus.Submitted
-            ? merchant
-            : throw new ConflictException("This merchant is already onboarded. Change its details from the Merchants page.");
-    }
+    /// <summary>
+    /// Onboarding details stay editable after approval: they are where a merchant's details are
+    /// changed ("Edit details" on the Merchants page opens them). Saving keeps the status.
+    /// </summary>
+    private Task<Tenant> GetEditableAsync(Guid id, CancellationToken cancellationToken) =>
+        GetMerchantAsync(id, cancellationToken);
 
     private static ConflictException Field(string field, string message) =>
         new(new Dictionary<string, string> { [field] = message });

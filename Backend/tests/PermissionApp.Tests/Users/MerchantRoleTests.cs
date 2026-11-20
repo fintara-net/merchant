@@ -325,22 +325,22 @@ public sealed class MerchantRoleTests : IDisposable
     }
 
     [Fact]
-    public async Task Adding_a_merchant_creates_no_login()
+    public async Task Onboarding_a_merchant_creates_no_login()
     {
         var usersBefore = await _db.Users.CountAsync(Token);
 
-        var created = await NewOrganisationService().CreateMerchantAsync(_superAdmin.Id,
-            new MerchantRequest("New Store", "MER003", "111222333", "9800000004", "Owner@New.test", "active"), Token);
+        await NewOnboardingService().StartAsync(_superAdmin.Id, new MerchantCompanyRequest(
+            "New Store", "MER003", "111222333", "REG-3", new DateOnly(2020, 1, 1), "9800000004", "owner@new.test"), Token);
 
-        Assert.Equal("owner@new.test", created.Email);
         Assert.Equal(usersBefore, await _db.Users.CountAsync(Token));
     }
 
     [Fact]
-    public async Task A_new_merchants_first_admin_is_added_from_user_management()
+    public async Task An_approved_merchants_first_admin_is_added_from_user_management()
     {
-        var created = await NewOrganisationService().CreateMerchantAsync(_superAdmin.Id,
-            new MerchantRequest("New Store", "MER003", "111222333", "9800000004", "owner@new.test", "active"), Token);
+        var created = Tenant.CreateMerchant("New Store", "MER003", "111222333", "9800000004", "owner@new.test");
+        _db.Tenants.Add(created);
+        await _db.SaveChangesAsync(Token);
 
         var admin = await _service.CreateAsync(
             _superAdmin.Id, NewMerchantUser("newadmin", created.Id, DashboardRoles.Merchant), Token);
@@ -367,21 +367,32 @@ public sealed class MerchantRoleTests : IDisposable
     }
 
     [Fact]
-    public async Task A_merchant_still_being_onboarded_cannot_be_made_active_from_the_edit_form()
+    public async Task A_merchant_still_being_onboarded_can_only_be_activated_by_approval()
     {
         var draft = Tenant.StartMerchantOnboarding(
             "Draft Store", "MER-DRAFT", "444555666", "REG-1", new DateOnly(2020, 1, 1), "9800000005", "draft@store.test");
         _db.Tenants.Add(draft);
         await _db.SaveChangesAsync(Token);
 
-        var error = await Assert.ThrowsAsync<ConflictException>(() => NewOrganisationService().UpdateMerchantAsync(
-            _superAdmin.Id, draft.Id,
-            new MerchantRequest("Draft Store", "MER-DRAFT", "444555666", "9800000005", "draft@store.test", "active"), Token));
-        Assert.Contains("status", error.FieldErrors.Keys);
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            NewOrganisationService().SetMerchantActiveAsync(_superAdmin.Id, draft.Id, active: true, Token));
+    }
+
+    [Fact]
+    public async Task An_onboarded_merchant_can_be_deactivated_and_activated_again()
+    {
+        var organisations = NewOrganisationService();
+
+        Assert.Equal("inactive", (await organisations.SetMerchantActiveAsync(_superAdmin.Id, _merchant.Id, active: false, Token)).Status);
+        Assert.Equal("active", (await organisations.SetMerchantActiveAsync(_superAdmin.Id, _merchant.Id, active: true, Token)).Status);
+        Assert.True(await _db.AuditLogs.AnyAsync(a => a.Action == "merchant.deactivated", Token));
     }
 
     private OrganisationService NewOrganisationService() =>
-        new(new EfTenantRepository(_db), new EfUserRepository(_db), new EfAuditLog(_db), new NotConfiguredTransactionSource());
+        new(new EfTenantRepository(_db), new EfUserRepository(_db), new EfAuditLog(_db));
+
+    private MerchantOnboardingService NewOnboardingService() =>
+        new(new EfTenantRepository(_db), new EfMerchantOnboardingStore(_db), new NotConfiguredTransactionSource(), new EfAuditLog(_db));
 
     [Fact]
     public async Task Bank_users_cannot_be_given_a_merchant_role()

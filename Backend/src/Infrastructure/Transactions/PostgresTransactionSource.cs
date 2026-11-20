@@ -60,6 +60,7 @@ public sealed class PostgresTransactionSource(TransactionsDatabase database) : I
               AND ($6::text IS NULL OR s.terminal_id = $6)
               AND ($7::text IS NULL OR s.rrn = $7)
               AND ($8::text IS NULL OR CASE WHEN $8 ~ '^[0-9]{4}$' THEN right(s.card_no, 4) = $8 ELSE s.card_no = $8 END)
+              AND ($10::text[] IS NULL OR s.terminal_id = ANY ($10))
         )
         """;
 
@@ -72,7 +73,66 @@ public sealed class PostgresTransactionSource(TransactionsDatabase database) : I
         FROM sales
         WHERE ($9::text IS NULL OR final_status = $9)
         ORDER BY received_at_utc DESC, id DESC
-        LIMIT $10 OFFSET $11
+        LIMIT $11 OFFSET $12
+        """;
+
+    // ── Overview totals: the same sales and final statuses as the list, added up ──
+
+    private const string ByStatusSql = $"""
+        {Sales}
+        SELECT final_status, count(*), coalesce(sum(total_amount), 0)
+        FROM sales
+        WHERE ($9::text IS NULL OR final_status = $9)
+        GROUP BY final_status
+        """;
+
+    private const string ByModeSql = $"""
+        {Sales}
+        SELECT CASE WHEN channel IN ('Fonepay', 'Nepalpay') THEN 'qr' ELSE 'card' END, count(*), coalesce(sum(total_amount), 0)
+        FROM sales
+        WHERE final_status = 'success' AND ($9::text IS NULL OR $9 IS NOT NULL)
+        GROUP BY 1
+        """;
+
+    // $11 is "hour" or "day"; buckets are in Nepal Time
+    private const string SeriesSql = $"""
+        {Sales}
+        SELECT date_trunc($11, received_at_utc AT TIME ZONE 'Asia/Kathmandu'), count(*), coalesce(sum(total_amount), 0)
+        FROM sales
+        WHERE final_status = 'success' AND ($9::text IS NULL OR $9 IS NOT NULL)
+        GROUP BY 1
+        ORDER BY 1
+        """;
+
+    private const string TopTerminalsSql = $"""
+        {Sales}
+        SELECT terminal_id, merchant_id, count(*), coalesce(sum(total_amount), 0)
+        FROM sales
+        WHERE final_status = 'success' AND terminal_id IS NOT NULL AND ($9::text IS NULL OR $9 IS NOT NULL)
+        GROUP BY terminal_id, merchant_id
+        ORDER BY 4 DESC, 3 DESC
+        LIMIT 10
+        """;
+
+    // ── Settlements ──
+
+    private const string SettlementFilters = """
+        FROM txn.settlements s
+        WHERE s.settled_at_utc >= $1
+          AND ($2::timestamptz IS NULL OR s.settled_at_utc < $2)
+          AND ($3::text IS NULL OR lower(s.status) = $3)
+          AND ($4::text[] IS NULL OR s.merchant_id = ANY ($4))
+          AND ($5::text[] IS NULL OR s.terminal_id = ANY ($5))
+        """;
+
+    private const string SettlementCountSql = $"SELECT count(*) {SettlementFilters}";
+
+    private const string SettlementPageSql = $"""
+        SELECT s.id, s.merchant_id, s.terminal_id, s.batch_number, s.rrn, s.currency_code, s.settlement_amount,
+               s.transaction_count, s.status, s.status_code, s.message, s.settled_at_utc
+        {SettlementFilters}
+        ORDER BY s.settled_at_utc DESC, s.id DESC
+        LIMIT $6 OFFSET $7
         """;
 
     private const string ActivitySql = """
@@ -123,6 +183,73 @@ public sealed class PostgresTransactionSource(TransactionsDatabase database) : I
         return new TransactionRecordPage(items, total);
     }
 
+    public async Task<SettlementRecordPage> SearchSettlementsAsync(SettlementSearch search, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await database.DataSource.OpenConnectionAsync(cancellationToken);
+
+        await using var count = new NpgsqlCommand(SettlementCountSql, connection);
+        AddSettlementFilters(count.Parameters, search);
+        var total = Convert.ToInt32(await count.ExecuteScalarAsync(cancellationToken));
+        if (total == 0)
+        {
+            return new SettlementRecordPage([], 0);
+        }
+
+        await using var page = new NpgsqlCommand(SettlementPageSql, connection);
+        AddSettlementFilters(page.Parameters, search);
+        Add(page.Parameters, NpgsqlDbType.Integer, search.PageSize);
+        Add(page.Parameters, NpgsqlDbType.Integer, (search.Page - 1) * search.PageSize);
+
+        var items = new List<SettlementRecord>();
+        await using var reader = await page.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            items.Add(new SettlementRecord(
+                Id: reader.GetGuid(0),
+                MerchantCode: reader.GetString(1),
+                TerminalId: reader.GetString(2),
+                BatchNumber: reader.GetString(3),
+                Rrn: NullableString(reader, 4),
+                CurrencyCode: reader.GetString(5),
+                Amount: reader.GetDecimal(6),
+                TransactionCount: reader.GetInt32(7),
+                Status: reader.GetString(8),
+                StatusCode: NullableString(reader, 9),
+                Message: NullableString(reader, 10),
+                SettledAtUtc: reader.GetDateTime(11)));
+        }
+        return new SettlementRecordPage(items, total);
+    }
+
+    public async Task<OverviewSummary> SummariseAsync(TransactionSearch search, string bucket, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await database.DataSource.OpenConnectionAsync(cancellationToken);
+        var everything = search with { Status = null, Mode = null };
+
+        async Task<List<T>> Rows<T>(string sql, Func<NpgsqlDataReader, T> read, bool withBucket = false)
+        {
+            await using var command = new NpgsqlCommand(sql, connection);
+            AddFilters(command.Parameters, everything);
+            if (withBucket)
+            {
+                Add(command.Parameters, NpgsqlDbType.Text, bucket == "hour" ? "hour" : "day");
+            }
+            var rows = new List<T>();
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                rows.Add(read(reader));
+            }
+            return rows;
+        }
+
+        var byStatus = await Rows(ByStatusSql, r => new StatusTotal(r.GetString(0), (int)r.GetInt64(1), r.GetDecimal(2)));
+        var byMode = await Rows(ByModeSql, r => new ModeTotal(r.GetString(0), (int)r.GetInt64(1), r.GetDecimal(2)));
+        var series = await Rows(SeriesSql, r => new SeriesTotal(r.GetDateTime(0), (int)r.GetInt64(1), r.GetDecimal(2)), withBucket: true);
+        var top = await Rows(TopTerminalsSql, r => new TerminalTotal(r.GetString(0), NullableString(r, 1), (int)r.GetInt64(2), r.GetDecimal(3)));
+        return new OverviewSummary(byStatus, byMode, series, top);
+    }
+
     public async Task<bool> HasMerchantActivityAsync(string merchantCode, CancellationToken cancellationToken = default)
     {
         await using var command = database.DataSource.CreateCommand(ActivitySql);
@@ -130,7 +257,7 @@ public sealed class PostgresTransactionSource(TransactionsDatabase database) : I
         return await command.ExecuteScalarAsync(cancellationToken) is true;
     }
 
-    /// <summary>Parameters $1 to $9, in the order the SQL above uses them.</summary>
+    /// <summary>Parameters $1 to $10, in the order the SQL above uses them.</summary>
     private static void AddFilters(NpgsqlParameterCollection p, TransactionSearch s)
     {
         Add(p, NpgsqlDbType.TimestampTz, DateTime.SpecifyKind(s.FromUtc, DateTimeKind.Utc));
@@ -142,6 +269,17 @@ public sealed class PostgresTransactionSource(TransactionsDatabase database) : I
         Add(p, NpgsqlDbType.Text, s.Rrn);
         Add(p, NpgsqlDbType.Text, s.CardNumber);
         Add(p, NpgsqlDbType.Text, s.Status);
+        Add(p, NpgsqlDbType.Array | NpgsqlDbType.Text, s.TerminalIds?.ToArray());
+    }
+
+    /// <summary>Settlement parameters $1 to $5, in the order the SQL above uses them.</summary>
+    private static void AddSettlementFilters(NpgsqlParameterCollection p, SettlementSearch s)
+    {
+        Add(p, NpgsqlDbType.TimestampTz, DateTime.SpecifyKind(s.FromUtc, DateTimeKind.Utc));
+        Add(p, NpgsqlDbType.TimestampTz, s.ToUtc is { } to ? DateTime.SpecifyKind(to, DateTimeKind.Utc) : null);
+        Add(p, NpgsqlDbType.Text, s.Status);
+        Add(p, NpgsqlDbType.Array | NpgsqlDbType.Text, s.MerchantCodes?.ToArray());
+        Add(p, NpgsqlDbType.Array | NpgsqlDbType.Text, s.TerminalIds?.ToArray());
     }
 
     private static void Add(NpgsqlParameterCollection parameters, NpgsqlDbType type, object? value) =>

@@ -9,7 +9,6 @@ using PermissionApp.Application.Features.Transactions;
 using PermissionApp.Infrastructure.Transactions;
 using PermissionApp.Application.Features.Branches;
 using PermissionApp.Application.Features.LogLevelSettings;
-using PermissionApp.Application.Features.Menus;
 using PermissionApp.Application.Features.Organisations;
 using PermissionApp.Application.Features.Permissions;
 using PermissionApp.Application.Features.Roles;
@@ -18,6 +17,7 @@ using PermissionApp.Application.Features.Users;
 using PermissionApp.Infrastructure.Authentication;
 using PermissionApp.Infrastructure.Persistence;
 using PermissionApp.Infrastructure.Persistence.Interceptors;
+using PermissionApp.Infrastructure.Reports;
 
 namespace PermissionApp.Infrastructure;
 
@@ -33,8 +33,9 @@ public static class DependencyInjection
 
         services.AddScoped<ITenantRepository, EfTenantRepository>();
         services.AddScoped<IMerchantOnboardingStore, EfMerchantOnboardingStore>();
+        services.AddScoped<ITerminalDirectory, EfTerminalDirectory>();
+        services.AddSingleton<ISpreadsheetWriter, ClosedXmlSpreadsheetWriter>();
         services.AddScoped<IPermissionRepository, EfPermissionRepository>();
-        services.AddScoped<IMenuRepository, EfMenuRepository>();
         services.AddScoped<IBranchRepository, EfBranchRepository>();
         services.AddScoped<IRoleRepository, EfRoleRepository>();
         services.AddScoped<IRolePermissionRepository, EfRolePermissionRepository>();

@@ -18,25 +18,6 @@ public sealed record MerchantResponse(
     string Status,
     string OnboardingStatus);
 
-/// <summary>The merchant's business details, shared by create and update.</summary>
-public interface IMerchantFields
-{
-    string Name { get; }
-    string MerchantCode { get; }
-    string PanNumber { get; }
-    string PhoneNumber { get; }
-    string Email { get; }
-    string Status { get; }
-}
-
-public sealed record MerchantRequest(
-    string Name,
-    string MerchantCode,
-    string PanNumber,
-    string PhoneNumber,
-    string Email,
-    string Status) : IMerchantFields;
-
 public sealed record OrganisationOption(Guid Id, string Name);
 
 /// <summary>Names for filter dropdowns, e.g. on the transactions page.</summary>

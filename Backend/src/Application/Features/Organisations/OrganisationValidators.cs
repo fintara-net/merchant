@@ -16,25 +16,6 @@ public sealed class IssuingBankRequestValidator : AbstractValidator<IssuingBankR
     }
 }
 
-public sealed class MerchantFieldsValidator : AbstractValidator<IMerchantFields>
-{
-    public MerchantFieldsValidator()
-    {
-        RuleFor(x => x.Name).NotEmpty().Length(2, 100);
-        // The code is the merchantId that transactions carry, so it fits a real MID such as MER-0001
-        RuleFor(x => x.MerchantCode).NotEmpty().Matches(MerchantCodeRule.Pattern).WithMessage(MerchantCodeRule.Message);
-        RuleFor(x => x.PanNumber).NotEmpty().Matches(@"^\d{9}$").WithMessage("PAN number must be 9 digits");
-        RuleFor(x => x.PhoneNumber).NotEmpty().Matches(UserFieldRules.PhonePattern).WithMessage(UserFieldRules.PhoneMessage);
-        RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(254);
-        RuleFor(x => x.Status).Must(StatusValues.IsValid).WithMessage("Status must be active or inactive");
-    }
-}
-
-public sealed class MerchantRequestValidator : AbstractValidator<MerchantRequest>
-{
-    public MerchantRequestValidator() => Include(new MerchantFieldsValidator());
-}
-
 /// <summary>3–20 capital letters, numbers or hyphens, starting and ending with a letter or number.</summary>
 public static class MerchantCodeRule
 {

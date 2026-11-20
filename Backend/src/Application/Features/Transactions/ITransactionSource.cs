@@ -11,6 +11,14 @@ public interface ITransactionSource
 {
     Task<TransactionRecordPage> SearchAsync(TransactionSearch search, CancellationToken cancellationToken = default);
 
+    Task<SettlementRecordPage> SearchSettlementsAsync(SettlementSearch search, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Totals for the period and scope in <paramref name="search"/> (its status, mode and paging
+    /// are ignored). <paramref name="bucket"/> is "hour" or "day", in Nepal Time.
+    /// </summary>
+    Task<OverviewSummary> SummariseAsync(TransactionSearch search, string bucket, CancellationToken cancellationToken = default);
+
     /// <summary>True when any transaction or settlement carries this merchant code.</summary>
     Task<bool> HasMerchantActivityAsync(string merchantCode, CancellationToken cancellationToken = default);
 }

@@ -53,7 +53,6 @@ public static class DependencyInjection
         services.AddScoped<IValidator<SaveRoleRequest>, SaveRoleRequestValidator>();
         services.AddScoped<TransactionService>();
         services.AddScoped<IValidator<IssuingBankRequest>, IssuingBankRequestValidator>();
-        services.AddScoped<IValidator<MerchantRequest>, MerchantRequestValidator>();
         services.AddScoped<IValidator<MerchantCompanyRequest>, MerchantCompanyRequestValidator>();
         services.AddScoped<IValidator<ShareholdersRequest>, ShareholdersRequestValidator>();
         services.AddScoped<IValidator<ContactsRequest>, ContactsRequestValidator>();

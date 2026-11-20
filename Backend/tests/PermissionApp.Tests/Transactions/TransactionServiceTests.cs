@@ -45,7 +45,8 @@ public sealed class TransactionServiceTests : IDisposable
         _db.Users.AddRange(_superAdmin, _merchantUser, _bankUser);
         _db.SaveChanges();
 
-        _service = new TransactionService(new EfUserRepository(_db), new EfTenantRepository(_db), _source, _time);
+        _service = new TransactionService(
+            new EfUserRepository(_db), new EfTenantRepository(_db), _source, new EfTerminalDirectory(_db), new EfAuditLog(_db), _time);
     }
 
     private static User NewUser(string username, UserType type, Guid? organisationId) =>
@@ -158,31 +159,6 @@ public sealed class TransactionServiceTests : IDisposable
         Assert.Equal(("Unknown merchant", "", 1L), (blank.StoreName, blank.BankName, blank.Amount));
     }
 
-    [Fact]
-    public async Task A_merchant_code_cannot_change_once_transactions_use_it()
-    {
-        _source.MerchantsWithActivity.Add("MER-001");
-        var organisations = NewOrganisationService();
-
-        var error = await Assert.ThrowsAsync<ConflictException>(() =>
-            organisations.UpdateMerchantAsync(_superAdmin.Id, _himal.Id, MerchantRequest(_himal, "MER-009"), Token));
-        Assert.Contains("merchantCode", error.FieldErrors.Keys);
-
-        // Other details can still change while the code stays the same
-        var renamed = await organisations.UpdateMerchantAsync(
-            _superAdmin.Id, _himal.Id, MerchantRequest(_himal, "MER-001") with { Name = "Himal Traders Pvt" }, Token);
-        Assert.Equal("Himal Traders Pvt", renamed.Name);
-    }
-
-    [Fact]
-    public async Task A_merchant_code_can_change_while_no_transactions_use_it()
-    {
-        var updated = await NewOrganisationService()
-            .UpdateMerchantAsync(_superAdmin.Id, _everest.Id, MerchantRequest(_everest, "MER-0002"), Token);
-
-        Assert.Equal("MER-0002", updated.MerchantCode);
-    }
-
     [Theory]
     [InlineData("MER-0001", true)]
     [InlineData("MER001", true)]
@@ -195,19 +171,166 @@ public sealed class TransactionServiceTests : IDisposable
     [InlineData("MER_01", false)]
     public void Merchant_codes_allow_up_to_20_capitals_numbers_or_hyphens(string code, bool valid)
     {
-        var request = new MerchantRequest("Himal Traders", code, "123456789", "9800000000", "owner@himal.test", "active");
+        var request = new MerchantCompanyRequest(
+            "Himal Traders", code, "123456789", "REG-1", new DateOnly(2020, 1, 1), "9800000000", "owner@himal.test");
 
-        Assert.Equal(valid, new MerchantRequestValidator().Validate(request).IsValid);
+        Assert.Equal(valid, new MerchantCompanyRequestValidator().Validate(request).IsValid);
     }
 
-    private OrganisationService NewOrganisationService() =>
-        new(new EfTenantRepository(_db), new EfUserRepository(_db), new EfAuditLog(_db), _source);
+    private static TransactionRecord Record(
+        string? merchant, string? swift, decimal amount, string channel, string status, string? tid = "TERM-01") =>
+        new(Guid.NewGuid(), merchant, null, tid, "RRN1", swift, null, null, DateTime.UtcNow, amount, "NPR", channel, status);
 
-    private static MerchantRequest MerchantRequest(Tenant merchant, string code) =>
-        new(merchant.Name, code, merchant.PanNumber!, merchant.PhoneNumber!, merchant.Email!, "active");
+    /// <summary>Himal's Kathmandu branch with its New Road outlet and terminal TID-01; Everest has TID-99.</summary>
+    private (Branch Branch, Branch Outlet) AddHimalOutlet()
+    {
+        var branch = Branch.CreateForOnboarding(_himal.Id, null, 0, "Kathmandu", "01-4412345");
+        var outlet = Branch.CreateForOnboarding(_himal.Id, branch.Id, 0, "New Road", "9800000030");
+        var everestBranch = Branch.CreateForOnboarding(_everest.Id, null, 0, "Pokhara", "061-534567");
+        var everestOutlet = Branch.CreateForOnboarding(_everest.Id, everestBranch.Id, 0, "Lakeside", "9800000031");
+        _db.Branches.AddRange(branch, outlet, everestBranch, everestOutlet);
+        _db.Terminals.AddRange(new Terminal(outlet.Id, "TID-01"), new Terminal(everestOutlet.Id, "TID-99"));
+        _db.SaveChanges();
+        return (branch, outlet);
+    }
 
-    private static TransactionRecord Record(string? merchant, string? swift, decimal amount, string channel, string status) =>
-        new(Guid.NewGuid(), merchant, null, "TERM-01", "RRN1", swift, null, null, DateTime.UtcNow, amount, "NPR", channel, status);
+    [Fact]
+    public async Task Each_sale_shows_the_outlet_and_branch_of_its_terminal()
+    {
+        var (branch, outlet) = AddHimalOutlet();
+        _source.Records =
+        [
+            Record("MER-001", null, 10m, "Card", "success", tid: "TID-01"),
+            Record("MER-001", null, 10m, "Card", "success", tid: null),
+            Record("MER-001", null, 10m, "Card", "success", tid: "TID-UNKNOWN"),
+            // Everest's terminal on a Himal sale: never borrowed from another merchant
+            Record("MER-001", null, 10m, "Card", "success", tid: "TID-99"),
+        ];
+
+        var page = await _service.SearchAsync(_superAdmin.Id, Query(), Token);
+
+        Assert.Equal((outlet.Id.ToString(), "New Road", branch.Id.ToString(), "Kathmandu"),
+            (page.Items[0].OutletId, page.Items[0].OutletName, page.Items[0].BranchId, page.Items[0].BranchName));
+        Assert.All(page.Items.Skip(1), item => Assert.Null(item.OutletName));
+    }
+
+    [Fact]
+    public async Task A_branch_or_outlet_filter_reads_only_its_terminals()
+    {
+        var (branch, outlet) = AddHimalOutlet();
+
+        await _service.SearchAsync(_superAdmin.Id, Query() with { BranchId = branch.Id }, Token);
+        Assert.Equal(["TID-01"], _source.LastSearch!.TerminalIds);
+
+        await _service.SearchAsync(_superAdmin.Id, Query() with { OutletId = outlet.Id }, Token);
+        Assert.Equal(["TID-01"], _source.LastSearch!.TerminalIds);
+    }
+
+    // ── Settlements ────────────────────────────────────────────
+
+    [Fact]
+    public async Task Settlements_are_limited_to_the_users_merchant_and_named_by_outlet()
+    {
+        AddHimalOutlet();
+        _source.Settlements =
+        [
+            new(Guid.NewGuid(), "MER-001", "TID-01", "B1", "RRN9", "NPR", 1500.50m, 12, "Approved", "00", null,
+                new DateTime(2026, 11, 18, 15, 0, 0, DateTimeKind.Utc)),
+        ];
+
+        var page = await _service.SearchSettlementsAsync(_merchantUser.Id, Query(merchant: _everest.Id, status: "approved"), Token);
+
+        Assert.Equal(["MER-001"], _source.LastSettlementSearch!.MerchantCodes);
+        Assert.Equal("approved", _source.LastSettlementSearch.Status);
+        var s = page.Items.Single();
+        Assert.Equal(("Himal Traders", "New Road", "Kathmandu", 150050L, "approved", 12),
+            (s.StoreName, s.OutletName, s.BranchName, s.Amount, s.Status, s.TransactionCount));
+    }
+
+    [Fact]
+    public async Task Bank_users_see_no_settlements_because_settlements_carry_no_bank()
+    {
+        var page = await _service.SearchSettlementsAsync(_bankUser.Id, Query(), Token);
+
+        Assert.Equal(0, page.Total);
+        Assert.Null(_source.LastSettlementSearch);
+    }
+
+    // ── Overview ───────────────────────────────────────────────
+
+    [Fact]
+    public async Task The_overview_has_every_hour_of_today_and_every_status()
+    {
+        // 20:00 UTC on 18 November is 01:45 on 19 November in Nepal
+        _source.Summary = new OverviewSummary(
+            [new StatusTotal("success", 3, 300m), new StatusTotal("voided", 1, 50m)],
+            [new ModeTotal("card", 2, 250m), new ModeTotal("qr", 1, 50m)],
+            [new SeriesTotal(new DateTime(2026, 11, 19, 1, 0, 0), 3, 300m)],
+            []);
+
+        var overview = await _service.OverviewAsync(_superAdmin.Id, Query(range: "today", status: "failed", mode: "qr"), Token);
+
+        Assert.Equal("hour", _source.LastBucket);
+        Assert.Null(_source.LastSearch!.Status); // totals cover every status and mode
+        Assert.Null(_source.LastSearch.Mode);
+        Assert.Equal(24, overview.Series.Count);
+        Assert.Equal(("2026-11-19T00:00", 0), (overview.Series[0].Start, overview.Series[0].Count));
+        Assert.Equal(("2026-11-19T01:00", 3, 30000L), (overview.Series[1].Start, overview.Series[1].Count, overview.Series[1].Amount));
+        Assert.Equal(new OverviewAmount(3, 30000), overview.Successful);
+        Assert.Equal(6, overview.Statuses.Count);
+        Assert.Equal(new OverviewAmount(0, 0), overview.Statuses["failed"]);
+        Assert.Equal(new OverviewAmount(1, 5000), overview.Modes["qr"]);
+    }
+
+    [Fact]
+    public async Task The_overview_counts_days_for_longer_periods_and_names_top_outlets()
+    {
+        AddHimalOutlet();
+        _source.Summary = new OverviewSummary([], [], [], [new TerminalTotal("TID-01", "MER-001", 4, 400m)]);
+
+        var overview = await _service.OverviewAsync(_superAdmin.Id, Query(range: "7d"), Token);
+
+        Assert.Equal("day", _source.LastBucket);
+        Assert.Equal(7, overview.Series.Count);
+        Assert.Equal("2026-11-13T00:00", overview.Series[0].Start);
+        Assert.Equal(("New Road", "Kathmandu", "Himal Traders", 40000L),
+            (overview.TopOutlets[0].OutletName, overview.TopOutlets[0].BranchName, overview.TopOutlets[0].StoreName, overview.TopOutlets[0].Amount));
+    }
+
+    // ── Export ─────────────────────────────────────────────────
+
+    [Fact]
+    public async Task An_export_holds_every_matching_transaction_and_is_audited()
+    {
+        _source.Records = [Record("MER-001", null, 10m, "Card", "success"), Record("MER-001", null, 20m, "Card", "failed")];
+
+        var rows = await _service.ExportAsync(_superAdmin.Id, Query(), Token);
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(TransactionService.MaxExportRows, _source.LastSearch!.PageSize);
+        Assert.True(await _db.AuditLogs.AnyAsync(a => a.Action == "transactions.exported", Token));
+    }
+
+    [Fact]
+    public async Task An_export_too_big_for_one_file_is_refused()
+    {
+        _source.TotalOverride = TransactionService.MaxExportRows + 1;
+
+        await Assert.ThrowsAsync<ConflictException>(() => _service.ExportAsync(_superAdmin.Id, Query(), Token));
+    }
+
+    [Fact]
+    public async Task A_branch_without_terminals_has_no_transactions_to_read()
+    {
+        var empty = Branch.CreateForOnboarding(_himal.Id, null, 1, "Biratnagar", "021-123456");
+        _db.Branches.Add(empty);
+        _db.SaveChanges();
+
+        var page = await _service.SearchAsync(_superAdmin.Id, Query() with { BranchId = empty.Id }, Token);
+
+        Assert.Equal(0, page.Total);
+        Assert.Null(_source.LastSearch);
+    }
 
     public void Dispose()
     {
@@ -221,10 +344,31 @@ public sealed class TransactionServiceTests : IDisposable
         public List<TransactionRecord> Records { get; set; } = [];
         public HashSet<string> MerchantsWithActivity { get; } = [];
 
+        public SettlementSearch? LastSettlementSearch { get; set; }
+        public List<SettlementRecord> Settlements { get; set; } = [];
+        public OverviewSummary Summary { get; set; } = new([], [], [], []);
+        public string? LastBucket { get; set; }
+
         public Task<TransactionRecordPage> SearchAsync(TransactionSearch search, CancellationToken cancellationToken = default)
         {
             LastSearch = search;
-            return Task.FromResult(new TransactionRecordPage(Records, Records.Count));
+            // Pretends the store has as many rows as asked for in Total when TotalOverride is set
+            return Task.FromResult(new TransactionRecordPage(Records, TotalOverride ?? Records.Count));
+        }
+
+        public int? TotalOverride { get; set; }
+
+        public Task<SettlementRecordPage> SearchSettlementsAsync(SettlementSearch search, CancellationToken cancellationToken = default)
+        {
+            LastSettlementSearch = search;
+            return Task.FromResult(new SettlementRecordPage(Settlements, Settlements.Count));
+        }
+
+        public Task<OverviewSummary> SummariseAsync(TransactionSearch search, string bucket, CancellationToken cancellationToken = default)
+        {
+            LastSearch = search;
+            LastBucket = bucket;
+            return Task.FromResult(Summary);
         }
 
         public Task<bool> HasMerchantActivityAsync(string merchantCode, CancellationToken cancellationToken = default) =>

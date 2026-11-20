@@ -2,7 +2,6 @@ using PermissionApp.Application.Features.Authorization;
 using MediatR;
 using PermissionApp.Application.Features.Authentication;
 using PermissionApp.Application.Features.Branches;
-using PermissionApp.Application.Features.Menus;
 using PermissionApp.Application.Features.Permissions;
 using PermissionApp.Application.Features.Roles;
 using PermissionApp.Application.Features.Tenants;
@@ -16,8 +15,7 @@ namespace PermissionApp.Application.Features.Me;
 public sealed class MeQueryHandler :
     IRequestHandler<GetMeQuery, MeResponse?>,
     IRequestHandler<GetMyPermissionsQuery, IReadOnlyDictionary<string, int>>,
-    IRequestHandler<GetMyBranchesQuery, IReadOnlyList<MeBranchInfo>>,
-    IRequestHandler<GetMyMenusQuery, IReadOnlyList<MenuItemResponse>>
+    IRequestHandler<GetMyBranchesQuery, IReadOnlyList<MeBranchInfo>>
 {
     private readonly IUserRepository _userRepository;
     private readonly ITenantRepository _tenantRepository;
@@ -25,7 +23,6 @@ public sealed class MeQueryHandler :
     private readonly IRoleRepository _roleRepository;
     private readonly IUserBranchRepository _userBranchRepository;
     private readonly IBranchRepository _branchRepository;
-    private readonly IMenuRepository _menuRepository;
     private readonly IEffectivePermissionsResolver _effectivePermissionsResolver;
     private readonly ILoggerHelper _loggerHelper;
 
@@ -36,7 +33,6 @@ public sealed class MeQueryHandler :
         IRoleRepository roleRepository,
         IUserBranchRepository userBranchRepository,
         IBranchRepository branchRepository,
-        IMenuRepository menuRepository,
         IEffectivePermissionsResolver effectivePermissionsResolver,
         ILoggerHelper loggerHelper)
     {
@@ -46,7 +42,6 @@ public sealed class MeQueryHandler :
         _roleRepository = roleRepository;
         _userBranchRepository = userBranchRepository;
         _branchRepository = branchRepository;
-        _menuRepository = menuRepository;
         _effectivePermissionsResolver = effectivePermissionsResolver;
         _loggerHelper = loggerHelper;
     }
@@ -138,49 +133,5 @@ public sealed class MeQueryHandler :
         }
 
         return branches;
-    }
-
-    public async Task<IReadOnlyList<MenuItemResponse>> Handle(GetMyMenusQuery request, CancellationToken cancellationToken)
-    {
-        var permissions = await _effectivePermissionsResolver.ResolveAsync(request.UserId, request.TenantId, cancellationToken);
-
-        var allMenus = await _menuRepository.GetAllActiveAsync(cancellationToken);
-        var menusByParentId = allMenus
-            .Where(m => m.ParentId is not null)
-            .GroupBy(m => m.ParentId!.Value)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        return BuildMenuTree(null, allMenus, menusByParentId, permissions);
-    }
-
-    private static IReadOnlyList<MenuItemResponse> BuildMenuTree(
-        Guid? parentId,
-        IReadOnlyList<Menu> allMenus,
-        Dictionary<Guid, List<Menu>> menusByParentId,
-        IReadOnlyDictionary<string, PermissionAction> permissions)
-    {
-        var siblings = parentId is null
-            ? allMenus.Where(m => m.ParentId is null)
-            : menusByParentId.TryGetValue(parentId.Value, out var children) ? children : Enumerable.Empty<Menu>();
-
-        var result = new List<MenuItemResponse>();
-        foreach (var menu in siblings.OrderBy(m => m.SortOrder))
-        {
-            var childItems = BuildMenuTree(menu.Id, allMenus, menusByParentId, permissions);
-            var hasChildren = menusByParentId.ContainsKey(menu.Id);
-
-            var isVisible = menu.ResourceCode is null
-                ? !hasChildren || childItems.Count > 0
-                : permissions.TryGetValue(menu.ResourceCode, out var mask) && mask.Has(PermissionAction.Read);
-
-            if (!isVisible)
-            {
-                continue;
-            }
-
-            result.Add(new MenuItemResponse(menu.Id, menu.Name, menu.Route, menu.Icon, menu.SortOrder, childItems));
-        }
-
-        return result;
     }
 }

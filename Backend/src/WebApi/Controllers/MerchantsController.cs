@@ -11,18 +11,15 @@ namespace PermissionApp.WebApi.Controllers;
 public sealed class MerchantsController : DashboardControllerBase
 {
     private readonly OrganisationService _organisations;
-    private readonly IValidator<MerchantRequest> _validator;
     private readonly MerchantOnboardingService _onboarding;
     private readonly IValidator<MerchantCompanyRequest> _companyValidator;
 
     public MerchantsController(
         OrganisationService organisations,
-        IValidator<MerchantRequest> validator,
         MerchantOnboardingService onboarding,
         IValidator<MerchantCompanyRequest> companyValidator)
     {
         _organisations = organisations;
-        _validator = validator;
         _onboarding = onboarding;
         _companyValidator = companyValidator;
     }
@@ -32,25 +29,17 @@ public sealed class MerchantsController : DashboardControllerBase
     public async Task<IActionResult> List(CancellationToken cancellationToken) =>
         Ok(await _organisations.ListMerchantsAsync(cancellationToken));
 
-    /// <summary>Adds the merchant only. Its users are added on the Users page.</summary>
-    [HttpPost]
-    [RequirePermission(DashboardResources.Merchants, PermissionAction.Create)]
-    public async Task<IActionResult> Create(MerchantRequest request, CancellationToken cancellationToken)
-    {
-        request = request with { MerchantCode = (request.MerchantCode ?? "").Trim().ToUpperInvariant() };
-        if (await ValidateAsync(_validator, request, cancellationToken) is { } invalid) return invalid;
-        var created = await _organisations.CreateMerchantAsync(CallerId, request, cancellationToken);
-        return Created($"/api/v1/merchants/{created.Id}", created);
-    }
-
-    [HttpPut("{id:guid}")]
+    /// <summary>Switches an onboarded merchant back on.</summary>
+    [HttpPost("{id:guid}/activate")]
     [RequirePermission(DashboardResources.Merchants, PermissionAction.Update)]
-    public async Task<IActionResult> Update(Guid id, MerchantRequest request, CancellationToken cancellationToken)
-    {
-        request = request with { MerchantCode = (request.MerchantCode ?? "").Trim().ToUpperInvariant() };
-        if (await ValidateAsync(_validator, request, cancellationToken) is { } invalid) return invalid;
-        return Ok(await _organisations.UpdateMerchantAsync(CallerId, id, request, cancellationToken));
-    }
+    public async Task<IActionResult> Activate(Guid id, CancellationToken cancellationToken) =>
+        Ok(await _organisations.SetMerchantActiveAsync(CallerId, id, active: true, cancellationToken));
+
+    /// <summary>Switches an onboarded merchant off; its users can no longer use it.</summary>
+    [HttpPost("{id:guid}/deactivate")]
+    [RequirePermission(DashboardResources.Merchants, PermissionAction.Update)]
+    public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken) =>
+        Ok(await _organisations.SetMerchantActiveAsync(CallerId, id, active: false, cancellationToken));
 
     // ── Onboarding: each step is saved when "Save and continue" is clicked ──
 

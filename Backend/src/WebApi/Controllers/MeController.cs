@@ -64,19 +64,6 @@ public sealed class MeController : ControllerBase
         return Ok(result);
     }
 
-    [HttpGet("menus")]
-    public async Task<IActionResult> GetMyMenus(CancellationToken cancellationToken)
-    {
-        if (!TryGetCurrentUserId(out var userId))
-        {
-            return Unauthorized();
-        }
-
-        var tenantId = GetCurrentTenantId();
-        var result = await _mediator.Send(new GetMyMenusQuery(userId, tenantId), cancellationToken);
-        return Ok(result);
-    }
-
     private bool TryGetCurrentUserId(out Guid userId)
     {
         var value = User.FindFirst("userid")?.Value;

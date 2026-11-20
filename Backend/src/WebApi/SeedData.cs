@@ -1,7 +1,6 @@
 using PermissionApp.Application.Features.Authorization;
 using Microsoft.AspNetCore.Identity;
 using PermissionApp.Application.Features.LogLevelSettings;
-using PermissionApp.Application.Features.Menus;
 using PermissionApp.Application.Features.Permissions;
 using PermissionApp.Application.Features.Roles;
 using PermissionApp.Application.Features.Users;
@@ -177,27 +176,6 @@ public static class SeedData
     // The menu tree the /me/menus endpoint filters per caller - mirrors what this app
     // actually has today (no Transactions/Reports yet, since those permissions/modules
     // don't exist in the seeded catalog above).
-    public static async Task SeedMenusAsync(IServiceProvider services)
-    {
-        var menuRepository = services.GetRequiredService<IMenuRepository>();
-
-        var existingMenus = await menuRepository.GetAllActiveAsync();
-        if (existingMenus.Count > 0)
-        {
-            return;
-        }
-
-        await menuRepository.AddAsync(new Menu(parentId: null, name: "Dashboard", route: "/dashboard", icon: "dashboard", sortOrder: 1, resourceCode: null, isActive: true));
-
-        var userManagement = new Menu(parentId: null, name: "User Management", route: null, icon: "users", sortOrder: 2, resourceCode: null, isActive: true);
-        await menuRepository.AddAsync(userManagement);
-        await menuRepository.AddAsync(new Menu(userManagement.Id, "Users", "/users", "user", 1, "user", isActive: true));
-        await menuRepository.AddAsync(new Menu(userManagement.Id, "Roles", "/roles", "role", 2, "role", isActive: true));
-        await menuRepository.AddAsync(new Menu(userManagement.Id, "Permissions", "/permissions", "permission", 3, "permission", isActive: true));
-
-        await menuRepository.AddAsync(new Menu(parentId: null, name: "Branches", route: "/branches", icon: "branch", sortOrder: 3, resourceCode: "branch", isActive: true));
-        await menuRepository.AddAsync(new Menu(parentId: null, name: "Tenants", route: "/tenants", icon: "tenant", sortOrder: 4, resourceCode: "tenant", isActive: true));
-    }
 
     // Seeds one row per known module (plus the global default) at "Information" - the exact
     // level everything already behaves as today, so this never changes behavior on its own.

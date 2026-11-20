@@ -213,9 +213,9 @@ public sealed class MerchantOnboardingTests : IDisposable
         Assert.Equal("active", approved.Status);
         Assert.Equal(TenantStatus.Active, (await _db.Tenants.SingleAsync(t => t.Id == id, Token)).Status);
 
-        // Once onboarded, the onboarding steps are closed
-        await Assert.ThrowsAsync<ConflictException>(() =>
-            _service.SaveBusinessAsync(_actor, id, new BusinessRequest("partnership", "retail"), Token));
+        // Details stay editable after approval (Edit details opens them), and it stays active
+        var edited = await _service.SaveBusinessAsync(_actor, id, new BusinessRequest("partnership", "retail"), Token);
+        Assert.Equal(("partnership", "active"), (edited.Business!.BusinessType, edited.Status));
     }
 
     [Fact]
@@ -310,6 +310,12 @@ public sealed class MerchantOnboardingTests : IDisposable
 
         public Task<TransactionRecordPage> SearchAsync(TransactionSearch search, CancellationToken cancellationToken = default) =>
             Task.FromResult(new TransactionRecordPage([], 0));
+
+        public Task<SettlementRecordPage> SearchSettlementsAsync(SettlementSearch search, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SettlementRecordPage([], 0));
+
+        public Task<OverviewSummary> SummariseAsync(TransactionSearch search, string bucket, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new OverviewSummary([], [], [], []));
 
         public Task<bool> HasMerchantActivityAsync(string merchantCode, CancellationToken cancellationToken = default) =>
             Task.FromResult(ActiveCodes.Contains(merchantCode));

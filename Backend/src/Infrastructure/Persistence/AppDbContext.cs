@@ -21,7 +21,6 @@ public sealed class AppDbContext : DbContext
     public DbSet<UserTenant> UserTenants => Set<UserTenant>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<RecoveryCode> RecoveryCodes => Set<RecoveryCode>();
-    public DbSet<Menu> Menus => Set<Menu>();
     public DbSet<LogLevelSetting> LogLevelSettings => Set<LogLevelSetting>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<MerchantShareholder> MerchantShareholders => Set<MerchantShareholder>();

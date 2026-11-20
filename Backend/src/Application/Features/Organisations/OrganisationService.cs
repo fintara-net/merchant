@@ -1,7 +1,6 @@
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Tenants;
-using PermissionApp.Application.Features.Transactions;
 using PermissionApp.Application.Features.Users;
 using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
@@ -14,14 +13,12 @@ public sealed class OrganisationService
     private readonly ITenantRepository _tenants;
     private readonly IUserRepository _users;
     private readonly IAuditLog _audit;
-    private readonly ITransactionSource _transactions;
 
-    public OrganisationService(ITenantRepository tenants, IUserRepository users, IAuditLog audit, ITransactionSource transactions)
+    public OrganisationService(ITenantRepository tenants, IUserRepository users, IAuditLog audit)
     {
         _tenants = tenants;
         _users = users;
         _audit = audit;
-        _transactions = transactions;
     }
 
     // ── Issuing banks ──────────────────────────────────────────
@@ -75,63 +72,24 @@ public sealed class OrganisationService
         return merchants.OrderBy(m => m.Name).Select(ToMerchantResponse).ToList();
     }
 
-    /// <summary>Adds the merchant only. Its admins and staff are added on the Users page.</summary>
-    public async Task<MerchantResponse> CreateMerchantAsync(Guid actorId, MerchantRequest request, CancellationToken cancellationToken)
-    {
-        var check = new DuplicateCheck();
-        await AddMerchantDuplicateChecksAsync(check, request, exceptId: null, cancellationToken);
-        check.ThrowIfAny();
-
-        var merchant = Tenant.CreateMerchant(request.Name.Trim(), request.MerchantCode, request.PanNumber, request.PhoneNumber, request.Email.Trim().ToLowerInvariant());
-        merchant.SetActive(request.Status == StatusValues.Active);
-        await _tenants.AddAsync(merchant, cancellationToken);
-
-        await _audit.WriteAsync(actorId, "merchant.created", "Tenant", merchant.Id,
-            new { merchant.Name, merchant.Code, merchant.PanNumber, merchant.PhoneNumber, merchant.Email, request.Status }, cancellationToken);
-        return ToMerchantResponse(merchant);
-    }
-
-    public async Task<MerchantResponse> UpdateMerchantAsync(Guid actorId, Guid id, MerchantRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Switches an onboarded merchant on or off. New merchants are added and changed through
+    /// onboarding; a merchant still being onboarded is made active by approving it.
+    /// </summary>
+    public async Task<MerchantResponse> SetMerchantActiveAsync(Guid actorId, Guid id, bool active, CancellationToken cancellationToken)
     {
         var merchant = await GetOfTypeAsync(id, TenantType.Merchant, "Merchant", cancellationToken);
-
-        if (!IsOnboarded(merchant) && request.Status == StatusValues.Active)
+        if (!IsOnboarded(merchant))
         {
-            throw new ConflictException(new Dictionary<string, string>
-            {
-                ["status"] = "Finish onboarding before making this merchant active"
-            });
+            throw new ConflictException("Finish onboarding and approve this merchant first.");
         }
 
-        // Transactions find their merchant by this code, so changing it would orphan them
-        if (merchant.Code != request.MerchantCode
-            && await _transactions.HasMerchantActivityAsync(merchant.Code, cancellationToken))
-        {
-            throw new ConflictException(new Dictionary<string, string>
-            {
-                ["merchantCode"] = "This code can't change because the merchant already has transactions"
-            });
-        }
-
-        var check = new DuplicateCheck();
-        await AddMerchantDuplicateChecksAsync(check, request, exceptId: id, cancellationToken);
-        check.ThrowIfAny();
-
-        merchant.UpdateMerchant(request.Name.Trim(), request.MerchantCode, request.PanNumber, request.PhoneNumber, request.Email.Trim().ToLowerInvariant());
-        merchant.SetActive(request.Status == StatusValues.Active);
+        merchant.SetActive(active);
         await _tenants.UpdateAsync(merchant, cancellationToken);
 
-        await _audit.WriteAsync(actorId, "merchant.updated", "Tenant", merchant.Id,
-            new { merchant.Name, merchant.Code, merchant.PanNumber, merchant.PhoneNumber, merchant.Email, request.Status }, cancellationToken);
+        await _audit.WriteAsync(actorId, active ? "merchant.activated" : "merchant.deactivated", "Tenant", merchant.Id,
+            new { merchant.Name, merchant.Code }, cancellationToken);
         return ToMerchantResponse(merchant);
-    }
-
-    private async Task AddMerchantDuplicateChecksAsync(DuplicateCheck check, IMerchantFields request, Guid? exceptId, CancellationToken cancellationToken)
-    {
-        await check.AddIfAsync(_tenants.IsCodeTakenAsync(request.MerchantCode, exceptId, cancellationToken),
-            "merchantCode", "A merchant with this code already exists");
-        await check.AddIfAsync(_tenants.IsPanTakenAsync(request.PanNumber, exceptId, cancellationToken),
-            "panNumber", "A merchant with this PAN number already exists");
     }
 
     // ── Shared ─────────────────────────────────────────────────

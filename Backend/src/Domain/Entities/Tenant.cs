@@ -170,13 +170,6 @@ public sealed class Tenant: BaseEntity
         RegistrationDate = registrationDate;
     }
 
-    public void UpdateMerchant(string name, string merchantCode, string panNumber, string phoneNumber, string email)
-    {
-        EnsureType(TenantType.Merchant);
-        UpdateDetails(name, merchantCode, Description);
-        SetMerchantContact(panNumber, phoneNumber, email);
-    }
-
     /// <summary>The dashboard only knows active and inactive.</summary>
     public void SetActive(bool active)
     {
