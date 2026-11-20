@@ -47,12 +47,19 @@ public static class DependencyInjection
 
         // Dashboard features
         services.AddScoped<OrganisationService>();
+        services.AddScoped<MerchantOnboardingService>();
         services.AddScoped<DashboardUserService>();
         services.AddScoped<RoleManagementService>();
         services.AddScoped<IValidator<SaveRoleRequest>, SaveRoleRequestValidator>();
         services.AddScoped<TransactionService>();
         services.AddScoped<IValidator<IssuingBankRequest>, IssuingBankRequestValidator>();
         services.AddScoped<IValidator<MerchantRequest>, MerchantRequestValidator>();
+        services.AddScoped<IValidator<MerchantCompanyRequest>, MerchantCompanyRequestValidator>();
+        services.AddScoped<IValidator<ShareholdersRequest>, ShareholdersRequestValidator>();
+        services.AddScoped<IValidator<ContactsRequest>, ContactsRequestValidator>();
+        services.AddScoped<IValidator<OutletsRequest>, OutletsRequestValidator>();
+        services.AddScoped<IValidator<BusinessRequest>, BusinessRequestValidator>();
+        services.AddScoped<IValidator<SettlementRequest>, SettlementRequestValidator>();
         services.AddScoped<IValidator<CreateDashboardUserRequest>, CreateDashboardUserRequestValidator>();
         services.AddScoped<IValidator<UpdateDashboardUserRequest>, UpdateDashboardUserRequestValidator>();
         services.TryAddSingleton(TimeProvider.System);

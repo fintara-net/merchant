@@ -37,6 +37,51 @@ public sealed class Tenant: BaseEntity
     /// <summary>Merchants only.</summary>
     public string? Email { get; private set; }
 
+    /// <summary>Merchants only: where onboarding has got to. Null for banks.</summary>
+    public MerchantOnboardingStatus? OnboardingStatus { get; private set; }
+
+    /// <summary>Merchants only: company registration number from the registrar.</summary>
+    public string? RegistrationNumber { get; private set; }
+
+    /// <summary>Merchants only: date the company was registered.</summary>
+    public DateOnly? RegistrationDate { get; private set; }
+
+    /// <summary>Merchants only: legal form, e.g. "private-limited".</summary>
+    public string? BusinessType { get; private set; }
+
+    /// <summary>Merchants only: what they sell, e.g. "retail".</summary>
+    public string? BusinessNature { get; private set; }
+
+    public void SetBusiness(string businessType, string businessNature)
+    {
+        EnsureType(TenantType.Merchant);
+        BusinessType = businessType;
+        BusinessNature = businessNature;
+    }
+
+    /// <summary>All steps are done: the merchant waits for approval.</summary>
+    public void SubmitOnboarding()
+    {
+        EnsureType(TenantType.Merchant);
+        if (OnboardingStatus != MerchantOnboardingStatus.Draft)
+        {
+            throw new InvalidOperationException("Only a draft can be submitted.");
+        }
+        OnboardingStatus = MerchantOnboardingStatus.Submitted;
+    }
+
+    /// <summary>Approved: the merchant becomes active and can have users.</summary>
+    public void ApproveOnboarding()
+    {
+        EnsureType(TenantType.Merchant);
+        if (OnboardingStatus != MerchantOnboardingStatus.Submitted)
+        {
+            throw new InvalidOperationException("Only a submitted merchant can be approved.");
+        }
+        OnboardingStatus = MerchantOnboardingStatus.Active;
+        Activate();
+    }
+
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;
     public string? Description { get; private set; }
@@ -76,9 +121,53 @@ public sealed class Tenant: BaseEntity
     /// <param name="merchantCode">Fintara's own merchant id, e.g. "MER00012"; used as the tenant code.</param>
     public static Tenant CreateMerchant(string name, string merchantCode, string panNumber, string phoneNumber, string email)
     {
-        var merchant = new Tenant(name, merchantCode, description: null) { Type = TenantType.Merchant };
+        var merchant = new Tenant(name, merchantCode, description: null)
+        {
+            Type = TenantType.Merchant,
+            OnboardingStatus = MerchantOnboardingStatus.Active
+        };
         merchant.SetMerchantContact(panNumber, phoneNumber, email);
         return merchant;
+    }
+
+    /// <summary>
+    /// Starts onboarding with the company details (step 1). The merchant stays inactive and
+    /// can't have users until onboarding is finished.
+    /// </summary>
+    public static Tenant StartMerchantOnboarding(
+        string name, string merchantCode, string panNumber, string registrationNumber, DateOnly registrationDate,
+        string phoneNumber, string email)
+    {
+        var merchant = new Tenant(name, merchantCode, description: null)
+        {
+            Type = TenantType.Merchant,
+            OnboardingStatus = MerchantOnboardingStatus.Draft
+        };
+        merchant.SetMerchantContact(panNumber, phoneNumber, email);
+        merchant.SetRegistration(registrationNumber, registrationDate);
+        merchant.Deactivate();
+        return merchant;
+    }
+
+    /// <summary>Saves the company details (onboarding step 1).</summary>
+    public void UpdateCompanyDetails(
+        string name, string merchantCode, string panNumber, string registrationNumber, DateOnly registrationDate,
+        string phoneNumber, string email)
+    {
+        EnsureType(TenantType.Merchant);
+        UpdateDetails(name, merchantCode, Description);
+        SetMerchantContact(panNumber, phoneNumber, email);
+        SetRegistration(registrationNumber, registrationDate);
+    }
+
+    private void SetRegistration(string registrationNumber, DateOnly registrationDate)
+    {
+        if (string.IsNullOrWhiteSpace(registrationNumber))
+        {
+            throw new ArgumentException("Registration number is required.", nameof(registrationNumber));
+        }
+        RegistrationNumber = registrationNumber;
+        RegistrationDate = registrationDate;
     }
 
     public void UpdateMerchant(string name, string merchantCode, string panNumber, string phoneNumber, string email)

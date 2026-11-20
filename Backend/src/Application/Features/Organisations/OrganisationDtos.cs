@@ -7,6 +7,7 @@ public sealed record IssuingBankResponse(Guid Id, string Name, string SwiftCode,
 public sealed record IssuingBankRequest(string Name, string SwiftCode, string Status);
 
 /// <summary>A merchant is the top-level store. Its users are added on the Users page.</summary>
+/// <param name="OnboardingStatus">draft, submitted or active.</param>
 public sealed record MerchantResponse(
     Guid Id,
     string Name,
@@ -14,7 +15,8 @@ public sealed record MerchantResponse(
     string PanNumber,
     string PhoneNumber,
     string Email,
-    string Status);
+    string Status,
+    string OnboardingStatus);
 
 /// <summary>The merchant's business details, shared by create and update.</summary>
 public interface IMerchantFields

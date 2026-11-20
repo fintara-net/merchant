@@ -41,9 +41,9 @@ public abstract class DashboardControllerBase : ControllerBase
         return BadRequest(new { message = "Some fields are not valid.", errors });
     }
 
-    /// <summary>"Login.Username" → "login.username"</summary>
+    /// <summary>"Login.Username" → "login.username"; "Shareholders[0].Name" → "shareholders.0.name" (the form's path)</summary>
     private static string FieldName(string propertyName) =>
-        string.Join('.', propertyName.Split('.').Select(part =>
+        string.Join('.', System.Text.RegularExpressions.Regex.Replace(propertyName, @"\[(\d+)\]", ".$1").Split('.').Select(part =>
             part.Length == 0 ? part : char.ToLowerInvariant(part[0]) + part[1..]));
 }
 

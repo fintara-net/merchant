@@ -10,6 +10,7 @@ using PermissionApp.Infrastructure.Transactions;
 using PermissionApp.Application.Features.Branches;
 using PermissionApp.Application.Features.LogLevelSettings;
 using PermissionApp.Application.Features.Menus;
+using PermissionApp.Application.Features.Organisations;
 using PermissionApp.Application.Features.Permissions;
 using PermissionApp.Application.Features.Roles;
 using PermissionApp.Application.Features.Tenants;
@@ -31,6 +32,7 @@ public static class DependencyInjection
                 .AddInterceptors(sp.GetRequiredService<AuditableEntitySaveChangesInterceptor>()));
 
         services.AddScoped<ITenantRepository, EfTenantRepository>();
+        services.AddScoped<IMerchantOnboardingStore, EfMerchantOnboardingStore>();
         services.AddScoped<IPermissionRepository, EfPermissionRepository>();
         services.AddScoped<IMenuRepository, EfMenuRepository>();
         services.AddScoped<IBranchRepository, EfBranchRepository>();

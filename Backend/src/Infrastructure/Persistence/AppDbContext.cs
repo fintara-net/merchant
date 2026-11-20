@@ -24,6 +24,11 @@ public sealed class AppDbContext : DbContext
     public DbSet<Menu> Menus => Set<Menu>();
     public DbSet<LogLevelSetting> LogLevelSettings => Set<LogLevelSetting>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<MerchantShareholder> MerchantShareholders => Set<MerchantShareholder>();
+    public DbSet<MerchantContact> MerchantContacts => Set<MerchantContact>();
+    public DbSet<MerchantDocument> MerchantDocuments => Set<MerchantDocument>();
+    public DbSet<Terminal> Terminals => Set<Terminal>();
+    public DbSet<SettlementAccount> SettlementAccounts => Set<SettlementAccount>();
 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

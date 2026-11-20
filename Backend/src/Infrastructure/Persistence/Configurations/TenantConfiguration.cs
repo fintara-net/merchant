@@ -57,5 +57,16 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
             .IsRequired()
             .HasConversion<string>()
             .HasMaxLength(20);
+
+        // Merchant onboarding (null for banks)
+        builder.Property(t => t.OnboardingStatus)
+            .HasConversion<string>()
+            .HasMaxLength(20);
+
+        builder.Property(t => t.RegistrationNumber)
+            .HasMaxLength(50);
+
+        builder.Property(t => t.BusinessType).HasMaxLength(40);
+        builder.Property(t => t.BusinessNature).HasMaxLength(40);
     }
 }

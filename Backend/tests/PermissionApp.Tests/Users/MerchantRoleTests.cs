@@ -349,6 +349,37 @@ public sealed class MerchantRoleTests : IDisposable
         Assert.Equal("Merchant Admin", admin.User.RoleName);
     }
 
+    [Fact]
+    public async Task A_merchant_still_being_onboarded_cannot_have_users_or_appear_in_dropdowns()
+    {
+        var draft = Tenant.StartMerchantOnboarding(
+            "Draft Store", "MER-DRAFT", "444555666", "REG-1", new DateOnly(2020, 1, 1), "9800000005", "draft@store.test");
+        _db.Tenants.Add(draft);
+        await _db.SaveChangesAsync(Token);
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() => _service.CreateAsync(
+            _superAdmin.Id, NewMerchantUser("draftadmin", draft.Id, DashboardRoles.Merchant), Token));
+        Assert.Contains("merchantId", error.FieldErrors.Keys);
+
+        var options = await NewOrganisationService().ListOptionsAsync(_superAdmin.Id, Token);
+        Assert.DoesNotContain(options.Merchants, m => m.Id == draft.Id);
+        Assert.Contains(options.Merchants, m => m.Id == _merchant.Id);
+    }
+
+    [Fact]
+    public async Task A_merchant_still_being_onboarded_cannot_be_made_active_from_the_edit_form()
+    {
+        var draft = Tenant.StartMerchantOnboarding(
+            "Draft Store", "MER-DRAFT", "444555666", "REG-1", new DateOnly(2020, 1, 1), "9800000005", "draft@store.test");
+        _db.Tenants.Add(draft);
+        await _db.SaveChangesAsync(Token);
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() => NewOrganisationService().UpdateMerchantAsync(
+            _superAdmin.Id, draft.Id,
+            new MerchantRequest("Draft Store", "MER-DRAFT", "444555666", "9800000005", "draft@store.test", "active"), Token));
+        Assert.Contains("status", error.FieldErrors.Keys);
+    }
+
     private OrganisationService NewOrganisationService() =>
         new(new EfTenantRepository(_db), new EfUserRepository(_db), new EfAuditLog(_db), new NotConfiguredTransactionSource());
 

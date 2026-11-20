@@ -32,5 +32,12 @@ public sealed class BranchConfiguration : IEntityTypeConfiguration<Branch>
             .WithMany()
             .HasForeignKey(b => b.TenantId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        // Outlets belong to a branch; removing a branch during onboarding removes its outlets
+        builder.Property(b => b.ContactNumber).HasMaxLength(20);
+        builder.HasOne<Branch>()
+            .WithMany()
+            .HasForeignKey(b => b.ParentBranchId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

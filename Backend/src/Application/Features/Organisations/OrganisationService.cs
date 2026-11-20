@@ -95,6 +95,14 @@ public sealed class OrganisationService
     {
         var merchant = await GetOfTypeAsync(id, TenantType.Merchant, "Merchant", cancellationToken);
 
+        if (!IsOnboarded(merchant) && request.Status == StatusValues.Active)
+        {
+            throw new ConflictException(new Dictionary<string, string>
+            {
+                ["status"] = "Finish onboarding before making this merchant active"
+            });
+        }
+
         // Transactions find their merchant by this code, so changing it would orphan them
         if (merchant.Code != request.MerchantCode
             && await _transactions.HasMerchantActivityAsync(merchant.Code, cancellationToken))
@@ -134,7 +142,9 @@ public sealed class OrganisationService
         var caller = await _users.GetByIdAsync(callerId, cancellationToken)
             ?? throw new ForbiddenAccessException("Unknown user.");
         var banks = await _tenants.GetByTypeAsync(TenantType.Bank, cancellationToken);
+        // Merchants still being onboarded have no users or transactions yet, so they're left out
         var merchants = (await _tenants.GetByTypeAsync(TenantType.Merchant, cancellationToken))
+            .Where(IsOnboarded)
             .Where(m => caller.Type != UserType.Merchant || m.Id == caller.OrganisationId);
         static List<OrganisationOption> Options(IEnumerable<Tenant> tenants) =>
             tenants.OrderBy(t => t.Name).Select(t => new OrganisationOption(t.Id, t.Name)).ToList();
@@ -157,5 +167,8 @@ public sealed class OrganisationService
 
     private static MerchantResponse ToMerchantResponse(Tenant merchant) =>
         new(merchant.Id, merchant.Name, merchant.Code, merchant.PanNumber ?? "", merchant.PhoneNumber ?? "",
-            merchant.Email ?? "", StatusOf(merchant));
+            merchant.Email ?? "", StatusOf(merchant), OnboardingStatusValues.Of(merchant.OnboardingStatus));
+
+    private static bool IsOnboarded(Tenant merchant) =>
+        merchant.OnboardingStatus is null or MerchantOnboardingStatus.Active;
 }

@@ -29,6 +29,33 @@ public sealed class Branch: BaseEntity
     
     
     public Guid TenantId { get;private set; }
+
+    /// <summary>
+    /// Set for an outlet: the branch it belongs to. Null for a branch, which belongs to the
+    /// merchant directly (merchant → branch → outlet).
+    /// </summary>
+    public Guid? ParentBranchId { get; private set; }
+
+    public string? ContactNumber { get; private set; }
+
+    /// <summary>Order among its siblings, as entered during onboarding.</summary>
+    public int Position { get; private set; }
+
+    /// <summary>A branch (no parent) or an outlet (with its branch), added during onboarding.</summary>
+    public static Branch CreateForOnboarding(Guid tenantId, Guid? parentBranchId, int position, string name, string contactNumber) =>
+        new(tenantId, name, "BR-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant())
+        {
+            ParentBranchId = parentBranchId,
+            Position = position,
+            ContactNumber = contactNumber
+        };
+
+    public void UpdateOnboardingDetails(int position, string name, string contactNumber)
+    {
+        UpdateDetails(name, Code);
+        Position = position;
+        ContactNumber = contactNumber;
+    }
     public string Name { get; private set; } = null!;
     public string Code { get; private set; } = null!;
     public BranchStatus Status { get; private set; }

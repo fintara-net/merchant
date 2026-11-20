@@ -443,6 +443,15 @@ public sealed class DashboardUserService
             throw new ConflictException(new Dictionary<string, string> { ["merchantId"] = "Select an existing merchant" });
         }
 
+        // A merchant still being onboarded can't have users yet
+        if (merchant.OnboardingStatus is MerchantOnboardingStatus.Draft or MerchantOnboardingStatus.Submitted)
+        {
+            throw new ConflictException(new Dictionary<string, string>
+            {
+                ["merchantId"] = "This merchant hasn't finished onboarding yet"
+            });
+        }
+
         return (merchant, await GetMerchantRoleAsync(caller, request.RoleCode, cancellationToken));
     }
 
