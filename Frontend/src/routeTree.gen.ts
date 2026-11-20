@@ -18,9 +18,11 @@ import { Route as AppForbiddenRouteImport } from './routes/_app/forbidden'
 import { Route as AppTwoFactorRouteImport } from './routes/_app/two-factor'
 import { Route as AppIssuingBanksIndexRouteImport } from './routes/_app/issuing-banks/index'
 import { Route as AppMerchantsIndexRouteImport } from './routes/_app/merchants/index'
+import { Route as AppMerchantsOnboardingRouteImport } from './routes/_app/merchants/onboarding'
 import { Route as AppRolesIndexRouteImport } from './routes/_app/roles/index'
 import { Route as AppTransactionsIndexRouteImport } from './routes/_app/transactions/index'
 import { Route as AppUsersIndexRouteImport } from './routes/_app/users/index'
+import { Route as AppMerchantsMerchantIdBranchesBranchIdRouteImport } from './routes/_app/merchants/$merchantId/branches/$branchId'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -66,6 +68,11 @@ const AppMerchantsIndexRoute = AppMerchantsIndexRouteImport.update({
   path: '/merchants/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMerchantsOnboardingRoute = AppMerchantsOnboardingRouteImport.update({
+  id: '/merchants/onboarding',
+  path: '/merchants/onboarding',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppRolesIndexRoute = AppRolesIndexRouteImport.update({
   id: '/roles/',
   path: '/roles/',
@@ -81,6 +88,12 @@ const AppUsersIndexRoute = AppUsersIndexRouteImport.update({
   path: '/users/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMerchantsMerchantIdBranchesBranchIdRoute =
+  AppMerchantsMerchantIdBranchesBranchIdRouteImport.update({
+    id: '/merchants/$merchantId/branches/$branchId',
+    path: '/merchants/$merchantId/branches/$branchId',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -89,11 +102,13 @@ export interface FileRoutesByFullPath {
   '/setup-2fa': typeof Setup2faRoute
   '/forbidden': typeof AppForbiddenRoute
   '/two-factor': typeof AppTwoFactorRoute
+  '/merchants/onboarding': typeof AppMerchantsOnboardingRoute
   '/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/merchants/': typeof AppMerchantsIndexRoute
   '/roles/': typeof AppRolesIndexRoute
   '/transactions/': typeof AppTransactionsIndexRoute
   '/users/': typeof AppUsersIndexRoute
+  '/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
 }
 export interface FileRoutesByTo {
   '/change-password': typeof ChangePasswordRoute
@@ -102,11 +117,13 @@ export interface FileRoutesByTo {
   '/forbidden': typeof AppForbiddenRoute
   '/two-factor': typeof AppTwoFactorRoute
   '/': typeof AppIndexRoute
+  '/merchants/onboarding': typeof AppMerchantsOnboardingRoute
   '/issuing-banks': typeof AppIssuingBanksIndexRoute
   '/merchants': typeof AppMerchantsIndexRoute
   '/roles': typeof AppRolesIndexRoute
   '/transactions': typeof AppTransactionsIndexRoute
   '/users': typeof AppUsersIndexRoute
+  '/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -117,11 +134,13 @@ export interface FileRoutesById {
   '/_app/forbidden': typeof AppForbiddenRoute
   '/_app/two-factor': typeof AppTwoFactorRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/merchants/onboarding': typeof AppMerchantsOnboardingRoute
   '/_app/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/_app/merchants/': typeof AppMerchantsIndexRoute
   '/_app/roles/': typeof AppRolesIndexRoute
   '/_app/transactions/': typeof AppTransactionsIndexRoute
   '/_app/users/': typeof AppUsersIndexRoute
+  '/_app/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -132,11 +151,13 @@ export interface FileRouteTypes {
     | '/setup-2fa'
     | '/forbidden'
     | '/two-factor'
+    | '/merchants/onboarding'
     | '/issuing-banks/'
     | '/merchants/'
     | '/roles/'
     | '/transactions/'
     | '/users/'
+    | '/merchants/$merchantId/branches/$branchId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/change-password'
@@ -145,11 +166,13 @@ export interface FileRouteTypes {
     | '/forbidden'
     | '/two-factor'
     | '/'
+    | '/merchants/onboarding'
     | '/issuing-banks'
     | '/merchants'
     | '/roles'
     | '/transactions'
     | '/users'
+    | '/merchants/$merchantId/branches/$branchId'
   id:
     | '__root__'
     | '/_app'
@@ -159,11 +182,13 @@ export interface FileRouteTypes {
     | '/_app/forbidden'
     | '/_app/two-factor'
     | '/_app/'
+    | '/_app/merchants/onboarding'
     | '/_app/issuing-banks/'
     | '/_app/merchants/'
     | '/_app/roles/'
     | '/_app/transactions/'
     | '/_app/users/'
+    | '/_app/merchants/$merchantId/branches/$branchId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -238,6 +263,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMerchantsIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/merchants/onboarding': {
+      id: '/_app/merchants/onboarding'
+      path: '/merchants/onboarding'
+      fullPath: '/merchants/onboarding'
+      preLoaderRoute: typeof AppMerchantsOnboardingRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/roles/': {
       id: '/_app/roles/'
       path: '/roles'
@@ -259,6 +291,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppUsersIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/merchants/$merchantId/branches/$branchId': {
+      id: '/_app/merchants/$merchantId/branches/$branchId'
+      path: '/merchants/$merchantId/branches/$branchId'
+      fullPath: '/merchants/$merchantId/branches/$branchId'
+      preLoaderRoute: typeof AppMerchantsMerchantIdBranchesBranchIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -266,22 +305,27 @@ interface AppRouteChildren {
   AppForbiddenRoute: typeof AppForbiddenRoute
   AppTwoFactorRoute: typeof AppTwoFactorRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppMerchantsOnboardingRoute: typeof AppMerchantsOnboardingRoute
   AppIssuingBanksIndexRoute: typeof AppIssuingBanksIndexRoute
   AppMerchantsIndexRoute: typeof AppMerchantsIndexRoute
   AppRolesIndexRoute: typeof AppRolesIndexRoute
   AppTransactionsIndexRoute: typeof AppTransactionsIndexRoute
   AppUsersIndexRoute: typeof AppUsersIndexRoute
+  AppMerchantsMerchantIdBranchesBranchIdRoute: typeof AppMerchantsMerchantIdBranchesBranchIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppForbiddenRoute: AppForbiddenRoute,
   AppTwoFactorRoute: AppTwoFactorRoute,
   AppIndexRoute: AppIndexRoute,
+  AppMerchantsOnboardingRoute: AppMerchantsOnboardingRoute,
   AppIssuingBanksIndexRoute: AppIssuingBanksIndexRoute,
   AppMerchantsIndexRoute: AppMerchantsIndexRoute,
   AppRolesIndexRoute: AppRolesIndexRoute,
   AppTransactionsIndexRoute: AppTransactionsIndexRoute,
   AppUsersIndexRoute: AppUsersIndexRoute,
+  AppMerchantsMerchantIdBranchesBranchIdRoute:
+    AppMerchantsMerchantIdBranchesBranchIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

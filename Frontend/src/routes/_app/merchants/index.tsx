@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Page } from '@/components/layout/page'
@@ -12,7 +12,6 @@ import {
   MerchantForm,
   MerchantsTable,
   merchantsQueryOptions,
-  useCreateMerchant,
   useUpdateMerchant,
   type Merchant,
   type MerchantFormValues,
@@ -26,7 +25,7 @@ export const Route = createFileRoute('/_app/merchants/')({
   component: MerchantsPage,
 })
 
-type DialogState = { mode: 'add' } | { mode: 'edit'; merchant: Merchant } | null
+type DialogState = { mode: 'edit'; merchant: Merchant } | null
 type StatusFilter = 'all' | 'active' | 'inactive'
 
 const STATUS_OPTIONS = [
@@ -37,8 +36,8 @@ const STATUS_OPTIONS = [
 
 function MerchantsPage() {
   const { data: merchants } = useSuspenseQuery(merchantsQueryOptions)
-  const createMerchant = useCreateMerchant()
   const updateMerchant = useUpdateMerchant()
+  const navigate = useNavigate()
   const { can } = usePermissions()
   const canManage = can(PERMISSIONS.MERCHANTS_MANAGE)
   const [dialog, setDialog] = useState<DialogState>(null)
@@ -47,7 +46,7 @@ function MerchantsPage() {
   const deferredQuery = useDeferredValue(query)
   const close = () => setDialog(null)
 
-  const editing = dialog?.mode === 'edit' ? dialog.merchant : null
+  const editing = dialog?.merchant ?? null
   const activeCount = merchants.filter((m) => m.status === 'active').length
 
   const needle = deferredQuery.trim().toLowerCase()
@@ -63,14 +62,10 @@ function MerchantsPage() {
 
   // Duplicate codes and PAN numbers are checked by the server and shown per field
   const save = async (values: MerchantFormValues) => {
+    if (!editing) return
     try {
-      if (editing) {
-        await updateMerchant.mutateAsync({ id: editing.id, values })
-        toast.success(`${values.name} updated`)
-      } else {
-        await createMerchant.mutateAsync(values)
-        toast.success(`${values.name} added`)
-      }
+      await updateMerchant.mutateAsync({ id: editing.id, values })
+      toast.success(`${values.name} updated`)
       close()
     } catch (error) {
       return formErrorsFrom(error)
@@ -78,8 +73,9 @@ function MerchantsPage() {
   }
 
   const addButton = canManage && (
-    <Button onClick={() => setDialog({ mode: 'add' })}>
-      <Plus /> Add merchant
+    // New merchants are onboarded step by step on their own page
+    <Button onClick={() => void navigate({ to: '/merchants/onboarding' })}>
+      <Plus /> Merchant onboarding
     </Button>
   )
 
@@ -117,6 +113,19 @@ function MerchantsPage() {
         merchants={visible}
         canManageUsers={can(PERMISSIONS.USERS_MANAGE)}
         onEdit={canManage ? (merchant) => setDialog({ mode: 'edit', merchant }) : undefined}
+        onOpenOnboarding={
+          canManage
+            ? (merchant) =>
+                void navigate({
+                  to: '/merchants/onboarding',
+                  // A draft picks up at the start; anything further along opens on the review
+                  search: {
+                    id: merchant.id,
+                    step: merchant.onboardingStatus === 'draft' ? undefined : 'review',
+                  },
+                })
+            : undefined
+        }
         emptyAction={addButton}
         onClearFilters={
           filtered
@@ -132,16 +141,14 @@ function MerchantsPage() {
         variant="sheet"
         open={dialog !== null}
         onClose={close}
-        title={editing ? 'Edit merchant' : 'Add merchant'}
-        description={
-          editing ? editing.name : 'Add its admins and staff in User management afterwards.'
-        }
+        title="Edit merchant"
+        description={editing?.name}
         className="max-w-xl"
       >
         <MerchantForm
           key={editing?.id ?? 'new'}
           defaultValues={editing ?? undefined}
-          submitLabel={editing ? 'Save changes' : 'Add merchant'}
+          submitLabel="Save changes"
           onSubmit={save}
           onCancel={close}
         />
