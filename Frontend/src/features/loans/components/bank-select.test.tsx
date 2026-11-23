@@ -28,7 +28,7 @@ describe('BankSelect', () => {
   it('lists the banks with their logos and picks one on click', async () => {
     const user = userEvent.setup()
     render(<Picker />)
-    const field = screen.getByRole('combobox')
+    const field = screen.getByRole('button')
     expect(field).toHaveTextContent('Choose the customer’s bank')
 
     await user.click(field)
@@ -46,12 +46,12 @@ describe('BankSelect', () => {
   it('works from the keyboard and skips a bank that can’t be picked', async () => {
     const user = userEvent.setup()
     render(<Picker blocked="BANK002" />)
-    screen.getByRole('combobox').focus()
+    screen.getByRole('button').focus()
 
     await user.keyboard('{ArrowDown}') // opens on Siddhartha
     await user.keyboard('{ArrowDown}') // skips Global IME (blocked) to Nabil
     await user.keyboard('{Enter}')
-    expect(screen.getByRole('combobox')).toHaveTextContent('Nabil Bank Limited')
+    expect(screen.getByRole('button')).toHaveTextContent('Nabil Bank Limited')
 
     await user.keyboard('{ArrowDown}')
     expect(screen.getByRole('option', { name: /Global IME/ })).toHaveAttribute(
@@ -60,5 +60,20 @@ describe('BankSelect', () => {
     )
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('filters the list as you type in the search box', async () => {
+    const user = userEvent.setup()
+    render(<Picker />)
+    await user.click(screen.getByRole('button'))
+
+    await user.keyboard('nab')
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    expect(screen.getByRole('option')).toHaveTextContent('Nabil Bank Limited')
+
+    await user.clear(screen.getByRole('textbox', { name: 'Search banks' }))
+    await user.keyboard('zzz')
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+    expect(screen.getByText('No banks match.')).toBeInTheDocument()
   })
 })
