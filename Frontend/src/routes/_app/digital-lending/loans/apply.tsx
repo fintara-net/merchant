@@ -26,6 +26,7 @@ import {
   rs,
   NumberedHeading,
   BankBadge,
+  BankSelect,
   validateCustomer,
   type ApplyEntry,
   type Catalog,
@@ -420,6 +421,33 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                   : (errorFor('bankId') ?? bankProblem ?? undefined)
               }
             >
+              {/* Bank picker with each bank's logo in the list (features/loans/components/bank-select.tsx) */}
+              <BankSelect
+                id="loan-bank"
+                banks={liveBanks}
+                value={fields.bankId}
+                disabled={banksQuery.isPending || banksQuery.isError}
+                invalid={Boolean(errorFor('bankId') ?? bankProblem)}
+                placeholder={
+                  banksQuery.isPending
+                    ? 'Loading banks…'
+                    : liveBanks.length === 0
+                      ? 'No banks are available right now'
+                      : 'Choose the customer’s bank'
+                }
+                unavailable={(b) =>
+                  b.id === excludeBankId
+                    ? 'Didn’t approve the last application'
+                    : unfitFor(b.id)
+                      ? 'Plan not offered'
+                      : null
+                }
+                onChange={(id) => {
+                  setField('bankId', id)
+                  touch('bankId')
+                }}
+              />
+              {/* Previous bank field: a plain <select> with the chosen bank's logo beside it.
               <div className="flex items-center gap-3">
                 <Select
                   id="loan-bank"
@@ -454,6 +482,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                 </Select>
                 {bank && <BankBadge bank={bank} className="h-11 w-28 border border-border px-2" />}
               </div>
+              */}
             </FormField>
             {banksQuery.isError && (
               <Button
