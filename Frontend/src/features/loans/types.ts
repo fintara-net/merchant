@@ -114,7 +114,16 @@ export interface Application {
     demoCode: string | null
   }
   consent: { text: string; givenAt: string | null }
-  offer: null | { loanOfferRef: string; expiresAt: string | null; decidedAt: string | null }
+  offer: null | {
+    loanOfferRef: string
+    expiresAt: string | null
+    decidedAt: string | null
+    /**
+     * The loan the customer is eligible for (LOS v0.3 "eligible_amount"). Less than the plan's
+     * loan means a partial approval; absent means the full loan.
+     */
+    eligibleLoanPaisa?: number | null
+  }
   downPayment: null | {
     mode: DownPaymentMode
     cashPaisa: number

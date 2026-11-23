@@ -27,6 +27,8 @@ export function DownPaymentStep(props: StepProps) {
   const maxCash = dp - minQrPaisa
   const splitAvailable = maxCash >= 100
   const bankName = app.bank.name
+  const eligible = app.offer?.eligibleLoanPaisa
+  const partial = eligible != null && eligible < app.plan.loanPaisa
 
   const [mode, setMode] = useState<DownPaymentMode | null>(null)
   const [cashText, setCashText] = useState('')
@@ -113,7 +115,9 @@ export function DownPaymentStep(props: StepProps) {
         <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
         <div>
           <p className="font-semibold text-success">
-            Congratulations! Your loan has been approved by {bankName}.
+            {partial
+              ? `You’re eligible for a loan of ${rs(eligible)} from ${bankName}.`
+              : `Congratulations! You’re eligible for the loan from ${bankName}.`}
           </p>
           <p className="text-foreground">
             Please choose one of the options below to pay the down payment of {rs(dp)}.
