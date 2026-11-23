@@ -88,38 +88,16 @@ const RULES: Rules = {
   otpLength: 6,
 }
 
+/**
+ * The banks LOS UAT lists (GET /api/v1/banks: same ids, codes and names), so the sample history
+ * and the bank dropdown match. They carry no lending rules yet: LOS doesn't send any.
+ */
 const BANKS: Bank[] = [
-  {
-    id: 'bank-everest',
-    code: 'EVDB',
-    name: 'Everest Demo Bank',
-    shortName: 'EV',
-    isMock: true,
-    tenures: [3, 6, 9, 12],
-    minLoanPaisa: 1_000_000,
-    maxLoanPaisa: null,
-  },
-  {
-    id: 'bank-annapurna',
-    code: 'ANDB',
-    name: 'Annapurna Demo Bank',
-    shortName: 'AN',
-    isMock: true,
-    tenures: [3, 6, 12],
-    minLoanPaisa: null,
-    maxLoanPaisa: 15_000_000,
-  },
-  {
-    id: 'bank-sagarmatha',
-    code: 'SGDB',
-    name: 'Sagarmatha Demo Bank',
-    shortName: 'SG',
-    isMock: true,
-    tenures: [],
-    minLoanPaisa: 2_000_000,
-    maxLoanPaisa: null,
-  },
-]
+  { id: 'BANK001', code: 'SIDDNPKA', name: 'Siddhartha Bank', shortName: 'SB' },
+  { id: 'BANK002', code: 'GBMLNPKA', name: 'Global IME Bank Ltd', shortName: 'GIB' },
+  { id: 'BANK003', code: 'NABILNPKA', name: 'Nabil Bank Limited', shortName: 'NBL' },
+  { id: 'BANK004', code: 'NICANPKA', name: 'NIC Asia Bank', shortName: 'NAB' },
+].map((b) => ({ ...b, isMock: true, tenures: [], minLoanPaisa: null, maxLoanPaisa: null }))
 
 const CATEGORIES = [
   { slug: 'mobiles', name: 'Mobile phones' },
@@ -439,18 +417,18 @@ function seed() {
   ]
   const plan: [string, number, string, Stage, number][] = [
     // product, tenure, bank, final stage, minutes ago
-    ['sm-a56', 12, 'bank-everest', 'BOOKED', 40],
-    ['lg-55uhd', 6, 'bank-annapurna', 'BOOKED', 95],
-    ['wp-265', 9, 'bank-everest', 'BOOKED', 60 * 26],
-    ['ip-16', 12, 'bank-sagarmatha', 'REJECTED', 60 * 27],
-    ['dk-15ac', 6, 'bank-everest', 'CANCELLED', 60 * 50],
-    ['rm-n14', 3, 'bank-annapurna', 'BOOKED', 60 * 24 * 4],
-    ['sm-43fhd', 6, 'bank-everest', 'BOOKED', 60 * 24 * 7],
-    ['lg-8wm', 12, 'bank-sagarmatha', 'BOOKED', 60 * 24 * 11],
-    ['sm-a56', 6, 'bank-annapurna', 'REJECTED', 60 * 24 * 15],
-    ['wp-265', 12, 'bank-everest', 'BOOKED', 60 * 24 * 21],
-    ['lg-55uhd', 12, 'bank-sagarmatha', 'PRE_APPROVED', 25],
-    ['rm-n14', 6, 'bank-everest', 'OTP_SENT', 4],
+    ['sm-a56', 12, 'BANK001', 'BOOKED', 40],
+    ['lg-55uhd', 6, 'BANK002', 'BOOKED', 95],
+    ['wp-265', 9, 'BANK003', 'BOOKED', 60 * 26],
+    ['ip-16', 12, 'BANK004', 'REJECTED', 60 * 27],
+    ['dk-15ac', 6, 'BANK001', 'CANCELLED', 60 * 50],
+    ['rm-n14', 3, 'BANK002', 'BOOKED', 60 * 24 * 4],
+    ['sm-43fhd', 6, 'BANK003', 'BOOKED', 60 * 24 * 7],
+    ['lg-8wm', 12, 'BANK004', 'BOOKED', 60 * 24 * 11],
+    ['sm-a56', 6, 'BANK001', 'REJECTED', 60 * 24 * 15],
+    ['wp-265', 12, 'BANK002', 'BOOKED', 60 * 24 * 21],
+    ['lg-55uhd', 12, 'BANK003', 'PRE_APPROVED', 25],
+    ['rm-n14', 6, 'BANK004', 'OTP_SENT', 4],
   ]
   plan.forEach(([productId, tenure, bankId, stage, minutesAgo], i) => {
     const person = people[i]

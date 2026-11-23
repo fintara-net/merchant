@@ -19,7 +19,7 @@ const later = (ms: number) => {
 const NEW: NewApplication = {
   productId: 'sm-a56',
   tenure: 6,
-  bankId: 'bank-everest',
+  bankId: 'BANK001',
   accountNumber: '00115161234',
   accountName: 'Ram Bahadur Thapa',
   mobile: '9841234521',
@@ -83,12 +83,6 @@ describe('checks', () => {
     expect(app.otp?.demoCode).toMatch(/^\d{6}$/)
     expect(app.mockTools).toBe(true)
   })
-
-  it('refuses a plan the bank does not offer', async () => {
-    await expect(
-      los.createApplication({ ...NEW, bankId: 'bank-annapurna', tenure: 9 }),
-    ).rejects.toThrow(/3, 6, 12 installments/)
-  })
 })
 
 describe('the loan process', () => {
@@ -110,7 +104,7 @@ describe('the loan process', () => {
     later(BANK_DELAY_MS)
     const app = await los.getApplication(created.id)
     expect(app.stage).toBe('PRE_APPROVED')
-    expect(app.offer?.loanOfferRef).toMatch(/^LO-EVDB-/)
+    expect(app.offer?.loanOfferRef).toMatch(/^LO-SIDDNPKA-/)
   })
 
   it('rejects an account number ending in 0', async () => {
