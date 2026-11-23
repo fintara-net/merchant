@@ -179,3 +179,16 @@ export function confirmLoan(referenceNumber: string, code: string) {
     { body: { code } },
   )
 }
+
+/** An IMEI is 15 digits */
+export const IMEI_PATTERN = /^\d{15}$/
+
+/**
+ * Checks the handset's IMEI before the down payment. For now it only waits a moment and says yes;
+ * later it calls our backend, which asks the verification API.
+ */
+export async function verifyImei(imei: string): Promise<{ valid: boolean; message?: string }> {
+  if (!IMEI_PATTERN.test(imei)) return { valid: false, message: 'Enter the 15-digit IMEI number.' }
+  await new Promise((resolve) => setTimeout(resolve, 600))
+  return { valid: true }
+}

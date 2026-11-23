@@ -8,6 +8,7 @@ import { loansApi } from '../api'
 import { rs, rupeesToPaisa } from '../format'
 import type { DownPaymentMode } from '../types'
 import { CancelApplication } from './cancel-application'
+import { ProductDetails, type ImeiState } from './product-details'
 import { Notice, NumberedHeading, StepCard } from './step-ui'
 import { errorMessage, type StepProps } from './step-props'
 
@@ -26,6 +27,7 @@ export function DownPaymentStep(props: StepProps) {
   const [cashText, setCashText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [imei, setImei] = useState<ImeiState>({ value: '', verified: false })
 
   const cash = rupeesToPaisa(cashText)
   const cashEntered = cashText.trim() !== ''
@@ -49,7 +51,7 @@ export function DownPaymentStep(props: StepProps) {
           : null
 
   const submit = async () => {
-    if (!mode || !amounts) return
+    if (!mode || !amounts || !imei.verified) return
     setBusy(true)
     setError(null)
     try {
@@ -96,13 +98,21 @@ export function DownPaymentStep(props: StepProps) {
       footer={
         <>
           <CancelApplication {...props} />
-          <span className="flex-1" />
-          <Button disabled={!amounts} loading={busy} onClick={() => void submit()}>
+          <span className="flex-1 text-right text-sm text-muted">
+            {!imei.verified && 'Verify the IMEI number to continue.'}
+          </span>
+          <Button
+            disabled={!amounts || !imei.verified}
+            loading={busy}
+            onClick={() => void submit()}
+          >
             {busy ? 'Creating QR…' : 'Submit'}
           </Button>
         </>
       }
     >
+      <ProductDetails app={app} imei={imei} onImeiChange={setImei} />
+
       <div className="mb-6 flex items-start gap-3 rounded-md bg-success-soft px-4 py-3 text-sm">
         <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
         <div>
@@ -117,7 +127,7 @@ export function DownPaymentStep(props: StepProps) {
         </div>
       </div>
 
-      <NumberedHeading n={4}>Down payment options</NumberedHeading>
+      <NumberedHeading n={5}>Down payment options</NumberedHeading>
       <div
         className="grid gap-3 md:grid-cols-3"
         role="radiogroup"
