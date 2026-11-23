@@ -1,10 +1,14 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { MessageSquareText } from 'lucide-react'
 import { useState } from 'react'
+import { ApiError } from '@/lib/api-client'
+import { formErrorsFrom } from '@/lib/form-errors'
 import { Page } from '@/components/layout/page'
 import { Button, buttonVariants } from '@/components/ui/button'
 import {
   applicationDraft,
+  CodeInput,
+  confirmLoan,
   loanRequestSent,
   Notice,
   Receipt,
@@ -24,6 +28,42 @@ export const Route = createFileRoute('/_app/digital-lending/loans/code-sent')({
 function CodeSentPage() {
   const navigate = useNavigate()
   const [sent] = useState(() => loanRequestSent.get())
+  const [digits, setDigits] = useState<string[]>(() => Array.from({ length: 6 }, () => ''))
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const code = digits.join('')
+  const complete = /^\d{6}$/.test(code)
+
+  const confirm = async () => {
+    if (!sent || !complete || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await confirmLoan(sent.referenceNumber, code)
+      loanRequestSent.confirm({
+        amount: result.amount,
+        qrString: result.qrString,
+        plannedDownPayment: result.plannedDownPayment,
+      })
+      void navigate({ to: '/digital-lending/loans/pay' })
+    } catch (err) {
+      const { fields, root } = formErrorsFrom(err)
+      const wait =
+        err instanceof ApiError && err.status === 429
+          ? (err.body as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds
+          : null
+      setError(
+        [fields.code ?? root, typeof wait === 'number' ? `Try again in ${wait} seconds.` : null]
+          .filter(Boolean)
+          .join(' ') || 'The code could not be checked. Try again.',
+      )
+      // A wrong code is typed again; after no answer, the same code is tried again
+      if (!(err instanceof ApiError) || err.status !== 502) {
+        setDigits(Array.from({ length: 6 }, () => ''))
+      }
+      setBusy(false)
+    }
+  }
 
   const editDetails = () => {
     applicationDraft.restore()
@@ -54,12 +94,25 @@ function CodeSentPage() {
           <StepIcon>
             <MessageSquareText />
           </StepIcon>
-          <h2 className="text-xl font-semibold">Code sent to the customer</h2>
+          <h2 className="text-xl font-semibold">Enter the customer&apos;s code</h2>
           <p className="text-sm">
             {sent.bankName} texted a 6-digit code to the mobile ending in{' '}
             <span className="font-semibold tabular-nums">{sent.mobileEnd}</span>. Ask the customer
-            for it.
+            to read it out.
           </p>
+          <CodeInput
+            digits={digits}
+            onChange={(next) => {
+              setDigits(next)
+              setError(null)
+            }}
+            onEnter={() => void confirm()}
+            disabled={busy}
+          />
+          {error && <Notice tone="danger">{error}</Notice>}
+          <Button onClick={() => void confirm()} disabled={!complete} loading={busy}>
+            Confirm code
+          </Button>
           <Receipt
             rows={[
               { label: 'Reference no.', value: sent.referenceNumber },
@@ -71,9 +124,6 @@ function CodeSentPage() {
               { label: 'Plan', value: `${sent.tenure} × ${rs(sent.emiPaisa)}` },
             ]}
           />
-          <Notice>
-            Entering the code isn&apos;t connected yet. It comes next, with the loan confirmation.
-          </Notice>
         </StepCard>
       ) : (
         <StepCard narrow>

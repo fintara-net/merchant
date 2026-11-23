@@ -148,3 +148,25 @@ export function newRequestKey() {
   const hex = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
+
+const loanConfirmationSchema = z.object({
+  referenceNumber: z.string(),
+  /** Rupees: the down payment LOS asks the customer to pay */
+  amount: z.number(),
+  qrString: z.string(),
+  /** Rupees: the down payment we planned, to spot a difference */
+  plannedDownPayment: z.number(),
+})
+export type LoanConfirmation = z.infer<typeof loanConfirmationSchema>
+
+/**
+ * Confirms a loan request with the code the customer read out. LOS answers with the down payment
+ * as a QR. Confirming again with the same code returns the same QR.
+ */
+export function confirmLoan(referenceNumber: string, code: string) {
+  return api.post(
+    `/lending/loan-requests/${encodeURIComponent(referenceNumber)}/confirmation`,
+    loanConfirmationSchema,
+    { body: { code } },
+  )
+}

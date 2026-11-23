@@ -28,6 +28,7 @@ import { Route as AppUsersIndexRouteImport } from './routes/_app/users/index'
 import { Route as AppDigitalLendingLoansIndexRouteImport } from './routes/_app/digital-lending/loans/index'
 import { Route as AppDigitalLendingLoansApplyRouteImport } from './routes/_app/digital-lending/loans/apply'
 import { Route as AppDigitalLendingLoansCodeSentRouteImport } from './routes/_app/digital-lending/loans/code-sent'
+import { Route as AppDigitalLendingLoansPayRouteImport } from './routes/_app/digital-lending/loans/pay'
 import { Route as AppDigitalLendingLoansApplicationsIndexRouteImport } from './routes/_app/digital-lending/loans/applications/index'
 import { Route as AppDigitalLendingLoansApplicationsApplicationIdRouteImport } from './routes/_app/digital-lending/loans/applications/$applicationId'
 import { Route as AppMerchantsMerchantIdBranchesBranchIdRouteImport } from './routes/_app/merchants/$merchantId/branches/$branchId'
@@ -129,6 +130,12 @@ const AppDigitalLendingLoansCodeSentRoute =
     path: '/loans/code-sent',
     getParentRoute: () => AppDigitalLendingRouteRoute,
   } as any)
+const AppDigitalLendingLoansPayRoute =
+  AppDigitalLendingLoansPayRouteImport.update({
+    id: '/loans/pay',
+    path: '/loans/pay',
+    getParentRoute: () => AppDigitalLendingRouteRoute,
+  } as any)
 const AppDigitalLendingLoansApplicationsIndexRoute =
   AppDigitalLendingLoansApplicationsIndexRouteImport.update({
     id: '/loans/applications/',
@@ -166,6 +173,7 @@ export interface FileRoutesByFullPath {
   '/users/': typeof AppUsersIndexRoute
   '/digital-lending/loans/apply': typeof AppDigitalLendingLoansApplyRoute
   '/digital-lending/loans/code-sent': typeof AppDigitalLendingLoansCodeSentRoute
+  '/digital-lending/loans/pay': typeof AppDigitalLendingLoansPayRoute
   '/digital-lending/loans/': typeof AppDigitalLendingLoansIndexRoute
   '/digital-lending/loans/applications/$applicationId': typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   '/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
@@ -188,6 +196,7 @@ export interface FileRoutesByTo {
   '/users': typeof AppUsersIndexRoute
   '/digital-lending/loans/apply': typeof AppDigitalLendingLoansApplyRoute
   '/digital-lending/loans/code-sent': typeof AppDigitalLendingLoansCodeSentRoute
+  '/digital-lending/loans/pay': typeof AppDigitalLendingLoansPayRoute
   '/digital-lending/loans': typeof AppDigitalLendingLoansIndexRoute
   '/digital-lending/loans/applications/$applicationId': typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   '/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
@@ -213,6 +222,7 @@ export interface FileRoutesById {
   '/_app/users/': typeof AppUsersIndexRoute
   '/_app/digital-lending/loans/apply': typeof AppDigitalLendingLoansApplyRoute
   '/_app/digital-lending/loans/code-sent': typeof AppDigitalLendingLoansCodeSentRoute
+  '/_app/digital-lending/loans/pay': typeof AppDigitalLendingLoansPayRoute
   '/_app/digital-lending/loans/': typeof AppDigitalLendingLoansIndexRoute
   '/_app/digital-lending/loans/applications/$applicationId': typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   '/_app/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
@@ -238,6 +248,7 @@ export interface FileRouteTypes {
     | '/users/'
     | '/digital-lending/loans/apply'
     | '/digital-lending/loans/code-sent'
+    | '/digital-lending/loans/pay'
     | '/digital-lending/loans/'
     | '/digital-lending/loans/applications/$applicationId'
     | '/merchants/$merchantId/branches/$branchId'
@@ -260,6 +271,7 @@ export interface FileRouteTypes {
     | '/users'
     | '/digital-lending/loans/apply'
     | '/digital-lending/loans/code-sent'
+    | '/digital-lending/loans/pay'
     | '/digital-lending/loans'
     | '/digital-lending/loans/applications/$applicationId'
     | '/merchants/$merchantId/branches/$branchId'
@@ -284,6 +296,7 @@ export interface FileRouteTypes {
     | '/_app/users/'
     | '/_app/digital-lending/loans/apply'
     | '/_app/digital-lending/loans/code-sent'
+    | '/_app/digital-lending/loans/pay'
     | '/_app/digital-lending/loans/'
     | '/_app/digital-lending/loans/applications/$applicationId'
     | '/_app/merchants/$merchantId/branches/$branchId'
@@ -432,6 +445,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDigitalLendingLoansCodeSentRouteImport
       parentRoute: typeof AppDigitalLendingRouteRoute
     }
+    '/_app/digital-lending/loans/pay': {
+      id: '/_app/digital-lending/loans/pay'
+      path: '/loans/pay'
+      fullPath: '/digital-lending/loans/pay'
+      preLoaderRoute: typeof AppDigitalLendingLoansPayRouteImport
+      parentRoute: typeof AppDigitalLendingRouteRoute
+    }
     '/_app/digital-lending/loans/applications/': {
       id: '/_app/digital-lending/loans/applications/'
       path: '/loans/applications'
@@ -460,6 +480,7 @@ interface AppDigitalLendingRouteRouteChildren {
   AppDigitalLendingIndexRoute: typeof AppDigitalLendingIndexRoute
   AppDigitalLendingLoansApplyRoute: typeof AppDigitalLendingLoansApplyRoute
   AppDigitalLendingLoansCodeSentRoute: typeof AppDigitalLendingLoansCodeSentRoute
+  AppDigitalLendingLoansPayRoute: typeof AppDigitalLendingLoansPayRoute
   AppDigitalLendingLoansIndexRoute: typeof AppDigitalLendingLoansIndexRoute
   AppDigitalLendingLoansApplicationsApplicationIdRoute: typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   AppDigitalLendingLoansApplicationsIndexRoute: typeof AppDigitalLendingLoansApplicationsIndexRoute
@@ -470,6 +491,7 @@ const AppDigitalLendingRouteRouteChildren: AppDigitalLendingRouteRouteChildren =
     AppDigitalLendingIndexRoute: AppDigitalLendingIndexRoute,
     AppDigitalLendingLoansApplyRoute: AppDigitalLendingLoansApplyRoute,
     AppDigitalLendingLoansCodeSentRoute: AppDigitalLendingLoansCodeSentRoute,
+    AppDigitalLendingLoansPayRoute: AppDigitalLendingLoansPayRoute,
     AppDigitalLendingLoansIndexRoute: AppDigitalLendingLoansIndexRoute,
     AppDigitalLendingLoansApplicationsApplicationIdRoute:
       AppDigitalLendingLoansApplicationsApplicationIdRoute,

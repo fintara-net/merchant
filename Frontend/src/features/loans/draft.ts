@@ -58,15 +58,34 @@ export interface SentLoanRequest {
 
 let sent: SentLoanRequest | null = null
 
+/** The QR to pay, once LOS confirmed the code. Kept with the request it belongs to. */
+export interface ConfirmedLoan {
+  /** Rupees, as LOS sent it */
+  amount: number
+  qrString: string
+  plannedDownPayment: number
+}
+
+let confirmed: ConfirmedLoan | null = null
+
 /** Hands the accepted loan request to the code screen, in memory only */
 export const loanRequestSent = {
   set(value: SentLoanRequest) {
     sent = { ...value }
+    confirmed = null
   },
   get(): SentLoanRequest | null {
     return sent
   },
+  /** LOS confirmed the code: the payment page shows this QR */
+  confirm(value: ConfirmedLoan) {
+    confirmed = { ...value }
+  },
+  confirmed(): ConfirmedLoan | null {
+    return confirmed
+  },
   clear() {
     sent = null
+    confirmed = null
   },
 }

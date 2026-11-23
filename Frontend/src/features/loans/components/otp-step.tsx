@@ -1,10 +1,11 @@
 import { useNavigate } from '@tanstack/react-router'
 import { ShieldCheck } from 'lucide-react'
-import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { loansApi } from '../api'
 import { applicationDraft } from '../draft'
 import { mmss } from '../format'
+import { CodeInput } from './code-input'
 import { Notice, StepCard, StepIcon } from './step-ui'
 import { errorMessage, type StepProps } from './step-props'
 import { useServerNow } from './timers'
@@ -17,12 +18,7 @@ export function OtpStep({ app, run, reload }: StepProps) {
   const [digits, setDigits] = useState<string[]>(() => Array.from({ length }, () => ''))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const inputs = useRef<(HTMLInputElement | null)[]>([])
   const now = useServerNow(app.serverTime)
-
-  useEffect(() => {
-    inputs.current[0]?.focus()
-  }, [])
 
   const code = digits.join('')
   const complete = digits.every((d) => d !== '')
@@ -30,17 +26,7 @@ export function OtpStep({ app, run, reload }: StepProps) {
     ? Math.max(0, Math.ceil((Date.parse(otp.resendAvailableAt) - now) / 1000))
     : 0
 
-  const clear = () => {
-    setDigits(Array.from({ length }, () => ''))
-    window.setTimeout(() => inputs.current[0]?.focus(), 0)
-  }
-
-  const onInput = (i: number, value: string) => {
-    const digit = value.replace(/\D/g, '').slice(-1)
-    setDigits((prev) => prev.map((d, j) => (j === i ? digit : d)))
-    setError(null)
-    if (digit && i < length - 1) inputs.current[i + 1]?.focus()
-  }
+  const clear = () => setDigits(Array.from({ length }, () => ''))
 
   const verify = async () => {
     if (!complete || busy) return
@@ -55,19 +41,6 @@ export function OtpStep({ app, run, reload }: StepProps) {
     } finally {
       setBusy(false)
     }
-  }
-
-  const onKeyDown = (i: number, e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !digits[i] && i > 0) inputs.current[i - 1]?.focus()
-    if (e.key === 'Enter' && complete) void verify()
-  }
-
-  const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
-    const text = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, length)
-    if (!text) return
-    e.preventDefault()
-    setDigits(Array.from({ length }, (_, j) => text[j] ?? ''))
-    inputs.current[Math.min(text.length, length - 1)]?.focus()
   }
 
   const resend = async () => {
@@ -112,25 +85,15 @@ export function OtpStep({ app, run, reload }: StepProps) {
         </span>
       )}
 
-      <div className="my-2 flex gap-2" onPaste={onPaste}>
-        {digits.map((digit, i) => (
-          <input
-            key={i}
-            ref={(el) => {
-              inputs.current[i] = el
-            }}
-            value={digit}
-            inputMode="numeric"
-            maxLength={1}
-            aria-label={`Digit ${i + 1}`}
-            autoComplete={i === 0 ? 'one-time-code' : 'off'}
-            disabled={busy}
-            onChange={(e) => onInput(i, e.target.value)}
-            onKeyDown={(e) => onKeyDown(i, e)}
-            className="size-11 rounded-md border border-border bg-surface text-center text-lg font-semibold tabular-nums focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring/25 disabled:bg-surface-sunken sm:size-12"
-          />
-        ))}
-      </div>
+      <CodeInput
+        digits={digits}
+        onChange={(next) => {
+          setDigits(next)
+          setError(null)
+        }}
+        onEnter={() => void verify()}
+        disabled={busy}
+      />
       {error && <Notice tone="danger">{error}</Notice>}
 
       <Button onClick={() => void verify()} disabled={!complete} loading={busy}>
