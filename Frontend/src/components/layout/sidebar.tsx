@@ -1,12 +1,21 @@
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ChevronDown, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Logo } from '@/components/brand/logo'
 import { BRAND } from '@/config/brand'
+import { sessionQueryOptions } from '@/features/auth/api'
 import { usePermissions } from '@/features/permissions'
 import { cn } from '@/lib/utils'
 import { useUiStore } from '@/stores/ui-store'
-import { isNavGroup, NAV_ENTRIES, type NavEntry, type NavGroup, type NavItem } from './nav-items'
+import {
+  canSeeNavItem,
+  isNavGroup,
+  NAV_ENTRIES,
+  type NavEntry,
+  type NavGroup,
+  type NavItem,
+} from './nav-items'
 
 function SidebarLink({ item, nested = false }: { item: NavItem; nested?: boolean }) {
   const collapsed = useUiStore((s) => s.sidebarCollapsed)
@@ -79,11 +88,15 @@ export function Sidebar() {
   const mobileOpen = useUiStore((s) => s.mobileNavOpen)
   const setMobileOpen = useUiStore((s) => s.setMobileNavOpen)
   const { can } = usePermissions()
-  // A group with one allowed page shows just that page
+  const { data: user } = useSuspenseQuery(sessionQueryOptions)
+  const allowed = (item: NavItem) => canSeeNavItem(item, can, user.userType)
+  // A group with one allowed page shows just that page, unless it always folds
   const entries = NAV_ENTRIES.flatMap((entry): NavEntry[] => {
-    if (!isNavGroup(entry)) return can(entry.permission) ? [entry] : []
-    const children = entry.children.filter((child) => can(child.permission))
-    if (children.length > 1) return [{ ...entry, children }]
+    if (!isNavGroup(entry)) return allowed(entry) ? [entry] : []
+    const children = entry.children.filter(allowed)
+    if (children.length > 1 || (entry.alwaysFold && children.length === 1)) {
+      return [{ ...entry, children }]
+    }
     return children
   })
 

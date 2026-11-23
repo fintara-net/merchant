@@ -1,8 +1,10 @@
 import type { LinkProps } from '@tanstack/react-router'
 import {
   ArrowLeftRight,
+  Banknote,
   Briefcase,
   Building2,
+  HandCoins,
   Landmark,
   LayoutDashboard,
   ShieldCheck,
@@ -13,12 +15,15 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { PERMISSIONS, type Permission } from '@/features/permissions'
+import type { UserType } from '@/features/users/schemas'
 
 export interface NavItem {
   to: LinkProps['to'] & string
   label: string
   icon: LucideIcon
   permission: Permission
+  /** Shown only to these kinds of user, on top of the permission */
+  userTypes?: readonly UserType[]
 }
 
 /** Menu items that fold under one heading */
@@ -26,6 +31,8 @@ export interface NavGroup {
   label: string
   icon: LucideIcon
   children: NavItem[]
+  /** Stays a folding heading even when only one of its pages is allowed */
+  alwaysFold?: boolean
 }
 
 export type NavEntry = NavItem | NavGroup
@@ -50,6 +57,21 @@ export const NAV_ENTRIES: NavEntry[] = [
         label: 'Settlements',
         icon: Landmark,
         permission: PERMISSIONS.TRANSACTIONS_READ,
+      },
+    ],
+  },
+  // Being built: Fintara staff only until it has a permission of its own
+  {
+    label: 'Digital Lending',
+    icon: HandCoins,
+    alwaysFold: true,
+    children: [
+      {
+        to: '/digital-lending/loans',
+        label: 'Loans',
+        icon: Banknote,
+        permission: PERMISSIONS.DASHBOARD_VIEW,
+        userTypes: ['super-admin'],
       },
     ],
   },
@@ -78,9 +100,19 @@ export const NAV_ENTRIES: NavEntry[] = [
 
 const NAV_ITEMS = NAV_ENTRIES.flatMap((entry) => (isNavGroup(entry) ? entry.children : [entry]))
 
+/** Whether this user gets the menu item: the permission, and the user type when it's limited */
+export function canSeeNavItem(
+  item: NavItem,
+  can: (permission: Permission) => boolean,
+  userType: UserType,
+) {
+  return can(item.permission) && (!item.userTypes || item.userTypes.includes(userType))
+}
+
 /** Where to land after sign-in: the first page this user is allowed to open */
 export function firstAllowedPath(granted: readonly string[]) {
-  return NAV_ITEMS.find((item) => granted.includes(item.permission))?.to
+  // Pages limited to some user types are never a landing page
+  return NAV_ITEMS.find((item) => !item.userTypes && granted.includes(item.permission))?.to
 }
 
 /** Pages that are reached from the user menu rather than the sidebar */

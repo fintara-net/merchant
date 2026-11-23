@@ -1,0 +1,44 @@
+import { LoaderCircle } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { CancelApplication } from './cancel-application'
+import { StepCard } from './step-ui'
+import { type StepProps } from './step-props'
+import { useElapsed } from './timers'
+
+/** The bank is deciding (BANK_REVIEW) or booking the loan (BOOKING). The screen refreshes itself. */
+export function WaitStep(props: StepProps) {
+  const { app, reload } = props
+  const slow = useElapsed(20_000, app.stage)
+  const booking = app.stage === 'BOOKING'
+  return (
+    <StepCard narrow>
+      <LoaderCircle
+        className="size-10 animate-spin text-primary"
+        role="status"
+        aria-label="Waiting"
+      />
+      <h2 className="text-xl font-semibold">
+        {booking
+          ? `Confirming the down payment with ${app.bank.name}`
+          : `Sending the application to ${app.bank.name}`}
+      </h2>
+      <p className="text-sm text-muted">
+        This usually takes a few seconds. Please keep this page open.
+      </p>
+      {slow && (
+        <>
+          <p className="text-sm text-muted">
+            The bank is taking longer than usual. This page updates by itself, and the platform
+            keeps checking with the bank.
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => void reload()}>
+              Refresh status
+            </Button>
+            {!booking && <CancelApplication {...props} />}
+          </div>
+        </>
+      )}
+    </StepCard>
+  )
+}

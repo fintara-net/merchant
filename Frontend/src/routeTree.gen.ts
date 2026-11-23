@@ -14,8 +14,10 @@ import { Route as ChangePasswordRouteImport } from './routes/change-password'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as Setup2faRouteImport } from './routes/setup-2fa'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppDigitalLendingRouteRouteImport } from './routes/_app/digital-lending/route'
 import { Route as AppForbiddenRouteImport } from './routes/_app/forbidden'
 import { Route as AppTwoFactorRouteImport } from './routes/_app/two-factor'
+import { Route as AppDigitalLendingIndexRouteImport } from './routes/_app/digital-lending/index'
 import { Route as AppIssuingBanksIndexRouteImport } from './routes/_app/issuing-banks/index'
 import { Route as AppMerchantsIndexRouteImport } from './routes/_app/merchants/index'
 import { Route as AppMerchantsOnboardingRouteImport } from './routes/_app/merchants/onboarding'
@@ -23,6 +25,10 @@ import { Route as AppRolesIndexRouteImport } from './routes/_app/roles/index'
 import { Route as AppSettlementsIndexRouteImport } from './routes/_app/settlements/index'
 import { Route as AppTransactionsIndexRouteImport } from './routes/_app/transactions/index'
 import { Route as AppUsersIndexRouteImport } from './routes/_app/users/index'
+import { Route as AppDigitalLendingLoansIndexRouteImport } from './routes/_app/digital-lending/loans/index'
+import { Route as AppDigitalLendingLoansApplyRouteImport } from './routes/_app/digital-lending/loans/apply'
+import { Route as AppDigitalLendingLoansApplicationsIndexRouteImport } from './routes/_app/digital-lending/loans/applications/index'
+import { Route as AppDigitalLendingLoansApplicationsApplicationIdRouteImport } from './routes/_app/digital-lending/loans/applications/$applicationId'
 import { Route as AppMerchantsMerchantIdBranchesBranchIdRouteImport } from './routes/_app/merchants/$merchantId/branches/$branchId'
 
 const AppRoute = AppRouteImport.update({
@@ -49,6 +55,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppDigitalLendingRouteRoute = AppDigitalLendingRouteRouteImport.update({
+  id: '/digital-lending',
+  path: '/digital-lending',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppForbiddenRoute = AppForbiddenRouteImport.update({
   id: '/forbidden',
   path: '/forbidden',
@@ -58,6 +69,11 @@ const AppTwoFactorRoute = AppTwoFactorRouteImport.update({
   id: '/two-factor',
   path: '/two-factor',
   getParentRoute: () => AppRoute,
+} as any)
+const AppDigitalLendingIndexRoute = AppDigitalLendingIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppDigitalLendingRouteRoute,
 } as any)
 const AppIssuingBanksIndexRoute = AppIssuingBanksIndexRouteImport.update({
   id: '/issuing-banks/',
@@ -94,6 +110,30 @@ const AppUsersIndexRoute = AppUsersIndexRouteImport.update({
   path: '/users/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppDigitalLendingLoansIndexRoute =
+  AppDigitalLendingLoansIndexRouteImport.update({
+    id: '/loans/',
+    path: '/loans/',
+    getParentRoute: () => AppDigitalLendingRouteRoute,
+  } as any)
+const AppDigitalLendingLoansApplyRoute =
+  AppDigitalLendingLoansApplyRouteImport.update({
+    id: '/loans/apply',
+    path: '/loans/apply',
+    getParentRoute: () => AppDigitalLendingRouteRoute,
+  } as any)
+const AppDigitalLendingLoansApplicationsIndexRoute =
+  AppDigitalLendingLoansApplicationsIndexRouteImport.update({
+    id: '/loans/applications/',
+    path: '/loans/applications/',
+    getParentRoute: () => AppDigitalLendingRouteRoute,
+  } as any)
+const AppDigitalLendingLoansApplicationsApplicationIdRoute =
+  AppDigitalLendingLoansApplicationsApplicationIdRouteImport.update({
+    id: '/loans/applications/$applicationId',
+    path: '/loans/applications/$applicationId',
+    getParentRoute: () => AppDigitalLendingRouteRoute,
+  } as any)
 const AppMerchantsMerchantIdBranchesBranchIdRoute =
   AppMerchantsMerchantIdBranchesBranchIdRouteImport.update({
     id: '/merchants/$merchantId/branches/$branchId',
@@ -106,16 +146,22 @@ export interface FileRoutesByFullPath {
   '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
   '/setup-2fa': typeof Setup2faRoute
+  '/digital-lending': typeof AppDigitalLendingRouteRouteWithChildren
   '/forbidden': typeof AppForbiddenRoute
   '/two-factor': typeof AppTwoFactorRoute
   '/merchants/onboarding': typeof AppMerchantsOnboardingRoute
+  '/digital-lending/': typeof AppDigitalLendingIndexRoute
   '/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/merchants/': typeof AppMerchantsIndexRoute
   '/roles/': typeof AppRolesIndexRoute
   '/settlements/': typeof AppSettlementsIndexRoute
   '/transactions/': typeof AppTransactionsIndexRoute
   '/users/': typeof AppUsersIndexRoute
+  '/digital-lending/loans/apply': typeof AppDigitalLendingLoansApplyRoute
+  '/digital-lending/loans/': typeof AppDigitalLendingLoansIndexRoute
+  '/digital-lending/loans/applications/$applicationId': typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   '/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
+  '/digital-lending/loans/applications/': typeof AppDigitalLendingLoansApplicationsIndexRoute
 }
 export interface FileRoutesByTo {
   '/change-password': typeof ChangePasswordRoute
@@ -125,13 +171,18 @@ export interface FileRoutesByTo {
   '/two-factor': typeof AppTwoFactorRoute
   '/': typeof AppIndexRoute
   '/merchants/onboarding': typeof AppMerchantsOnboardingRoute
+  '/digital-lending': typeof AppDigitalLendingIndexRoute
   '/issuing-banks': typeof AppIssuingBanksIndexRoute
   '/merchants': typeof AppMerchantsIndexRoute
   '/roles': typeof AppRolesIndexRoute
   '/settlements': typeof AppSettlementsIndexRoute
   '/transactions': typeof AppTransactionsIndexRoute
   '/users': typeof AppUsersIndexRoute
+  '/digital-lending/loans/apply': typeof AppDigitalLendingLoansApplyRoute
+  '/digital-lending/loans': typeof AppDigitalLendingLoansIndexRoute
+  '/digital-lending/loans/applications/$applicationId': typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   '/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
+  '/digital-lending/loans/applications': typeof AppDigitalLendingLoansApplicationsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -139,17 +190,23 @@ export interface FileRoutesById {
   '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
   '/setup-2fa': typeof Setup2faRoute
+  '/_app/digital-lending': typeof AppDigitalLendingRouteRouteWithChildren
   '/_app/forbidden': typeof AppForbiddenRoute
   '/_app/two-factor': typeof AppTwoFactorRoute
   '/_app/': typeof AppIndexRoute
   '/_app/merchants/onboarding': typeof AppMerchantsOnboardingRoute
+  '/_app/digital-lending/': typeof AppDigitalLendingIndexRoute
   '/_app/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/_app/merchants/': typeof AppMerchantsIndexRoute
   '/_app/roles/': typeof AppRolesIndexRoute
   '/_app/settlements/': typeof AppSettlementsIndexRoute
   '/_app/transactions/': typeof AppTransactionsIndexRoute
   '/_app/users/': typeof AppUsersIndexRoute
+  '/_app/digital-lending/loans/apply': typeof AppDigitalLendingLoansApplyRoute
+  '/_app/digital-lending/loans/': typeof AppDigitalLendingLoansIndexRoute
+  '/_app/digital-lending/loans/applications/$applicationId': typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   '/_app/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
+  '/_app/digital-lending/loans/applications/': typeof AppDigitalLendingLoansApplicationsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -158,16 +215,22 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/login'
     | '/setup-2fa'
+    | '/digital-lending'
     | '/forbidden'
     | '/two-factor'
     | '/merchants/onboarding'
+    | '/digital-lending/'
     | '/issuing-banks/'
     | '/merchants/'
     | '/roles/'
     | '/settlements/'
     | '/transactions/'
     | '/users/'
+    | '/digital-lending/loans/apply'
+    | '/digital-lending/loans/'
+    | '/digital-lending/loans/applications/$applicationId'
     | '/merchants/$merchantId/branches/$branchId'
+    | '/digital-lending/loans/applications/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/change-password'
@@ -177,30 +240,41 @@ export interface FileRouteTypes {
     | '/two-factor'
     | '/'
     | '/merchants/onboarding'
+    | '/digital-lending'
     | '/issuing-banks'
     | '/merchants'
     | '/roles'
     | '/settlements'
     | '/transactions'
     | '/users'
+    | '/digital-lending/loans/apply'
+    | '/digital-lending/loans'
+    | '/digital-lending/loans/applications/$applicationId'
     | '/merchants/$merchantId/branches/$branchId'
+    | '/digital-lending/loans/applications'
   id:
     | '__root__'
     | '/_app'
     | '/change-password'
     | '/login'
     | '/setup-2fa'
+    | '/_app/digital-lending'
     | '/_app/forbidden'
     | '/_app/two-factor'
     | '/_app/'
     | '/_app/merchants/onboarding'
+    | '/_app/digital-lending/'
     | '/_app/issuing-banks/'
     | '/_app/merchants/'
     | '/_app/roles/'
     | '/_app/settlements/'
     | '/_app/transactions/'
     | '/_app/users/'
+    | '/_app/digital-lending/loans/apply'
+    | '/_app/digital-lending/loans/'
+    | '/_app/digital-lending/loans/applications/$applicationId'
     | '/_app/merchants/$merchantId/branches/$branchId'
+    | '/_app/digital-lending/loans/applications/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -247,6 +321,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/digital-lending': {
+      id: '/_app/digital-lending'
+      path: '/digital-lending'
+      fullPath: '/digital-lending'
+      preLoaderRoute: typeof AppDigitalLendingRouteRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/forbidden': {
       id: '/_app/forbidden'
       path: '/forbidden'
@@ -260,6 +341,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/two-factor'
       preLoaderRoute: typeof AppTwoFactorRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/_app/digital-lending/': {
+      id: '/_app/digital-lending/'
+      path: '/'
+      fullPath: '/digital-lending/'
+      preLoaderRoute: typeof AppDigitalLendingIndexRouteImport
+      parentRoute: typeof AppDigitalLendingRouteRoute
     }
     '/_app/issuing-banks/': {
       id: '/_app/issuing-banks/'
@@ -310,6 +398,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppUsersIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/digital-lending/loans/': {
+      id: '/_app/digital-lending/loans/'
+      path: '/loans'
+      fullPath: '/digital-lending/loans/'
+      preLoaderRoute: typeof AppDigitalLendingLoansIndexRouteImport
+      parentRoute: typeof AppDigitalLendingRouteRoute
+    }
+    '/_app/digital-lending/loans/apply': {
+      id: '/_app/digital-lending/loans/apply'
+      path: '/loans/apply'
+      fullPath: '/digital-lending/loans/apply'
+      preLoaderRoute: typeof AppDigitalLendingLoansApplyRouteImport
+      parentRoute: typeof AppDigitalLendingRouteRoute
+    }
+    '/_app/digital-lending/loans/applications/': {
+      id: '/_app/digital-lending/loans/applications/'
+      path: '/loans/applications'
+      fullPath: '/digital-lending/loans/applications/'
+      preLoaderRoute: typeof AppDigitalLendingLoansApplicationsIndexRouteImport
+      parentRoute: typeof AppDigitalLendingRouteRoute
+    }
+    '/_app/digital-lending/loans/applications/$applicationId': {
+      id: '/_app/digital-lending/loans/applications/$applicationId'
+      path: '/loans/applications/$applicationId'
+      fullPath: '/digital-lending/loans/applications/$applicationId'
+      preLoaderRoute: typeof AppDigitalLendingLoansApplicationsApplicationIdRouteImport
+      parentRoute: typeof AppDigitalLendingRouteRoute
+    }
     '/_app/merchants/$merchantId/branches/$branchId': {
       id: '/_app/merchants/$merchantId/branches/$branchId'
       path: '/merchants/$merchantId/branches/$branchId'
@@ -320,7 +436,32 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppDigitalLendingRouteRouteChildren {
+  AppDigitalLendingIndexRoute: typeof AppDigitalLendingIndexRoute
+  AppDigitalLendingLoansApplyRoute: typeof AppDigitalLendingLoansApplyRoute
+  AppDigitalLendingLoansIndexRoute: typeof AppDigitalLendingLoansIndexRoute
+  AppDigitalLendingLoansApplicationsApplicationIdRoute: typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
+  AppDigitalLendingLoansApplicationsIndexRoute: typeof AppDigitalLendingLoansApplicationsIndexRoute
+}
+
+const AppDigitalLendingRouteRouteChildren: AppDigitalLendingRouteRouteChildren =
+  {
+    AppDigitalLendingIndexRoute: AppDigitalLendingIndexRoute,
+    AppDigitalLendingLoansApplyRoute: AppDigitalLendingLoansApplyRoute,
+    AppDigitalLendingLoansIndexRoute: AppDigitalLendingLoansIndexRoute,
+    AppDigitalLendingLoansApplicationsApplicationIdRoute:
+      AppDigitalLendingLoansApplicationsApplicationIdRoute,
+    AppDigitalLendingLoansApplicationsIndexRoute:
+      AppDigitalLendingLoansApplicationsIndexRoute,
+  }
+
+const AppDigitalLendingRouteRouteWithChildren =
+  AppDigitalLendingRouteRoute._addFileChildren(
+    AppDigitalLendingRouteRouteChildren,
+  )
+
 interface AppRouteChildren {
+  AppDigitalLendingRouteRoute: typeof AppDigitalLendingRouteRouteWithChildren
   AppForbiddenRoute: typeof AppForbiddenRoute
   AppTwoFactorRoute: typeof AppTwoFactorRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -335,6 +476,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppDigitalLendingRouteRoute: AppDigitalLendingRouteRouteWithChildren,
   AppForbiddenRoute: AppForbiddenRoute,
   AppTwoFactorRoute: AppTwoFactorRoute,
   AppIndexRoute: AppIndexRoute,

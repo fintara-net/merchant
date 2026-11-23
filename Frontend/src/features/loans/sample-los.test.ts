@@ -1,0 +1,208 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { rupeesToPaisa } from './format'
+import {
+  BANK_DELAY_MS,
+  configureSampleLos,
+  LosError,
+  planFor,
+  resetSampleLos,
+  sampleLos as los,
+} from './sample-los'
+import type { NewApplication } from './types'
+import { bankMismatch, validateCustomer } from './validation'
+
+let now = Date.parse('2026-11-22T06:00:00Z')
+const later = (ms: number) => {
+  now += ms
+}
+
+const NEW: NewApplication = {
+  productId: 'sm-a56',
+  tenure: 6,
+  bankId: 'bank-everest',
+  accountNumber: '00115161234',
+  accountName: 'Ram Bahadur Thapa',
+  mobile: '9841234521',
+}
+
+/** A new application with the code verified and the bank's answer in */
+async function approved(input: NewApplication = NEW) {
+  const created = await los.createApplication(input)
+  const code = created.otp?.demoCode ?? ''
+  await los.verifyOtp(created.id, code)
+  later(BANK_DELAY_MS)
+  return los.getApplication(created.id)
+}
+
+beforeEach(() => {
+  now = Date.parse('2026-11-22T06:00:00Z')
+  configureSampleLos({ now: () => now, delayMs: 0 })
+  resetSampleLos()
+})
+
+describe('plans', () => {
+  it('finances 80% in whole rupees and adjusts the last instalment', () => {
+    const plan = planFor(6_999_900, 8000, 12)
+    expect(plan.loanPaisa).toBe(5_599_900)
+    expect(plan.downPaymentPaisa).toBe(1_400_000)
+    expect(plan.emiPaisa).toBe(466_600)
+    expect(plan.emiPaisa * 11 + plan.lastEmiPaisa).toBe(plan.loanPaisa)
+  })
+
+  it('reads typed rupees as paisa', () => {
+    expect(rupeesToPaisa('2500.5')).toBe(250_050)
+    expect(rupeesToPaisa('abc')).toBeNaN()
+  })
+})
+
+describe('checks', () => {
+  it('reports each customer field that is wrong', () => {
+    const errors = validateCustomer({
+      bankId: '',
+      accountNumber: '12',
+      accountName: 'R',
+      mobile: '12',
+    })
+    expect(Object.keys(errors).sort()).toEqual(['accountName', 'accountNumber', 'bankId', 'mobile'])
+    expect(validateCustomer({ ...NEW })).toEqual({})
+  })
+
+  it("applies a bank's tenure and amount limits", () => {
+    const bank = { name: 'B', tenures: [3, 6], minLoanPaisa: 100_000, maxLoanPaisa: 500_000 }
+    expect(bankMismatch(bank, { tenure: 9, loanPaisa: 200_000 })).toMatch(/3, 6 instalments/)
+    expect(bankMismatch(bank, { tenure: 6, loanPaisa: 50_000 })).toMatch(/from/)
+    expect(bankMismatch(bank, { tenure: 6, loanPaisa: 900_000 })).toMatch(/up to/)
+    expect(bankMismatch(bank, { tenure: 6, loanPaisa: 200_000 })).toBeNull()
+  })
+
+  it('accepts a real bank from the LOS list', async () => {
+    const bank = { id: 'BANK001', code: 'SIDDNPKA', name: 'Siddhartha Bank' }
+    const app = await los.createApplication({ ...NEW, bankId: bank.id, bank })
+    expect(app.bank).toMatchObject({ id: 'BANK001', name: 'Siddhartha Bank', shortName: 'SB' })
+  })
+
+  it('refuses a plan the bank does not offer', async () => {
+    await expect(
+      los.createApplication({ ...NEW, bankId: 'bank-annapurna', tenure: 9 }),
+    ).rejects.toThrow(/3, 6, 12 instalments/)
+  })
+})
+
+describe('the loan process', () => {
+  it('needs the right code, and closes after three wrong ones', async () => {
+    const app = await los.createApplication(NEW)
+    expect(app.stage).toBe('OTP_SENT')
+    expect(app.status).toBe('DRAFT')
+    await expect(los.verifyOtp(app.id, '000000')).rejects.toThrow(/2 tries left/)
+    await expect(los.verifyOtp(app.id, '000000')).rejects.toThrow(/1 try left/)
+    await expect(los.verifyOtp(app.id, '000000')).rejects.toBeInstanceOf(LosError)
+    expect((await los.getApplication(app.id)).stage).toBe('CANCELLED')
+  })
+
+  it('goes to the bank, then is approved after the bank answers', async () => {
+    const created = await los.createApplication(NEW)
+    const sent = await los.verifyOtp(created.id, created.otp?.demoCode ?? '')
+    expect(sent.stage).toBe('BANK_REVIEW')
+    expect(sent.consent.givenAt).not.toBeNull()
+    later(BANK_DELAY_MS)
+    const app = await los.getApplication(created.id)
+    expect(app.stage).toBe('PRE_APPROVED')
+    expect(app.offer?.loanOfferRef).toMatch(/^LO-EVDB-/)
+  })
+
+  it('rejects an account number ending in 0', async () => {
+    const app = await approved({ ...NEW, accountNumber: '00115161230' })
+    expect(app.stage).toBe('REJECTED')
+    expect(app.status).toBe('REJECTED')
+  })
+
+  it('books the loan after a full QR down payment', async () => {
+    const app = await approved()
+    const qr = await los.chooseDownPayment(app.id, 'QR')
+    expect(qr.stage).toBe('DOWN_PAYMENT_PENDING')
+    expect(qr.downPayment).toMatchObject({ cashPaisa: 0, qrPaisa: app.plan.downPaymentPaisa })
+    await los.simulatePayment(app.id, 'SCANNED')
+    const paid = await los.simulatePayment(app.id, 'PAID')
+    expect(paid.stage).toBe('BOOKING')
+    later(BANK_DELAY_MS)
+    const booked = await los.getApplication(app.id)
+    expect(booked.stage).toBe('BOOKED')
+    expect(booked.status).toBe('APPROVED')
+    expect(booked.booking?.loanAccountNo).toBeTruthy()
+  })
+
+  it('collects cash after the verification payment', async () => {
+    const app = await approved()
+    const chosen = await los.chooseDownPayment(app.id, 'CASH')
+    expect(chosen.downPayment?.qrPaisa).toBe(chosen.rules.verifyPaisa)
+    const paid = await los.simulatePayment(app.id, 'PAID')
+    expect(paid.stage).toBe('CASH_PENDING')
+    await expect(los.confirmCash(app.id, ' ')).rejects.toThrow(/receipt/)
+    const confirmed = await los.confirmCash(app.id, 'R-1204')
+    expect(confirmed.stage).toBe('BOOKING')
+    expect(confirmed.downPayment?.cashReceiptNo).toBe('R-1204')
+  })
+
+  it('limits the cash part of a split payment', async () => {
+    const app = await approved()
+    const max = app.plan.downPaymentPaisa - app.rules.minQrPaisa
+    await expect(los.chooseDownPayment(app.id, 'CASH_AND_QR', max + 100)).rejects.toThrow(
+      /too little/,
+    )
+    const split = await los.chooseDownPayment(app.id, 'CASH_AND_QR', 500_000)
+    expect(split.downPayment).toMatchObject({ cashPaisa: 500_000 })
+  })
+
+  it('refuses a payment from another account and lets the store make a new QR', async () => {
+    const app = await approved()
+    await los.chooseDownPayment(app.id, 'QR')
+    const refused = await los.simulatePayment(app.id, 'PAID_OTHER_ACCOUNT')
+    expect(refused.qr?.status).toBe('FAILED')
+    expect(refused.qr?.failureText).toMatch(/refunded/)
+    const fresh = await los.newQr(app.id)
+    expect(fresh.qr?.status).toBe('WAITING')
+  })
+
+  it('expires an unpaid QR after five minutes', async () => {
+    const app = await approved()
+    await los.chooseDownPayment(app.id, 'QR')
+    later(5 * 60 * 1000)
+    expect((await los.getApplication(app.id)).qr?.status).toBe('EXPIRED')
+    await expect(los.simulatePayment(app.id, 'PAID')).rejects.toThrow(/can’t be paid/)
+  })
+
+  it('can be cancelled while in progress, but not once booked', async () => {
+    const app = await approved()
+    const cancelled = await los.cancel(app.id)
+    expect(cancelled.stage).toBe('CANCELLED')
+    await expect(los.cancel(app.id)).rejects.toThrow(/moved on/)
+  })
+})
+
+describe('reports', () => {
+  it('lists newest first, with search, status and pages', async () => {
+    const all = await los.listApplications({ pageSize: 5 })
+    expect(all.total).toBe(12)
+    expect(all.items).toHaveLength(5)
+    const times = all.items.map((i) => i.createdAt)
+    expect([...times].sort().reverse()).toEqual(times)
+
+    const page3 = await los.listApplications({ pageSize: 5, page: 3 })
+    expect(page3.items).toHaveLength(2)
+
+    const rejected = await los.listApplications({ status: 'REJECTED' })
+    expect(rejected.items.every((i) => i.status === 'REJECTED')).toBe(true)
+
+    const found = await los.listApplications({ q: 'anita' })
+    expect(found.items.map((i) => i.accountName)).toEqual(['Anita Gurung'])
+  })
+
+  it('counts a new application on the dashboard', async () => {
+    const before = await los.summary()
+    await los.createApplication(NEW)
+    const after = await los.summary()
+    expect(after.today.started).toBe(before.today.started + 1)
+    expect(after.today.inProgress).toBe(before.today.inProgress + 1)
+    expect(after.recent[0]?.accountName).toBe('Ram Bahadur Thapa')
+  })
+})

@@ -1,0 +1,824 @@
+import { STAGE_LABELS, STAGE_STATUS } from './labels'
+import type {
+  Application,
+  ApplicationList,
+  ApplicationListItem,
+  Bank,
+  Catalog,
+  CloseReason,
+  DownPaymentMode,
+  LoanStats,
+  LoanStatus,
+  LoanSummary,
+  NewApplication,
+  PaymentOutcome,
+  Plan,
+  Product,
+  Quote,
+  Rules,
+  ScheduleItem,
+  Stage,
+} from './types'
+import { bankMismatch, FIELD_NAMES, validateCustomer } from './validation'
+
+/**
+ * A stand-in for the LOS API that runs in the browser, so the whole loan process can be tried
+ * before the dashboard is connected to LOS. Every function has the LOS client's name and returns
+ * the LOS shape. Everything is made up and lives in memory: a reload starts again.
+ *
+ * Demo rules: the code the bank "sends" is shown on screen, the bank answers after a few seconds,
+ * and an account number ending in 0 is rejected.
+ */
+
+/** An error the way the LOS API reports one: status, code, message and field errors */
+export class LosError extends Error {
+  readonly status: number
+  readonly code: string
+  readonly fields: Record<string, string>
+
+  constructor(status: number, message: string, code: string, fields: Record<string, string> = {}) {
+    super(message)
+    this.name = 'LosError'
+    this.status = status
+    this.code = code
+    this.fields = fields
+  }
+}
+
+// --- Clock and delay (tests replace them) ----------------------------------------------------
+
+let clock = () => Date.now()
+let delayMs = 250
+
+/** For tests: a fixed clock and no network delay */
+export function configureSampleLos(options: { now?: () => number; delayMs?: number }) {
+  if (options.now) clock = options.now
+  if (options.delayMs !== undefined) delayMs = options.delayMs
+}
+
+/** Like a network call: the answer is read after the wait, so calls finish in the order made */
+const respond = <T>(work: () => T) =>
+  new Promise<T>((resolve, reject) => {
+    setTimeout(() => {
+      try {
+        resolve(work())
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    }, delayMs)
+  })
+
+const iso = (ms: number) => new Date(ms).toISOString()
+const SECOND = 1000
+const MINUTE = 60 * SECOND
+const DAY = 24 * 60 * MINUTE
+
+/** How long the demo bank takes to decide, and to book the loan */
+export const BANK_DELAY_MS = 3 * SECOND
+const OTP_RESEND_WAIT_MS = 30 * SECOND
+const OTP_VALID_MS = 5 * MINUTE
+const OFFER_VALID_MS = DAY
+
+// --- Catalog -----------------------------------------------------------------------------------
+
+const RULES: Rules = {
+  minQrPaisa: 50_000,
+  verifyPaisa: 1_000,
+  qrExpirySec: 300,
+  otpLength: 6,
+}
+
+const BANKS: Bank[] = [
+  {
+    id: 'bank-everest',
+    code: 'EVDB',
+    name: 'Everest Demo Bank',
+    shortName: 'EV',
+    isMock: true,
+    tenures: [3, 6, 9, 12],
+    minLoanPaisa: 1_000_000,
+    maxLoanPaisa: null,
+  },
+  {
+    id: 'bank-annapurna',
+    code: 'ANDB',
+    name: 'Annapurna Demo Bank',
+    shortName: 'AN',
+    isMock: true,
+    tenures: [3, 6, 12],
+    minLoanPaisa: null,
+    maxLoanPaisa: 15_000_000,
+  },
+  {
+    id: 'bank-sagarmatha',
+    code: 'SGDB',
+    name: 'Sagarmatha Demo Bank',
+    shortName: 'SG',
+    isMock: true,
+    tenures: [],
+    minLoanPaisa: 2_000_000,
+    maxLoanPaisa: null,
+  },
+]
+
+const CATEGORIES = [
+  { slug: 'mobiles', name: 'Mobile phones' },
+  { slug: 'tv', name: 'Televisions' },
+  { slug: 'appliances', name: 'Home appliances' },
+]
+
+const TENURES = [3, 6, 9, 12]
+const FINANCE_BPS = 8000
+
+/** The bank finances a share of the price in whole rupees; instalments are whole rupees too */
+export function planFor(mrpPaisa: number, financeBps: number, tenure: number): Plan {
+  const loanPaisa = Math.round((mrpPaisa * financeBps) / 10_000 / 100) * 100
+  const emiPaisa = Math.floor(loanPaisa / tenure / 100) * 100
+  return {
+    tenure,
+    loanPaisa,
+    downPaymentPaisa: mrpPaisa - loanPaisa,
+    emiPaisa,
+    lastEmiPaisa: loanPaisa - emiPaisa * (tenure - 1),
+  }
+}
+
+function product(
+  id: string,
+  name: string,
+  brand: string,
+  categorySlug: string,
+  mrpRupees: number,
+): Product {
+  const mrpPaisa = mrpRupees * 100
+  return {
+    id,
+    sku: id.toUpperCase(),
+    name,
+    brand,
+    categorySlug,
+    categoryName: CATEGORIES.find((c) => c.slug === categorySlug)?.name ?? categorySlug,
+    mrpPaisa,
+    financeBps: FINANCE_BPS,
+    plans: TENURES.map((t) => planFor(mrpPaisa, FINANCE_BPS, t)),
+  }
+}
+
+const PRODUCTS: Product[] = [
+  product('sm-a56', 'Samsung Galaxy A56 (8/256)', 'Samsung', 'mobiles', 69_999),
+  product('ip-16', 'Apple iPhone 16 (128 GB)', 'Apple', 'mobiles', 187_499),
+  product('rm-n14', 'Redmi Note 14 Pro (8/256)', 'Xiaomi', 'mobiles', 44_999),
+  product('lg-55uhd', 'LG 55" UHD Smart TV', 'LG', 'tv', 112_499),
+  product('sm-43fhd', 'Samsung 43" Full HD Smart TV', 'Samsung', 'tv', 52_999),
+  product('wp-265', 'Whirlpool 265 L Refrigerator', 'Whirlpool', 'appliances', 78_124),
+  product('dk-15ac', 'Daikin 1.5 Ton Inverter AC', 'Daikin', 'appliances', 118_749),
+  product('lg-8wm', 'LG 8 kg Front Load Washer', 'LG', 'appliances', 89_999),
+]
+
+const STORE = { id: 'store-demo', code: 'ST-001', name: 'Example Electronics, New Road' }
+
+const CONSENT =
+  'I apply for a 0% EMI loan from the bank named above for this purchase, agree to its terms, ' +
+  'and allow the monthly instalments to be debited from my account.'
+
+/** Due dates every 30 days from the start, in AD */
+function scheduleFor(plan: Plan, startMs: number): ScheduleItem[] {
+  return Array.from({ length: plan.tenure }, (_, i) => ({
+    seq: i + 1,
+    dueDate: iso(startMs + (i + 1) * 30 * DAY).slice(0, 10),
+    amountPaisa: i === plan.tenure - 1 ? plan.lastEmiPaisa : plan.emiPaisa,
+  }))
+}
+
+// --- Store ---------------------------------------------------------------------------------------
+
+/** One application as the sample server keeps it: the public shape plus private bits */
+interface StoredApplication {
+  app: Omit<Application, 'stageLabel' | 'status' | 'serverTime' | 'updatedAt'> & {
+    updatedAt: number
+  }
+  accountNumber: string
+  mobile: string
+  otpCode: string
+  /** When the bank answers (BANK_REVIEW) or finishes booking (BOOKING) */
+  dueAt: number | null
+}
+
+let records = new Map<string, StoredApplication>()
+let nextReference = 240_600
+let nextId = 1
+
+const mask = {
+  account: (n: string) => `•••• ${n.slice(-4)}`,
+  mobile: (m: string) => `${m.slice(0, 2)}XXXXX${m.slice(-3)}`,
+}
+
+function otpCode() {
+  return String(Math.floor(100_000 + Math.random() * 900_000))
+}
+
+function publicOf(r: StoredApplication): Application {
+  const { app } = r
+  return structuredClone({
+    ...app,
+    stageLabel: STAGE_LABELS[app.stage],
+    status: STAGE_STATUS[app.stage],
+    updatedAt: iso(app.updatedAt),
+    serverTime: iso(clock()),
+  })
+}
+
+function listItemOf(r: StoredApplication): ApplicationListItem {
+  const { app } = r
+  return {
+    id: app.id,
+    reference: app.reference,
+    createdAt: app.createdAt,
+    stage: app.stage,
+    stageLabel: STAGE_LABELS[app.stage],
+    status: STAGE_STATUS[app.stage],
+    storeName: app.store.name,
+    productName: app.product.name,
+    bank: { code: app.bank.code, name: app.bank.name, shortName: app.bank.shortName },
+    accountName: app.customer.accountName,
+    mobileMasked: app.customer.mobileMasked,
+    tenure: app.plan.tenure,
+    emiPaisa: app.plan.emiPaisa,
+    loanPaisa: app.plan.loanPaisa,
+    mrpPaisa: app.plan.mrpPaisa,
+    loanOfferRef: app.offer?.loanOfferRef ?? null,
+  }
+}
+
+function setStage(r: StoredApplication, stage: Stage) {
+  r.app.stage = stage
+  r.app.updatedAt = clock()
+}
+
+function close(
+  r: StoredApplication,
+  stage: 'REJECTED' | 'CANCELLED',
+  reason: CloseReason,
+  text: string,
+) {
+  setStage(r, stage)
+  r.app.closeReason = reason
+  r.app.closeReasonText = text
+  r.dueAt = null
+  if (r.app.qr && (r.app.qr.status === 'WAITING' || r.app.qr.status === 'SCANNED')) {
+    r.app.qr.status = 'CANCELLED'
+  }
+}
+
+/** Moves that happen with time, applied whenever an application is read (like the server) */
+function advance(r: StoredApplication) {
+  const now = clock()
+  const { app } = r
+  if (app.stage === 'BANK_REVIEW' && r.dueAt !== null && now >= r.dueAt) {
+    if (r.accountNumber.endsWith('0')) {
+      close(r, 'REJECTED', 'BANK_REJECTED', 'The bank did not approve the loan.')
+      app.bankMessage = 'The customer does not meet the bank’s lending criteria.'
+    } else {
+      setStage(r, 'PRE_APPROVED')
+      r.dueAt = null
+      app.offer = {
+        loanOfferRef: `LO-${app.bank.code}-${app.reference.slice(3)}`,
+        expiresAt: iso(now + OFFER_VALID_MS),
+        decidedAt: iso(now),
+      }
+    }
+  }
+  if (app.stage === 'DOWN_PAYMENT_PENDING' && app.qr) {
+    const open = app.qr.status === 'WAITING' || app.qr.status === 'SCANNED'
+    if (open && now >= Date.parse(app.qr.expiresAt)) app.qr.status = 'EXPIRED'
+  }
+  if (app.stage === 'BOOKING' && r.dueAt !== null && now >= r.dueAt) {
+    setStage(r, 'BOOKED')
+    r.dueAt = null
+    app.booking = {
+      loanAccountNo: `${app.bank.code}-LN-${app.reference.slice(3)}`,
+      bookedAt: iso(now),
+    }
+  }
+}
+
+function find(id: string) {
+  const r = records.get(id)
+  if (!r) throw new LosError(404, 'This application doesn’t exist.', 'NOT_FOUND')
+  advance(r)
+  return r
+}
+
+function expectStage(r: StoredApplication, ...stages: Stage[]) {
+  if (!stages.includes(r.app.stage)) {
+    throw new LosError(
+      409,
+      `This application has moved on (${STAGE_LABELS[r.app.stage].toLowerCase()}). The screen has been refreshed.`,
+      'WRONG_STAGE',
+    )
+  }
+}
+
+function newQr(r: StoredApplication) {
+  const dp = r.app.downPayment
+  if (!dp) return
+  const now = clock()
+  r.app.qr = {
+    qrRef: `QR-${r.app.reference.slice(3)}-${String(now).slice(-6)}`,
+    purpose: dp.mode === 'CASH' ? 'ACCOUNT_VERIFICATION' : 'DOWN_PAYMENT',
+    amountPaisa: dp.qrPaisa,
+    status: 'WAITING',
+    expiresAt: iso(now + RULES.qrExpirySec * SECOND),
+    scannedAt: null,
+    paidAt: null,
+    failureReason: null,
+    failureText: null,
+  }
+}
+
+function create(input: NewApplication, createdAtMs: number): StoredApplication {
+  const errors = validateCustomer(input)
+  const fieldErrors = Object.fromEntries(Object.entries(errors).filter(([, v]) => v))
+  if (Object.keys(fieldErrors).length) {
+    const names = Object.keys(fieldErrors).map((k) => FIELD_NAMES[k as keyof typeof FIELD_NAMES])
+    throw new LosError(400, `Check the ${names.join(', ')}.`, 'VALIDATION', fieldErrors)
+  }
+  const p = PRODUCTS.find((x) => x.id === input.productId)
+  const plan = p?.plans.find((x) => x.tenure === input.tenure)
+  if (!p || !plan) throw new LosError(400, 'Choose a product and plan.', 'VALIDATION')
+  const bank =
+    BANKS.find((b) => b.id === input.bankId) ??
+    (input.bank && {
+      id: input.bank.id,
+      code: input.bank.code,
+      name: input.bank.name,
+      shortName: input.bank.name
+        .split(/\s+/)
+        .map((w) => w[0])
+        .join('')
+        .slice(0, 3)
+        .toUpperCase(),
+      isMock: false,
+    })
+  if (!bank) throw new LosError(400, 'Choose a bank.', 'VALIDATION', { bankId: 'Choose a bank.' })
+  const unfit = bankMismatch(bank, plan)
+  if (unfit) throw new LosError(400, unfit, 'BANK_RULES', { bankId: unfit })
+
+  const id = `sample-${nextId++}`
+  const reference = `LA-${nextReference++}`
+  const code = otpCode()
+  const record: StoredApplication = {
+    accountNumber: input.accountNumber,
+    mobile: input.mobile,
+    otpCode: code,
+    dueAt: null,
+    app: {
+      id,
+      reference,
+      stage: 'OTP_SENT',
+      closeReason: null,
+      closeReasonText: null,
+      bankMessage: null,
+      createdAt: iso(createdAtMs),
+      updatedAt: createdAtMs,
+      store: STORE,
+      product: { id: p.id, name: p.name },
+      bank,
+      customer: {
+        accountName: input.accountName.trim(),
+        accountNoMasked: mask.account(input.accountNumber),
+        mobileMasked: mask.mobile(input.mobile),
+      },
+      plan: { ...plan, mrpPaisa: p.mrpPaisa, financeBps: p.financeBps },
+      instalments: scheduleFor(plan, createdAtMs),
+      otp: {
+        length: RULES.otpLength,
+        sentAt: iso(createdAtMs),
+        resendAvailableAt: iso(createdAtMs + OTP_RESEND_WAIT_MS),
+        resendsLeft: 2,
+        attemptsLeft: 3,
+        expiresAt: iso(createdAtMs + OTP_VALID_MS),
+        demoCode: bank.isMock ? code : null,
+      },
+      consent: { text: CONSENT, givenAt: null },
+      offer: null,
+      downPayment: null,
+      qr: null,
+      booking: null,
+      rules: RULES,
+      mockTools: bank.isMock,
+    },
+  }
+  records.set(id, record)
+  return record
+}
+
+// --- Seed data -----------------------------------------------------------------------------------
+
+/** Finished and part-way applications over the last 30 days, so every screen has something */
+function seed() {
+  records = new Map()
+  nextReference = 240_600
+  nextId = 1
+  const now = clock()
+  const people: [string, string, string][] = [
+    ['Sita Sharma', '00115161234', '9841234521'],
+    ['Ram Bahadur Thapa', '00228374651', '9851023344'],
+    ['Anita Gurung', '01937465821', '9803456712'],
+    ['Bikash Rai', '00563728190', '9812345670'],
+    ['Pooja Shrestha', '00987123451', '9846677889'],
+    ['Suman Karki', '00456123789', '9861122334'],
+    ['Gita Adhikari', '00321654987', '9845566778'],
+    ['Hari Prasad Joshi', '00741852963', '9818899001'],
+    ['Kabita Magar', '00852963741', '9849988776'],
+    ['Nabin Tamang', '00369258147', '9807766554'],
+    ['Sarita Poudel', '00147258369', '9865544332'],
+    ['Dipesh Bhandari', '00258369147', '9842211009'],
+  ]
+  const plan: [string, number, string, Stage, number][] = [
+    // product, tenure, bank, final stage, minutes ago
+    ['sm-a56', 12, 'bank-everest', 'BOOKED', 40],
+    ['lg-55uhd', 6, 'bank-annapurna', 'BOOKED', 95],
+    ['wp-265', 9, 'bank-everest', 'BOOKED', 60 * 26],
+    ['ip-16', 12, 'bank-sagarmatha', 'REJECTED', 60 * 27],
+    ['dk-15ac', 6, 'bank-everest', 'CANCELLED', 60 * 50],
+    ['rm-n14', 3, 'bank-annapurna', 'BOOKED', 60 * 24 * 4],
+    ['sm-43fhd', 6, 'bank-everest', 'BOOKED', 60 * 24 * 7],
+    ['lg-8wm', 12, 'bank-sagarmatha', 'BOOKED', 60 * 24 * 11],
+    ['sm-a56', 6, 'bank-annapurna', 'REJECTED', 60 * 24 * 15],
+    ['wp-265', 12, 'bank-everest', 'BOOKED', 60 * 24 * 21],
+    ['lg-55uhd', 12, 'bank-sagarmatha', 'PRE_APPROVED', 25],
+    ['rm-n14', 6, 'bank-everest', 'OTP_SENT', 4],
+  ]
+  plan.forEach(([productId, tenure, bankId, stage, minutesAgo], i) => {
+    const person = people[i]
+    if (!person) return
+    const [accountName, accountNumber, mobile] = person
+    const at = now - minutesAgo * MINUTE
+    const r = create({ productId, tenure, bankId, accountName, accountNumber, mobile }, at)
+    const { app } = r
+    if (stage === 'OTP_SENT') return
+    app.consent.givenAt = iso(at + MINUTE)
+    if (stage === 'REJECTED') {
+      close(r, 'REJECTED', 'BANK_REJECTED', 'The bank did not approve the loan.')
+      app.bankMessage = 'The customer does not meet the bank’s lending criteria.'
+      app.updatedAt = at + 2 * MINUTE
+      return
+    }
+    if (stage === 'CANCELLED') {
+      close(r, 'CANCELLED', 'CANCELLED_BY_STORE', 'The store cancelled the application.')
+      app.updatedAt = at + 3 * MINUTE
+      return
+    }
+    app.offer = {
+      loanOfferRef: `LO-${app.bank.code}-${app.reference.slice(3)}`,
+      expiresAt: iso(stage === 'PRE_APPROVED' ? now + OFFER_VALID_MS : at + OFFER_VALID_MS),
+      decidedAt: iso(at + 2 * MINUTE),
+    }
+    if (stage === 'PRE_APPROVED') {
+      setStage(r, 'PRE_APPROVED')
+      return
+    }
+    app.downPayment = {
+      mode: 'QR',
+      cashPaisa: 0,
+      qrPaisa: app.plan.downPaymentPaisa,
+      qrPaidAt: iso(at + 5 * MINUTE),
+      cashReceiptNo: null,
+      cashConfirmedAt: null,
+    }
+    app.booking = {
+      loanAccountNo: `${app.bank.code}-LN-${app.reference.slice(3)}`,
+      bookedAt: iso(at + 6 * MINUTE),
+    }
+    app.stage = 'BOOKED'
+    app.updatedAt = at + 6 * MINUTE
+  })
+}
+
+/** For tests and "start again": a fresh set of sample applications */
+export function resetSampleLos() {
+  seed()
+}
+
+seed()
+
+// --- Reports -------------------------------------------------------------------------------------
+
+function statsSince(fromMs: number): LoanStats {
+  const stats: LoanStats = {
+    started: 0,
+    inProgress: 0,
+    booked: 0,
+    rejected: 0,
+    cancelled: 0,
+    bookedLoanPaisa: 0,
+    bookedSalesPaisa: 0,
+  }
+  for (const r of records.values()) {
+    if (Date.parse(r.app.createdAt) < fromMs) continue
+    advance(r)
+    const status = STAGE_STATUS[r.app.stage]
+    stats.started++
+    if (status === 'DRAFT' || status === 'APPLIED') stats.inProgress++
+    if (status === 'APPROVED') {
+      stats.booked++
+      stats.bookedLoanPaisa += r.app.plan.loanPaisa
+      stats.bookedSalesPaisa += r.app.plan.mrpPaisa
+    }
+    if (status === 'REJECTED') stats.rejected++
+    if (status === 'CANCELLED') stats.cancelled++
+  }
+  return stats
+}
+
+/** Midnight today in Nepal Time (UTC+5:45), as the LOS reports count days */
+function startOfNepalDay(ms: number) {
+  const offset = (5 * 60 + 45) * MINUTE
+  return Math.floor((ms + offset) / DAY) * DAY - offset
+}
+
+const newestFirst = (a: StoredApplication, b: StoredApplication) =>
+  b.app.createdAt.localeCompare(a.app.createdAt)
+
+// --- The API -------------------------------------------------------------------------------------
+
+export const sampleLos = {
+  catalog: (): Promise<Catalog> =>
+    respond(() =>
+      structuredClone({
+        categories: CATEGORIES,
+        brands: [...new Set(PRODUCTS.map((p) => p.brand))].sort(),
+        products: PRODUCTS,
+        banks: BANKS,
+        rules: RULES,
+      }),
+    ),
+
+  quote: (productId: string, tenure: number): Promise<Quote> =>
+    respond(() => {
+      const p = PRODUCTS.find((x) => x.id === productId)
+      const plan = p?.plans.find((x) => x.tenure === tenure)
+      if (!p || !plan) throw new LosError(404, 'This plan isn’t available.', 'NOT_FOUND')
+      return {
+        productId,
+        mrpPaisa: p.mrpPaisa,
+        financeBps: p.financeBps,
+        plan,
+        schedule: scheduleFor(plan, clock()),
+      }
+    }),
+
+  createApplication: (input: NewApplication): Promise<Application> =>
+    respond(() => publicOf(create(input, clock()))),
+
+  getApplication: (id: string): Promise<Application> => respond(() => publicOf(find(id))),
+
+  resendOtp: (id: string): Promise<Application> =>
+    respond(() => {
+      const r = find(id)
+      expectStage(r, 'OTP_SENT')
+      const otp = r.app.otp
+      const now = clock()
+      if (!otp || otp.resendsLeft <= 0) {
+        throw new LosError(409, 'The code can’t be sent again.', 'OTP_RESEND_LIMIT')
+      }
+      if (now < Date.parse(otp.resendAvailableAt)) {
+        throw new LosError(429, 'Wait a little before sending the code again.', 'OTP_TOO_SOON')
+      }
+      r.otpCode = otpCode()
+      otp.resendsLeft--
+      otp.attemptsLeft = 3
+      otp.sentAt = iso(now)
+      otp.resendAvailableAt = iso(now + OTP_RESEND_WAIT_MS)
+      otp.expiresAt = iso(now + OTP_VALID_MS)
+      otp.demoCode = r.app.mockTools ? r.otpCode : null
+      r.app.updatedAt = now
+      return publicOf(r)
+    }),
+
+  verifyOtp: (id: string, code: string): Promise<Application> =>
+    respond(() => {
+      const r = find(id)
+      expectStage(r, 'OTP_SENT')
+      const otp = r.app.otp
+      const now = clock()
+      if (!otp) throw new LosError(409, 'No code was sent.', 'WRONG_STAGE')
+      if (now >= Date.parse(otp.expiresAt)) {
+        throw new LosError(410, 'The code has expired. Send a new code.', 'OTP_EXPIRED')
+      }
+      if (code !== r.otpCode) {
+        otp.attemptsLeft--
+        if (otp.attemptsLeft <= 0) {
+          close(
+            r,
+            'CANCELLED',
+            'OTP_ATTEMPTS',
+            'The code was entered wrongly too many times, so the application was closed.',
+          )
+          throw new LosError(
+            409,
+            'Wrong code entered too many times. The application is closed.',
+            'OTP_LOCKED',
+          )
+        }
+        throw new LosError(
+          400,
+          `That code isn’t right. ${otp.attemptsLeft} ${otp.attemptsLeft === 1 ? 'try' : 'tries'} left.`,
+          'OTP_WRONG',
+        )
+      }
+      r.app.consent.givenAt = iso(now)
+      r.app.otp = null
+      setStage(r, 'BANK_REVIEW')
+      r.dueAt = now + BANK_DELAY_MS
+      return publicOf(r)
+    }),
+
+  chooseDownPayment: (id: string, mode: DownPaymentMode, cashPaisa?: number) =>
+    respond((): Application => {
+      const r = find(id)
+      expectStage(r, 'PRE_APPROVED')
+      const dp = r.app.plan.downPaymentPaisa
+      let cash = 0
+      if (mode === 'CASH') cash = dp - RULES.verifyPaisa
+      if (mode === 'CASH_AND_QR') {
+        const max = dp - RULES.minQrPaisa
+        if (cashPaisa === undefined || !Number.isInteger(cashPaisa) || cashPaisa < 100) {
+          throw new LosError(400, 'Enter at least Rs. 1.00 in cash.', 'VALIDATION')
+        }
+        if (cashPaisa > max) {
+          throw new LosError(
+            400,
+            'That leaves too little for the mobile banking part.',
+            'VALIDATION',
+          )
+        }
+        cash = cashPaisa
+      }
+      r.app.downPayment = {
+        mode,
+        cashPaisa: cash,
+        qrPaisa: dp - cash,
+        qrPaidAt: null,
+        cashReceiptNo: null,
+        cashConfirmedAt: null,
+      }
+      newQr(r)
+      setStage(r, 'DOWN_PAYMENT_PENDING')
+      return publicOf(r)
+    }),
+
+  changeDownPayment: (id: string): Promise<Application> =>
+    respond(() => {
+      const r = find(id)
+      expectStage(r, 'DOWN_PAYMENT_PENDING')
+      if (r.app.qr?.status === 'PAID') {
+        throw new LosError(409, 'The QR is already paid.', 'QR_PAID')
+      }
+      if (r.app.qr) r.app.qr.status = 'CANCELLED'
+      r.app.downPayment = null
+      r.app.qr = null
+      setStage(r, 'PRE_APPROVED')
+      return publicOf(r)
+    }),
+
+  newQr: (id: string): Promise<Application> =>
+    respond(() => {
+      const r = find(id)
+      expectStage(r, 'DOWN_PAYMENT_PENDING')
+      const qr = r.app.qr
+      const live =
+        qr &&
+        (qr.status === 'WAITING' || qr.status === 'SCANNED') &&
+        clock() < Date.parse(qr.expiresAt)
+      if (qr?.status === 'PAID') throw new LosError(409, 'The QR is already paid.', 'QR_PAID')
+      if (live) throw new LosError(409, 'The current QR can still be used.', 'QR_LIVE')
+      newQr(r)
+      r.app.updatedAt = clock()
+      return publicOf(r)
+    }),
+
+  simulatePayment: (id: string, outcome: PaymentOutcome): Promise<Application> =>
+    respond(() => {
+      const r = find(id)
+      expectStage(r, 'DOWN_PAYMENT_PENDING')
+      const qr = r.app.qr
+      const dp = r.app.downPayment
+      if (!qr || !dp || !(qr.status === 'WAITING' || qr.status === 'SCANNED')) {
+        throw new LosError(409, 'This QR can’t be paid any more.', 'QR_CLOSED')
+      }
+      const now = clock()
+      if (outcome === 'SCANNED') {
+        qr.status = 'SCANNED'
+        qr.scannedAt = iso(now)
+      } else if (outcome === 'PAID') {
+        qr.status = 'PAID'
+        qr.paidAt = iso(now)
+        dp.qrPaidAt = iso(now)
+        if (dp.cashPaisa > 0) {
+          setStage(r, 'CASH_PENDING')
+        } else {
+          setStage(r, 'BOOKING')
+          r.dueAt = now + BANK_DELAY_MS
+        }
+      } else {
+        qr.status = 'FAILED'
+        qr.failureReason = outcome === 'PAID_OTHER_ACCOUNT' ? 'OTHER_ACCOUNT' : 'FAILED'
+        qr.failureText =
+          outcome === 'PAID_OTHER_ACCOUNT'
+            ? `The payment came from another account, so it will be refunded. Create a new QR and pay from account ${r.app.customer.accountNoMasked}.`
+            : 'The payment didn’t go through. Create a new QR and try again.'
+      }
+      r.app.updatedAt = now
+      return publicOf(r)
+    }),
+
+  confirmCash: (id: string, receiptNo: string): Promise<Application> =>
+    respond(() => {
+      const r = find(id)
+      expectStage(r, 'CASH_PENDING')
+      const dp = r.app.downPayment
+      if (!dp) throw new LosError(409, 'No down payment was chosen.', 'WRONG_STAGE')
+      if (!receiptNo.trim()) {
+        throw new LosError(400, 'Enter the cash receipt number.', 'VALIDATION', {
+          receiptNo: 'Enter the cash receipt number.',
+        })
+      }
+      const now = clock()
+      dp.cashReceiptNo = receiptNo.trim()
+      dp.cashConfirmedAt = iso(now)
+      setStage(r, 'BOOKING')
+      r.dueAt = now + BANK_DELAY_MS
+      return publicOf(r)
+    }),
+
+  cancel: (
+    id: string,
+    reason: 'CANCELLED_BY_STORE' | 'EDITED_BY_STORE' = 'CANCELLED_BY_STORE',
+  ): Promise<Application> =>
+    respond(() => {
+      const r = find(id)
+      expectStage(
+        r,
+        'OTP_SENT',
+        'BANK_REVIEW',
+        'PRE_APPROVED',
+        'DOWN_PAYMENT_PENDING',
+        'CASH_PENDING',
+      )
+      close(
+        r,
+        'CANCELLED',
+        reason,
+        reason === 'EDITED_BY_STORE'
+          ? 'The store changed the details and started again.'
+          : 'The store cancelled the application.',
+      )
+      return publicOf(r)
+    }),
+
+  listApplications: (params: {
+    q?: string
+    status?: LoanStatus
+    page?: number
+    pageSize?: number
+  }): Promise<ApplicationList> =>
+    respond(() => {
+      const q = params.q?.trim().toLowerCase() ?? ''
+      const page = Math.max(1, params.page ?? 1)
+      const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20))
+      for (const r of records.values()) advance(r)
+      const rows = [...records.values()]
+        .filter((r) => !params.status || STAGE_STATUS[r.app.stage] === params.status)
+        .filter((r) => {
+          if (!q) return true
+          const { app } = r
+          return [
+            app.reference,
+            app.product.name,
+            app.customer.accountName,
+            app.bank.name,
+            app.bank.code,
+            r.mobile,
+          ].some((v) => v.toLowerCase().includes(q))
+        })
+        .sort(newestFirst)
+      return {
+        items: rows.slice((page - 1) * pageSize, page * pageSize).map(listItemOf),
+        total: rows.length,
+        page,
+        pageSize,
+      }
+    }),
+
+  summary: (): Promise<LoanSummary> =>
+    respond(() => {
+      const now = clock()
+      return {
+        today: statsSince(startOfNepalDay(now)),
+        last30Days: statsSince(startOfNepalDay(now) - 29 * DAY),
+        recent: [...records.values()].sort(newestFirst).slice(0, 5).map(listItemOf),
+      }
+    }),
+}

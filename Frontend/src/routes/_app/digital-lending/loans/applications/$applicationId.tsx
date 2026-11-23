@@ -1,0 +1,71 @@
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { CircleAlert } from 'lucide-react'
+import { Page } from '@/components/layout/page'
+import { Badge } from '@/components/ui/badge'
+import { buttonVariants } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { EmptyState } from '@/components/ui/table'
+import {
+  applicationQueryOptions,
+  ApplicationSteps,
+  STAGE_HEADINGS,
+  useLoanAction,
+} from '@/features/loans'
+
+export const Route = createFileRoute('/_app/digital-lending/loans/applications/$applicationId')({
+  component: ApplicationPage,
+})
+
+/** One application, from the customer's code to the receipt. The screen follows its stage. */
+function ApplicationPage() {
+  const { applicationId } = Route.useParams()
+  const { data: app, error, isPending, refetch } = useQuery(applicationQueryOptions(applicationId))
+  const run = useLoanAction()
+
+  if (isPending) {
+    return (
+      <Page title="Loan application" panel={false}>
+        <Skeleton className="h-80 w-full" />
+      </Page>
+    )
+  }
+
+  if (!app) {
+    return (
+      <Page title="Loan application">
+        <EmptyState
+          icon={<CircleAlert />}
+          title="Couldn't open this application"
+          description={
+            error instanceof Error ? error.message : 'Check your connection, then try again.'
+          }
+          action={
+            <Link
+              to="/digital-lending/loans/applications"
+              className={buttonVariants({ variant: 'outline' })}
+            >
+              Back to applications
+            </Link>
+          }
+        />
+      </Page>
+    )
+  }
+
+  const heading = STAGE_HEADINGS[app.stage]
+  return (
+    <Page
+      title={heading.title}
+      bandAside={<Badge tone="brand">{app.reference}</Badge>}
+      panel={false}
+    >
+      {error && (
+        <p role="alert" className="rounded-md bg-warning-soft px-4 py-2 text-sm text-warning">
+          Couldn&apos;t refresh: {error.message}
+        </p>
+      )}
+      <ApplicationSteps app={app} run={run} reload={refetch} />
+    </Page>
+  )
+}
