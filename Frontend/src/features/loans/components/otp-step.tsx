@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { loansApi } from '../api'
 import { applicationDraft } from '../draft'
 import { mmss } from '../format'
+import { AuthorizationNote } from './authorization-note'
 import { CodeInput } from './code-input'
 import { Notice, StepCard, StepIcon } from './step-ui'
 import { errorMessage, type StepProps } from './step-props'
@@ -73,12 +74,7 @@ export function OtpStep({ app, run, reload }: StepProps) {
       <StepIcon>
         <ShieldCheck />
       </StepIcon>
-      <h2 className="text-xl font-semibold">Enter the verification code</h2>
-      <p className="text-sm text-muted">
-        {app.bank.name} has sent a {length}-digit code to{' '}
-        <span className="font-semibold text-foreground">{app.customer.mobileMasked}</span>. Ask the
-        customer to read it out.
-      </p>
+      <h2 className="text-xl font-semibold">Enter verification code</h2>
       {otp?.demoCode && (
         <span className="rounded-sm bg-warning-soft px-2 py-1 text-xs font-semibold text-warning">
           Demo bank: the code is {otp.demoCode}
@@ -97,7 +93,7 @@ export function OtpStep({ app, run, reload }: StepProps) {
       {error && <Notice tone="danger">{error}</Notice>}
 
       <Button onClick={() => void verify()} disabled={!complete} loading={busy}>
-        Verify and send to bank
+        Submit and verify
       </Button>
       <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm">
         {otp && otp.resendsLeft > 0 ? (
@@ -121,12 +117,10 @@ export function OtpStep({ app, run, reload }: StepProps) {
           Edit details
         </button>
       </div>
-      <p className="mt-2 border-t border-rule pt-3 text-xs text-muted">
-        <span className="font-semibold text-foreground">
-          By reading out the code, the customer agrees:
-        </span>{' '}
-        {app.consent.text}
-      </p>
+      <AuthorizationNote
+        customerName={app.customer.accountName}
+        fallbackMerchant={app.store.name}
+      />
     </StepCard>
   )
 }

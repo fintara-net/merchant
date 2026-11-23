@@ -7,6 +7,7 @@ import { Page } from '@/components/layout/page'
 import { Button, buttonVariants } from '@/components/ui/button'
 import {
   applicationDraft,
+  AuthorizationNote,
   CodeInput,
   confirmLoan,
   loanRequestSent,
@@ -97,12 +98,7 @@ function CodeSentPage() {
           <StepIcon>
             <MessageSquareText />
           </StepIcon>
-          <h2 className="text-xl font-semibold">Enter the customer&apos;s code</h2>
-          <p className="text-sm">
-            {sent.bankName} texted a 6-digit code to the mobile ending in{' '}
-            <span className="font-semibold tabular-nums">{sent.mobileEnd}</span>. Ask the customer
-            to read it out.
-          </p>
+          <h2 className="text-xl font-semibold">Enter verification code</h2>
           <CodeInput
             digits={digits}
             onChange={(next) => {
@@ -114,7 +110,7 @@ function CodeSentPage() {
           />
           {error && <Notice tone="danger">{error}</Notice>}
           <Button onClick={() => void confirm()} disabled={!complete} loading={busy}>
-            Confirm code
+            Submit and verify
           </Button>
           <Receipt
             rows={[
@@ -127,6 +123,7 @@ function CodeSentPage() {
               { label: 'Plan', value: `${sent.tenure} × ${rs(sent.emiPaisa)}` },
             ]}
           />
+          <AuthorizationNote customerName={sent.accountName} fallbackMerchant="the merchant" />
         </StepCard>
       ) : (
         <StepCard narrow>
