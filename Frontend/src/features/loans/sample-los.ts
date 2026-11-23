@@ -83,7 +83,8 @@ const OFFER_VALID_MS = DAY
 
 const RULES: Rules = {
   minQrPaisa: 50_000,
-  verifyPaisa: 1_000,
+  /** Full cash: Rs 1 is paid by QR from the customer's own account to verify it, the rest in cash */
+  verifyPaisa: 100,
   qrExpirySec: 300,
   otpLength: 6,
 }

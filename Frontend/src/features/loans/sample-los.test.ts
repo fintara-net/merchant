@@ -131,7 +131,8 @@ describe('the loan process', () => {
   it('collects cash after the verification payment', async () => {
     const app = await approved()
     const chosen = await los.chooseDownPayment(app.id, 'CASH')
-    expect(chosen.downPayment?.qrPaisa).toBe(chosen.rules.verifyPaisa)
+    expect(chosen.downPayment?.qrPaisa).toBe(100) // Rs 1 by QR, the rest in cash
+    expect(chosen.downPayment?.cashPaisa).toBe(app.plan.downPaymentPaisa - 100)
     const paid = await los.simulatePayment(app.id, 'PAID')
     expect(paid.stage).toBe('CASH_PENDING')
     await expect(los.confirmCash(app.id, ' ')).rejects.toThrow(/receipt/)
