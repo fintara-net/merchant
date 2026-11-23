@@ -1,10 +1,11 @@
-import { BadgeCheck } from 'lucide-react'
-import { useState } from 'react'
+import { BadgeCheck, Smartphone } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
 import { IMEI_PATTERN, verifyImei } from '../api'
 import { rs } from '../format'
 import type { Application } from '../types'
+import { BankBadge } from './bank-badge'
 import { NumberedHeading } from './step-ui'
 
 /** What the store has typed for the handset, and whether it has been verified */
@@ -47,70 +48,98 @@ export function ProductDetails({
     }
   }
 
-  const rows: { label: string; value: string }[] = [
-    { label: 'Product', value: app.product.name },
-    { label: 'MRP', value: rs(plan.mrpPaisa) },
+  const rows: { label: string; value: ReactNode }[] = [
     { label: 'Minimum down payment', value: rs(plan.downPaymentPaisa) },
     { label: 'Loan amount', value: rs(plan.loanPaisa) },
     { label: 'Installments', value: `${plan.tenure} × ${rs(plan.emiPaisa)}` },
-    { label: 'Bank', value: app.bank.name },
+    {
+      label: 'Bank',
+      value: (
+        <span className="inline-flex items-center gap-2">
+          <BankBadge
+            bank={app.bank}
+            className="h-[26px] w-[58px] rounded-md border border-border px-1 py-0.5"
+          />
+          {app.bank.name}
+        </span>
+      ),
+    },
   ]
 
   return (
     <section className="mb-6">
       <NumberedHeading n={4}>Product details</NumberedHeading>
-      <dl className="grid gap-x-6 gap-y-2 rounded-lg border border-border p-4 text-sm sm:grid-cols-2">
-        {rows.map((r) => (
-          <div key={r.label} className="flex items-baseline justify-between gap-4 sm:block">
-            <dt className="text-muted">{r.label}</dt>
-            <dd className="text-right font-medium tabular-nums sm:text-left">{r.value}</dd>
-          </div>
-        ))}
-      </dl>
-
-      <div className="mt-4 max-w-md">
-        <Label htmlFor="imei">IMEI number</Label>
-        <div className="mt-1.5 flex gap-2">
-          <Input
-            id="imei"
-            value={imei.value}
-            inputMode="numeric"
-            maxLength={15}
-            autoComplete="off"
-            placeholder="15 digits, dial *#06# on the phone"
-            aria-invalid={error ? true : undefined}
-            aria-describedby="imei-help"
-            onChange={(e) => {
-              setError(null)
-              onImeiChange({ value: e.target.value.replace(/\D/g, ''), verified: false })
-            }}
-            onKeyDown={(e) => e.key === 'Enter' && void verify()}
-          />
-          {imei.verified ? (
-            <span className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-success px-3 text-sm font-semibold text-white">
-              <BadgeCheck aria-hidden className="size-4" />
-              Verified
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {/* The product on one line, as on the new application page */}
+          <div className="flex items-center gap-4 rounded-md bg-surface-sunken p-4">
+            <span className="grid size-11 shrink-0 place-items-center rounded-md bg-brand-gradient text-white">
+              <Smartphone className="size-5" aria-hidden />
             </span>
-          ) : (
-            <Button
-              className="shrink-0"
-              disabled={!complete}
-              loading={checking}
-              onClick={() => void verify()}
+            <p className="min-w-0 flex-1 truncate font-semibold">{app.product.name}</p>
+            <div className="text-right">
+              <p className="text-xs text-muted">MRP</p>
+              <p className="font-semibold tabular-nums">{rs(plan.mrpPaisa)}</p>
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="imei">IMEI number</Label>
+            <div className="mt-1.5 flex gap-2">
+              <Input
+                id="imei"
+                value={imei.value}
+                inputMode="numeric"
+                maxLength={15}
+                autoComplete="off"
+                placeholder="15 digits, dial *#06# on the phone"
+                aria-invalid={error ? true : undefined}
+                aria-describedby="imei-help"
+                onChange={(e) => {
+                  setError(null)
+                  onImeiChange({ value: e.target.value.replace(/\D/g, ''), verified: false })
+                }}
+                onKeyDown={(e) => e.key === 'Enter' && void verify()}
+              />
+              {imei.verified ? (
+                <span className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-success px-3 text-sm font-semibold text-white">
+                  <BadgeCheck aria-hidden className="size-4" />
+                  Verified
+                </span>
+              ) : (
+                <Button
+                  className="shrink-0"
+                  disabled={!complete}
+                  loading={checking}
+                  onClick={() => void verify()}
+                >
+                  Verify
+                </Button>
+              )}
+            </div>
+            <p
+              id="imei-help"
+              className={
+                error ? 'mt-1.5 text-xs font-medium text-danger' : 'mt-1.5 text-xs text-muted'
+              }
             >
-              Verify
-            </Button>
-          )}
+              {error ??
+                (imei.verified
+                  ? 'The IMEI number is verified.'
+                  : 'Verify the handset’s IMEI number before choosing the down payment.')}
+            </p>
+          </div>
         </div>
-        <p
-          id="imei-help"
-          className={error ? 'mt-1.5 text-xs font-medium text-danger' : 'mt-1.5 text-xs text-muted'}
-        >
-          {error ??
-            (imei.verified
-              ? 'The IMEI number is verified.'
-              : 'Verify the handset’s IMEI number before choosing the down payment.')}
-        </p>
+
+        {/* The loan, in a box on the right */}
+        <dl className="divide-y divide-rule rounded-lg border border-border text-sm">
+          {rows.map((r) => (
+            <div key={r.label} className="flex items-center justify-between gap-4 px-4 py-2.5">
+              <dt className="text-muted">{r.label}</dt>
+              <dd className="text-right font-medium tabular-nums">{r.value}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
     </section>
   )
