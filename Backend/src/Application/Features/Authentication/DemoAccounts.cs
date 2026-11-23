@@ -13,6 +13,26 @@ public sealed class DemoAccountSettings
     /// the server's own settings, and removed (plus a restart) to switch it off.
     /// </summary>
     public string[] Usernames { get; set; } = [];
+
+    /// <summary>The demo merchant created on startup, when its password is set</summary>
+    public DemoMerchantSettings Merchant { get; set; } = new();
+}
+
+/// <summary>
+/// Settings "Demo:Merchant". With a password set, startup creates this merchant (active, no
+/// terminals) and its Merchant Admin user once, and the user is a demo account (no 2FA).
+/// </summary>
+public sealed class DemoMerchantSettings
+{
+    public string Name { get; set; } = "Demo Store";
+    public string Code { get; set; } = "DEMO-STORE";
+    public string Username { get; set; } = "demo-merchant";
+    public string Email { get; set; } = "demo-merchant@demo.local";
+
+    /// <summary>Empty (the default) means no demo merchant is created</summary>
+    public string Password { get; set; } = "";
+
+    public bool Enabled => !string.IsNullOrWhiteSpace(Password);
 }
 
 /// <summary>
@@ -22,8 +42,10 @@ public sealed class DemoAccountSettings
 public sealed class DemoAccounts(IOptions<DemoAccountSettings> options)
 {
     public IReadOnlyList<string> Usernames { get; } = options.Value.Usernames
+        .Append(options.Value.Merchant.Enabled ? options.Value.Merchant.Username : null)
         .Where(u => !string.IsNullOrWhiteSpace(u))
-        .Select(u => u.Trim())
+        .Select(u => u!.Trim())
+        .Distinct(StringComparer.OrdinalIgnoreCase)
         .ToList();
 
     public bool IsDemo(User user) =>

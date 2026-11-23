@@ -72,6 +72,7 @@ public static class DependencyInjection
         services.Configure<TwoFactorSettings>(configuration.GetSection(TwoFactorSettings.SectionName));
         services.Configure<DemoAccountSettings>(configuration.GetSection(DemoAccountSettings.SectionName));
         services.AddSingleton<DemoAccounts>();
+        services.AddScoped<DemoMerchantSeeder>();
 
         return services;
     }

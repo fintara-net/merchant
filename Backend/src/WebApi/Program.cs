@@ -323,6 +323,8 @@ try
 
         await PermissionApp.WebApi.SeedData.SeedSuperAdminAsync(scope.ServiceProvider);
         await PermissionApp.WebApi.SeedData.SeedLogLevelSettingsAsync(scope.ServiceProvider);
+        // Settings Demo:Merchant (only when its password is set): adds what's missing, changes nothing
+        await scope.ServiceProvider.GetRequiredService<PermissionApp.Application.Features.Authentication.DemoMerchantSeeder>().SeedAsync();
     }
 
     // `dotnet run -- reset-2fa <username>` and friends: do the job and exit without serving
