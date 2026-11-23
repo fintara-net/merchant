@@ -25,6 +25,7 @@ import {
   // quoteQueryOptions (hidden for now, with "First installment due")
   rs,
   NumberedHeading,
+  BankBadge,
   validateCustomer,
   type ApplyEntry,
   type Catalog,
@@ -419,37 +420,40 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                   : (errorFor('bankId') ?? bankProblem ?? undefined)
               }
             >
-              <Select
-                id="loan-bank"
-                value={fields.bankId}
-                disabled={banksQuery.isPending || banksQuery.isError}
-                onChange={(e) => {
-                  setField('bankId', e.target.value)
-                  touch('bankId')
-                }}
-              >
-                <option value="">
-                  {banksQuery.isPending
-                    ? 'Loading banks…'
-                    : liveBanks.length === 0
-                      ? 'No banks are available right now'
-                      : 'Choose the customer’s bank'}
-                </option>
-                {liveBanks.map((b) => {
-                  const excluded = b.id === excludeBankId
-                  const unfit = unfitFor(b.id)
-                  return (
-                    <option
-                      key={b.id}
-                      value={b.id}
-                      disabled={excluded || (unfit !== null && b.id !== fields.bankId)}
-                    >
-                      {b.name}
-                      {excluded ? ' (didn’t approve)' : unfit ? ' (plan not offered)' : ''}
-                    </option>
-                  )
-                })}
-              </Select>
+              <div className="flex items-center gap-3">
+                <Select
+                  id="loan-bank"
+                  value={fields.bankId}
+                  disabled={banksQuery.isPending || banksQuery.isError}
+                  onChange={(e) => {
+                    setField('bankId', e.target.value)
+                    touch('bankId')
+                  }}
+                >
+                  <option value="">
+                    {banksQuery.isPending
+                      ? 'Loading banks…'
+                      : liveBanks.length === 0
+                        ? 'No banks are available right now'
+                        : 'Choose the customer’s bank'}
+                  </option>
+                  {liveBanks.map((b) => {
+                    const excluded = b.id === excludeBankId
+                    const unfit = unfitFor(b.id)
+                    return (
+                      <option
+                        key={b.id}
+                        value={b.id}
+                        disabled={excluded || (unfit !== null && b.id !== fields.bankId)}
+                      >
+                        {b.name}
+                        {excluded ? ' (didn’t approve)' : unfit ? ' (plan not offered)' : ''}
+                      </option>
+                    )
+                  })}
+                </Select>
+                {bank && <BankBadge bank={bank} className="border border-border" />}
+              </div>
             </FormField>
             {banksQuery.isError && (
               <Button
@@ -523,7 +527,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
               {product && plan && (
                 <>
                   <div className="grid items-center gap-5 md:grid-cols-[17rem_minmax(0,1fr)]">
-                    <PlanCard loanAmount={rs(plan.loanPaisa)} bankName={bank?.name ?? null} />
+                    <PlanCard loanAmount={rs(plan.loanPaisa)} bank={bank ?? null} />
                     <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
                       <PlanRow label="MRP" value={rs(product.mrpPaisa)} />
                       <PlanRow
@@ -658,23 +662,18 @@ function SummaryRow({
   )
 }
 
-/** "Global IME Bank Ltd" → "GIB": the bank's badge until there are logo files */
-function bankInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter((w) => /^[A-Za-z]/.test(w) && !/^(ltd|limited)\.?$/i.test(w))
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 3)
-    .toUpperCase()
-}
-
 /**
  * The payment plan as a card in the brand violet: Fintara (top left, in white), OneBNPL (top
  * right, in its own colours on a white pill), the loan amount, and the bank that finances it. Credit-card
  * proportions (85.6 × 54 mm).
  */
-function PlanCard({ loanAmount, bankName }: { loanAmount: string; bankName: string | null }) {
+function PlanCard({
+  loanAmount,
+  bank,
+}: {
+  loanAmount: string
+  bank: { code: string; name: string } | null
+}) {
   return (
     <div className="relative flex aspect-[1.586] w-full max-w-[17rem] flex-col justify-between overflow-hidden rounded-2xl bg-brand-gradient p-5 text-white shadow-[var(--primary-glow)]">
       {/* Soft circles, as on a card */}
@@ -699,16 +698,11 @@ function PlanCard({ loanAmount, bankName }: { loanAmount: string; bankName: stri
         <p className="text-xl leading-tight font-bold tabular-nums">{loanAmount}</p>
       </div>
 
-      {bankName ? (
+      {bank ? (
         <div className="relative flex items-center gap-2.5 rounded-xl bg-white/15 px-2.5 py-2">
-          <span
-            aria-hidden
-            className="grid h-7 w-12 shrink-0 place-items-center rounded-md bg-white text-[11px] font-extrabold text-primary"
-          >
-            {bankInitials(bankName)}
-          </span>
+          <BankBadge bank={bank} />
           <span className="min-w-0">
-            <span className="block truncate text-sm font-bold">{bankName}</span>
+            <span className="block truncate text-sm font-bold">{bank.name}</span>
             <span className="block text-[11.5px] opacity-80">Subject to sanction</span>
           </span>
         </div>
