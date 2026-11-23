@@ -16,7 +16,7 @@ export function AuthorizationNote({
   const { data: user } = useQuery(sessionQueryOptions)
   const merchantName = user?.organisation?.name ?? fallbackMerchant
   return (
-    <p className="mt-2 w-full border-t border-rule pt-3 text-xs text-muted">
+    <p className="mt-2 w-full border-t border-rule pt-3 text-sm text-muted">
       I, <span className="font-semibold text-foreground">{customerName}</span>, hereby authorize{' '}
       <span className="font-semibold text-foreground">{merchantName}</span> for loan eligibility.
     </p>
