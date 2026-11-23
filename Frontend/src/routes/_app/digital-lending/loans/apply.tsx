@@ -1,20 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import {
-  CalendarDays,
-  Check,
-  CircleAlert,
-  CircleCheck,
-  ShieldCheck,
-  Smartphone,
-} from 'lucide-react'
+import { CircleAlert, CircleCheck, ShieldCheck, Smartphone } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Page } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { EmptyState, Table, TBody, Td, TFoot, Th, THead } from '@/components/ui/table'
+import { EmptyState } from '@/components/ui/table'
 import {
   applicationDraft,
   catalogQueryOptions,
@@ -29,7 +22,7 @@ import {
   newRequestKey,
   requestLoan,
   pct,
-  quoteQueryOptions,
+  // quoteQueryOptions (hidden for now, with "First installment due")
   rs,
   NumberedHeading,
   validateCustomer,
@@ -39,6 +32,8 @@ import {
 } from '@/features/loans'
 import { ApiError } from '@/lib/api-client'
 import { formErrorsFrom } from '@/lib/form-errors'
+import fintaraLogo from '@/assets/brand/fintara-logo.png'
+import onebnplLogo from '@/assets/brand/onebnpl-logo.png'
 import { cn } from '@/lib/utils'
 import { PERMISSIONS, requirePermission } from '@/features/permissions'
 
@@ -50,12 +45,14 @@ export const Route = createFileRoute('/_app/digital-lending/loans/apply')({
 
 const DEFAULT_TENURE = 6
 const EMPTY: CustomerFields = { bankId: '', accountNumber: '', accountName: '', mobile: '' }
-/** Made-up customer for the demo flow only (it never reaches LOS); doesn't end in 0, so approved */
+/* Hidden for now, with the "Fill sample customer" button.
+   Made-up customer for the demo flow only (it never reaches LOS); doesn't end in 0, so approved.
 const SAMPLE = {
   accountNumber: '00115161234',
   accountName: 'Ram Bahadur Thapa',
   mobile: '9841234521',
 }
+*/
 
 /** The first screen of a sale: product, plan and the customer's bank details */
 function ApplyPage() {
@@ -129,7 +126,6 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
   const excludeBankId = entry?.kind === 'retry' ? entry.excludeBankId : null
   const [touched, setTouched] = useState<Partial<Record<keyof CustomerFields, boolean>>>({})
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
-  const [showSchedule, setShowSchedule] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
@@ -155,6 +151,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
   }
   const bankProblem = bank ? unfitFor(bank.id) : null
 
+  /* Hidden for now, with "First installment due" in the payment plan.
   const { data: quote } = useQuery({
     ...quoteQueryOptions(product?.id ?? '', plan?.tenure ?? 0),
     enabled: Boolean(product && plan),
@@ -163,6 +160,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
     quote && product && plan && quote.productId === product.id && quote.plan.tenure === plan.tenure
       ? quote.schedule
       : null
+  */
 
   const errors = validateCustomer(fields)
   const missing = (Object.keys(errors) as (keyof CustomerFields)[]).map((k) => FIELD_NAMES[k])
@@ -180,11 +178,13 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
   }
   const touch = (k: keyof CustomerFields) => setTouched((t) => ({ ...t, [k]: true }))
 
+  /* Hidden for now, with the "Fill sample customer" button.
   const fillSample = () => {
     const sampleBank = liveBanks.find((b) => b.id !== excludeBankId && !unfitFor(b.id))
     setFields({ ...SAMPLE, bankId: fields.bankId || sampleBank?.id || '' })
     setServerErrors({})
   }
+  */
 
   const submit = async () => {
     setTouched({ bankId: true, accountNumber: true, accountName: true, mobile: true })
@@ -342,10 +342,6 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{product.name}</p>
-                    <p className="text-sm text-muted">
-                      {pct(product.financeBps)} financed by the bank,{' '}
-                      {pct(10_000 - product.financeBps)} down payment ({rs(plan.downPaymentPaisa)})
-                    </p>
                   </div>
                   <div className="text-right">
                     <p className="text-xs text-muted">MRP</p>
@@ -399,8 +395,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                 <p className="mt-3 text-sm text-muted">
                   Total payable{' '}
                   <span className="font-semibold text-foreground">{rs(product.mrpPaisa)}</span> =
-                  down payment {rs(plan.downPaymentPaisa)} + {plan.tenure} installments. No interest
-                  and no hidden charges.
+                  down payment {rs(plan.downPaymentPaisa)} + {plan.tenure} installments.
                 </p>
               </>
             )}
@@ -410,12 +405,12 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
           <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <NumberedHeading n={2}>Customer bank details</NumberedHeading>
-              {/* Demo only: with the real LOS the request texts a real mobile, so staff type it */}
+              {/* Hidden for now. Demo only: with the real LOS the request texts a real mobile.
               {!LOANS_USE_REAL_LOS && (
                 <Button variant="ghost" size="sm" onClick={fillSample}>
                   Fill sample customer
                 </Button>
-              )}
+              )} */}
             </div>
 
             <FormField
@@ -507,7 +502,6 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                 id="loan-mobile"
                 label="Mobile number (registered with the bank)"
                 error={errorFor('mobile')}
-                hint="The bank sends a 6-digit code to this number. The customer needs this phone with them."
               >
                 <Input
                   id="loan-mobile"
@@ -531,94 +525,28 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
               <NumberedHeading n={3}>Payment plan</NumberedHeading>
               {product && plan && (
                 <>
-                  <div className="grid gap-4 md:grid-cols-[14rem_minmax(0,1fr)]">
-                    <div className="flex flex-col justify-between gap-3 rounded-md bg-primary p-4 text-primary-foreground">
-                      <div className="flex items-center justify-between gap-2 text-sm">
-                        <span>Loan amount</span>
-                        <span className="rounded-sm bg-white/15 px-1.5 py-0.5 text-xs font-semibold">
-                          {pct(product.financeBps, 2)} financed
-                        </span>
-                      </div>
-                      <div>
-                        <p className="text-2xl font-semibold tabular-nums">{rs(plan.loanPaisa)}</p>
-                        <p className="text-sm opacity-80">Financed by {bank?.name ?? 'the bank'}</p>
-                      </div>
-                    </div>
+                  <div className="grid items-center gap-5 md:grid-cols-[17rem_minmax(0,1fr)]">
+                    <PlanCard
+                      emi={rs(plan.emiPaisa)}
+                      tenure={plan.tenure}
+                      bankName={bank?.name ?? null}
+                    />
                     <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
                       <PlanRow label="MRP" value={rs(product.mrpPaisa)} />
                       <PlanRow
-                        label="Down payment"
+                        label="Minimum down payment"
                         value={`${rs(plan.downPaymentPaisa)} (${pct(10_000 - product.financeBps, 2)})`}
                       />
                       <PlanRow label="Tenure" value={`${plan.tenure} months`} />
                       <PlanRow label="Monthly installment" value={rs(plan.emiPaisa)} />
-                      <PlanRow label="Interest" value="Rs. 0.00 (0%)" />
                       <PlanRow label="Total payable" value={rs(product.mrpPaisa)} />
+                      {/* Hidden for now
                       <PlanRow
                         label="First installment due"
                         value={schedule?.[0]?.dueDate ?? '…'}
-                      />
+                      /> */}
                     </dl>
                   </div>
-
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="mt-4 text-primary"
-                    aria-expanded={showSchedule}
-                    onClick={() => setShowSchedule((v) => !v)}
-                  >
-                    <CalendarDays aria-hidden />
-                    {showSchedule ? 'Hide installment schedule' : 'View installment schedule'}
-                  </Button>
-                  {showSchedule && (
-                    <div className="mt-2 overflow-x-auto rounded-md border border-border">
-                      <Table>
-                        <THead>
-                          <tr>
-                            <Th className="w-12">#</Th>
-                            <Th>Due date</Th>
-                            <Th className="text-right">Amount</Th>
-                          </tr>
-                        </THead>
-                        <TBody>
-                          {schedule ? (
-                            schedule.map((item) => (
-                              <tr key={item.seq}>
-                                <Td className="text-muted">{item.seq}</Td>
-                                <Td>{item.dueDate}</Td>
-                                <Td className="text-right tabular-nums">
-                                  {rs(item.amountPaisa)}
-                                  {item.seq === plan.tenure &&
-                                    plan.lastEmiPaisa !== plan.emiPaisa && (
-                                      <span className="ml-2 rounded-sm bg-accent px-1.5 py-0.5 text-xs text-muted">
-                                        adjusted
-                                      </span>
-                                    )}
-                                </Td>
-                              </tr>
-                            ))
-                          ) : (
-                            <tr>
-                              <Td colSpan={3} className="text-muted">
-                                Loading…
-                              </Td>
-                            </tr>
-                          )}
-                        </TBody>
-                        <TFoot>
-                          <tr>
-                            <Td colSpan={2} className="font-semibold">
-                              Total of installments
-                            </Td>
-                            <Td className="text-right font-semibold tabular-nums">
-                              {rs(plan.loanPaisa)}
-                            </Td>
-                          </tr>
-                        </TFoot>
-                      </Table>
-                    </div>
-                  )}
                 </>
               )}
               {submitError && (
@@ -664,7 +592,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
           <dl className="divide-y divide-rule text-sm">
             <SummaryRow label="MRP" value={product ? rs(product.mrpPaisa) : '–'} />
             <SummaryRow
-              label="Down payment"
+              label="Minimum down payment"
               value={plan ? rs(plan.downPaymentPaisa) : '–'}
               highlight
             />
@@ -673,10 +601,6 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
             <SummaryRow label="Bank" value={bank?.name ?? '–'} />
             <SummaryRow label="Customer" value={fields.accountName.trim() || '–'} />
           </dl>
-          <p className="flex items-center gap-2 border-t border-border bg-success-soft px-5 py-3 text-sm font-medium text-success">
-            <Check className="size-4" aria-hidden />
-            0% interest. No hidden charges.
-          </p>
         </aside>
       </div>
     </>
@@ -743,6 +667,51 @@ function SummaryRow({
     >
       <dt className={cn(!highlight && 'text-muted')}>{label}</dt>
       <dd className="text-right tabular-nums">{value}</dd>
+    </div>
+  )
+}
+
+/**
+ * The payment plan as a card: the OneBNPL and Fintara logos in white on the brand violet, with the
+ * monthly installment. Credit-card proportions (85.6 × 54 mm).
+ */
+function PlanCard({
+  emi,
+  tenure,
+  bankName,
+}: {
+  emi: string
+  tenure: number
+  bankName: string | null
+}) {
+  return (
+    <div className="relative flex aspect-[1.586] w-full max-w-[17rem] flex-col justify-between overflow-hidden rounded-2xl bg-brand-gradient p-5 text-white shadow-[var(--primary-glow)]">
+      {/* Soft circles, as on a card */}
+      <span aria-hidden className="absolute -top-12 -right-10 size-40 rounded-full bg-white/10" />
+      <span aria-hidden className="absolute -bottom-16 -left-8 size-36 rounded-full bg-white/5" />
+
+      <img
+        src={onebnplLogo}
+        alt="OneBNPL"
+        width={906}
+        height={96}
+        className="relative h-4 w-auto self-start brightness-0 invert"
+      />
+      <div className="relative flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs opacity-90">Monthly installment</p>
+          <p className="text-2xl font-semibold tabular-nums">{emi}</p>
+          <p className="text-xs opacity-90">{tenure} months</p>
+          {bankName && <p className="text-xs leading-tight opacity-90">{bankName}</p>}
+        </div>
+        <img
+          src={fintaraLogo}
+          alt="Fintara"
+          width={323}
+          height={96}
+          className="h-5 w-auto shrink-0 brightness-0 invert"
+        />
+      </div>
     </div>
   )
 }
