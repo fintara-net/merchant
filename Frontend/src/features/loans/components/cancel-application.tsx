@@ -12,7 +12,15 @@ export function CancelApplication({
   reload,
   label = 'Cancel application',
   description = 'The application is closed and can’t be continued. The customer can start a new one.',
-}: StepProps & { label?: string; description?: string }) {
+  size = 'sm',
+  className,
+}: StepProps & {
+  label?: string
+  description?: string
+  size?: 'sm' | 'md'
+  /** e.g. a width when it shares a row with another button */
+  className?: string
+}) {
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
 
@@ -32,7 +40,7 @@ export function CancelApplication({
 
   return (
     <>
-      <Button variant="danger" size="sm" onClick={() => setOpen(true)}>
+      <Button variant="danger" size={size} className={className} onClick={() => setOpen(true)}>
         {label}
       </Button>
       <ConfirmDialog

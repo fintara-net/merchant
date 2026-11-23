@@ -53,7 +53,7 @@ export function CashStep(props: StepProps) {
         {rs(dp.cashPaisa)} in cash
       </p>
 
-      <div className="flex w-full max-w-sm flex-col gap-3 text-left">
+      <div className="flex w-full max-w-md flex-col gap-3 text-left">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="cash-receipt">Cash receipt no.</Label>
           <Input
@@ -74,15 +74,20 @@ export function CashStep(props: StepProps) {
           <span>I have received {rs(dp.cashPaisa)} in cash from the customer.</span>
         </label>
         {errors.length > 0 && <Notice tone="danger">{errors.join(' ')}</Notice>}
-        <Button onClick={() => void confirm()} loading={busy}>
-          Confirm cash received
-        </Button>
+        {/* One row: cancel 35%, confirm 65% */}
+        <div className="grid grid-cols-[35fr_65fr] gap-2">
+          <CancelApplication
+            {...props}
+            size="md"
+            className="w-full"
+            label="Cancel application"
+            description="The application is closed and the bank refunds the mobile banking payment."
+          />
+          <Button className="w-full" onClick={() => void confirm()} loading={busy}>
+            Confirm cash received
+          </Button>
+        </div>
       </div>
-      <CancelApplication
-        {...props}
-        label="Cancel application"
-        description="The application is closed and the bank refunds the mobile banking payment."
-      />
     </StepCard>
   )
 }
