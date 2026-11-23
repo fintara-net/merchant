@@ -20,6 +20,11 @@ import {
   catalogQueryOptions,
   FIELD_NAMES,
   lendingBanksQueryOptions,
+  LOANS_USE_REAL_LOS,
+  loansApi,
+  LosError,
+  bankMismatch,
+  useLoanAction,
   loanRequestSent,
   newRequestKey,
   requestLoan,
@@ -45,6 +50,12 @@ export const Route = createFileRoute('/_app/digital-lending/loans/apply')({
 
 const DEFAULT_TENURE = 6
 const EMPTY: CustomerFields = { bankId: '', accountNumber: '', accountName: '', mobile: '' }
+/** Made-up customer for the demo flow only (it never reaches LOS); doesn't end in 0, so approved */
+const SAMPLE = {
+  accountNumber: '00115161234',
+  accountName: 'Ram Bahadur Thapa',
+  mobile: '9841234521',
+}
 
 /** The first screen of a sale: product, plan and the customer's bank details */
 function ApplyPage() {
@@ -92,6 +103,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
   const navigate = useNavigate()
   // The key for the current attempt at a loan request, and the details it was made for
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null)
+  const run = useLoanAction()
 
   const start = entry?.kind === 'restore' ? entry.draft : entry
   const startProduct = catalog.products.some((p) => p.id === start?.productId)
@@ -136,6 +148,12 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
   const banksQuery = useQuery(lendingBanksQueryOptions)
   const liveBanks = banksQuery.data ?? []
   const bank = liveBanks.find((b) => b.id === fields.bankId)
+  // Demo banks carry lending rules (tenures, loan limits); real LOS banks don't yet
+  const unfitFor = (id: string) => {
+    const rules = catalog.banks.find((b) => b.id === id)
+    return rules && plan ? bankMismatch(rules, plan) : null
+  }
+  const bankProblem = bank ? unfitFor(bank.id) : null
 
   const { data: quote } = useQuery({
     ...quoteQueryOptions(product?.id ?? '', plan?.tenure ?? 0),
@@ -162,9 +180,15 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
   }
   const touch = (k: keyof CustomerFields) => setTouched((t) => ({ ...t, [k]: true }))
 
+  const fillSample = () => {
+    const sampleBank = liveBanks.find((b) => b.id !== excludeBankId && !unfitFor(b.id))
+    setFields({ ...SAMPLE, bankId: fields.bankId || sampleBank?.id || '' })
+    setServerErrors({})
+  }
+
   const submit = async () => {
     setTouched({ bankId: true, accountNumber: true, accountName: true, mobile: true })
-    if (!product || !plan || missing.length) return
+    if (!product || !plan || missing.length || bankProblem) return
     const input = {
       productId: product.id,
       tenure: plan.tenure,
@@ -175,7 +199,29 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
       mobile: fields.mobile,
     }
     if (!bank) return
-    // LOS takes rupees; our plans are in paisa and already add up (down payment + loan = MRP)
+
+    if (!LOANS_USE_REAL_LOS) {
+      // Demo: the whole journey runs on the sample LOS, from the code to the receipt
+      setSubmitting(true)
+      setSubmitError(null)
+      try {
+        applicationDraft.save(input)
+        const app = await run(() => loansApi.createApplication(input))
+        void navigate({
+          to: '/digital-lending/loans/applications/$applicationId',
+          params: { applicationId: app.id },
+        })
+      } catch (err) {
+        if (err instanceof LosError) setServerErrors(err.fields)
+        setSubmitError(
+          err instanceof Error ? err.message : 'Something went wrong. Please try again.',
+        )
+        setSubmitting(false)
+      }
+      return
+    }
+
+    // Real LOS: LOS takes rupees; our plans are in paisa and already add up (down payment + loan = MRP)
     const details = {
       bankId: bank.id,
       accountNumber: input.accountNumber,
@@ -362,13 +408,24 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
 
           {/* 2. Customer */}
           <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
-            {/* No sample customer: the request texts a real mobile, so staff type every detail */}
-            <NumberedHeading n={2}>Customer bank details</NumberedHeading>
+            <div className="flex items-start justify-between gap-3">
+              <NumberedHeading n={2}>Customer bank details</NumberedHeading>
+              {/* Demo only: with the real LOS the request texts a real mobile, so staff type it */}
+              {!LOANS_USE_REAL_LOS && (
+                <Button variant="ghost" size="sm" onClick={fillSample}>
+                  Fill sample customer
+                </Button>
+              )}
+            </div>
 
             <FormField
               id="loan-bank"
               label="Bank"
-              error={banksQuery.isError ? banksQuery.error.message : errorFor('bankId')}
+              error={
+                banksQuery.isError
+                  ? banksQuery.error.message
+                  : (errorFor('bankId') ?? bankProblem ?? undefined)
+              }
             >
               <Select
                 id="loan-bank"
@@ -386,12 +443,20 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                       ? 'No banks are available right now'
                       : 'Choose the customer’s bank'}
                 </option>
-                {liveBanks.map((b) => (
-                  <option key={b.id} value={b.id} disabled={b.id === excludeBankId}>
-                    {b.name}
-                    {b.id === excludeBankId ? ' (didn’t approve)' : ''}
-                  </option>
-                ))}
+                {liveBanks.map((b) => {
+                  const excluded = b.id === excludeBankId
+                  const unfit = unfitFor(b.id)
+                  return (
+                    <option
+                      key={b.id}
+                      value={b.id}
+                      disabled={excluded || (unfit !== null && b.id !== fields.bankId)}
+                    >
+                      {b.name}
+                      {excluded ? ' (didn’t approve)' : unfit ? ' (plan not offered)' : ''}
+                    </option>
+                  )
+                })}
               </Select>
             </FormField>
             {banksQuery.isError && (
@@ -574,7 +639,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
               </p>
               <Button
                 onClick={() => void submit()}
-                disabled={missing.length > 0 || !plan}
+                disabled={missing.length > 0 || !plan || Boolean(bankProblem)}
                 loading={submitting}
               >
                 <ShieldCheck aria-hidden />

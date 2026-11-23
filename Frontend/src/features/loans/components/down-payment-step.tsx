@@ -112,9 +112,11 @@ export function DownPaymentStep(props: StepProps) {
       <div className="mb-6 flex items-start gap-3 rounded-md bg-success-soft px-4 py-3 text-sm">
         <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
         <div>
-          <p className="font-semibold text-success">The loan has been approved by {bankName}.</p>
+          <p className="font-semibold text-success">
+            Congratulations! Your loan has been approved by {bankName}.
+          </p>
           <p className="text-foreground">
-            Choose how the customer pays the down payment of {rs(dp)}.
+            Please choose one of the options below to pay the down payment of {rs(dp)}.
             {app.offer?.expiresAt
               ? ` The offer is valid until ${formatDateTime(app.offer.expiresAt)}.`
               : ''}

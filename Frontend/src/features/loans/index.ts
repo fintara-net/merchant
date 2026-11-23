@@ -17,6 +17,7 @@ export {
   confirmLoan,
   newRequestKey,
   requestLoan,
+  LOANS_USE_REAL_LOS,
   LOANS_USE_SAMPLE_DATA,
   loanKeys,
   loansApi,

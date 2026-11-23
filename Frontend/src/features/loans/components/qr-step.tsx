@@ -130,7 +130,7 @@ export function QrStep(props: StepProps) {
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <h2 className="text-xl font-semibold">Scan to pay the down payment</h2>
+          <h2 className="text-xl font-semibold">Scan to pay your down payment</h2>
           {dp && (
             <>
               <p>
