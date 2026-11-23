@@ -95,27 +95,22 @@ export function OtpStep({ app, run, reload }: StepProps) {
       <Button onClick={() => void verify()} disabled={!complete} loading={busy}>
         Submit and verify
       </Button>
-      <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm">
+      <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
         {otp && otp.resendsLeft > 0 ? (
-          <button
-            type="button"
-            className="font-medium text-primary underline-offset-4 hover:underline disabled:text-muted disabled:no-underline"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => void resend()}
             disabled={resendIn > 0 || busy}
           >
             {resendIn > 0 ? `Resend code in ${mmss(resendIn)}` : 'Resend code'}
-          </button>
+          </Button>
         ) : (
           <span className="text-muted">The code can’t be sent again.</span>
         )}
-        <button
-          type="button"
-          className="font-medium text-primary underline-offset-4 hover:underline"
-          onClick={() => void editDetails()}
-          disabled={busy}
-        >
+        <Button variant="outline" size="sm" onClick={() => void editDetails()} disabled={busy}>
           Edit details
-        </button>
+        </Button>
       </div>
       <AuthorizationNote
         customerName={app.customer.accountName}

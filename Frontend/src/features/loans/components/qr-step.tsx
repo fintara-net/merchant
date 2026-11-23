@@ -171,11 +171,7 @@ export function QrStep(props: StepProps) {
           {app.mockTools && live && (
             <div className="flex w-fit flex-col items-start gap-2 rounded-xl border border-dashed border-primary/40 p-3">
               <span className="text-xs font-medium text-muted">Demo: pay as the customer</span>
-              <Button
-                className="h-10 rounded-full px-6"
-                onClick={() => void simulate('PAID')}
-                loading={busy}
-              >
+              <Button className="h-10 px-6" onClick={() => void simulate('PAID')} loading={busy}>
                 <Smartphone aria-hidden />
                 Pay {rs(dp?.qrPaisa ?? 0)}
               </Button>

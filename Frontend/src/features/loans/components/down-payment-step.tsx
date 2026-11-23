@@ -11,14 +11,6 @@ import { CancelApplication } from './cancel-application'
 import { Notice, NumberedHeading, StepCard } from './step-ui'
 import { errorMessage, type StepProps } from './step-props'
 
-const formatDateTime = (value: string) =>
-  new Date(value).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-
 /** The bank approved: choose how the down payment is paid. Every option includes a QR payment. */
 export function DownPaymentStep(props: StepProps) {
   const { app, run, reload } = props
@@ -121,9 +113,6 @@ export function DownPaymentStep(props: StepProps) {
           </p>
           <p className="text-foreground">
             Please choose one of the options below to pay the down payment of {rs(dp)}.
-            {app.offer?.expiresAt
-              ? ` The offer is valid until ${formatDateTime(app.offer.expiresAt)}.`
-              : ''}
           </p>
         </div>
       </div>

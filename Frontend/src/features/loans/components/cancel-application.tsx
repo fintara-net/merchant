@@ -32,7 +32,7 @@ export function CancelApplication({
 
   return (
     <>
-      <Button variant="danger-outline" size="sm" onClick={() => setOpen(true)}>
+      <Button variant="danger" size="sm" onClick={() => setOpen(true)}>
         {label}
       </Button>
       <ConfirmDialog
