@@ -35,8 +35,11 @@ import {
 import { ApiError } from '@/lib/api-client'
 import { formErrorsFrom } from '@/lib/form-errors'
 import { cn } from '@/lib/utils'
+import { PERMISSIONS, requirePermission } from '@/features/permissions'
 
 export const Route = createFileRoute('/_app/digital-lending/loans/apply')({
+  // Running an application needs "Add" on Digital Lending
+  beforeLoad: ({ context }) => requirePermission(context.queryClient, PERMISSIONS.LENDING_CREATE),
   component: ApplyPage,
 })
 

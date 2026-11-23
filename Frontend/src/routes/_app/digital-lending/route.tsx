@@ -1,11 +1,8 @@
-import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
-import { sessionQueryOptions } from '@/features/auth/api'
+import { createFileRoute, Outlet } from '@tanstack/react-router'
+import { PERMISSIONS, requirePermission } from '@/features/permissions'
 
-/** Every Digital Lending page: Fintara staff only until lending has a permission of its own */
+/** Every Digital Lending page needs the Digital Lending permission ("View") */
 export const Route = createFileRoute('/_app/digital-lending')({
-  beforeLoad: async ({ context }) => {
-    const user = await context.queryClient.ensureQueryData(sessionQueryOptions)
-    if (user.userType !== 'super-admin') throw redirect({ to: '/forbidden' })
-  },
+  beforeLoad: ({ context }) => requirePermission(context.queryClient, PERMISSIONS.LENDING_READ),
   component: Outlet,
 })

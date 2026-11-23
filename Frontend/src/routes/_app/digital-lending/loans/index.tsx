@@ -15,6 +15,7 @@ import {
 } from '@/features/loans'
 import { formatMoney } from '@/features/transactions'
 import { cn } from '@/lib/utils'
+import { Can, PERMISSIONS, usePermissions } from '@/features/permissions'
 
 export const Route = createFileRoute('/_app/digital-lending/loans/')({
   component: LoansPage,
@@ -38,10 +39,15 @@ function LoansPage() {
     <Page
       title="Loans"
       bandAside={
-        <Link to="/digital-lending/loans/apply" className={buttonVariants({ variant: 'inverse' })}>
-          <Plus aria-hidden />
-          New loan application
-        </Link>
+        <Can permission={PERMISSIONS.LENDING_CREATE}>
+          <Link
+            to="/digital-lending/loans/apply"
+            className={buttonVariants({ variant: 'inverse' })}
+          >
+            <Plus aria-hidden />
+            New loan application
+          </Link>
+        </Can>
       }
       panel={false}
     >
@@ -211,6 +217,10 @@ function LatestApplications({ applications }: { applications: ApplicationListIte
 }
 
 function ApplicationLink({ id, children }: { id: string; children: ReactNode }) {
+  // Opening an application means working on it, which needs "Add"
+  const { can } = usePermissions()
+  if (!can(PERMISSIONS.LENDING_CREATE))
+    return <span className="block font-semibold">{children}</span>
   return (
     <Link
       to="/digital-lending/loans/applications/$applicationId"

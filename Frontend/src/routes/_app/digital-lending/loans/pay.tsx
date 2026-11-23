@@ -4,8 +4,11 @@ import { useState } from 'react'
 import { Page } from '@/components/layout/page'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { applicationDraft, loanRequestSent, Notice, Receipt, rs, StepCard } from '@/features/loans'
+import { PERMISSIONS, requirePermission } from '@/features/permissions'
 
 export const Route = createFileRoute('/_app/digital-lending/loans/pay')({
+  // Running an application needs "Add" on Digital Lending
+  beforeLoad: ({ context }) => requirePermission(context.queryClient, PERMISSIONS.LENDING_CREATE),
   component: PayPage,
 })
 

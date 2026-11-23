@@ -19,6 +19,8 @@ import {
   type ApplicationListItem,
 } from '@/features/loans'
 import { formatMoney } from '@/features/transactions'
+import { Can, PERMISSIONS, usePermissions } from '@/features/permissions'
+import { cn } from '@/lib/utils'
 
 const PAGE_SIZES = [10, 20, 50] as const
 
@@ -78,10 +80,15 @@ function ApplicationsPage() {
       title="Loan applications"
       figures={data ? [{ label: 'Applications', value: total.toLocaleString('en-IN') }] : undefined}
       bandAside={
-        <Link to="/digital-lending/loans/apply" className={buttonVariants({ variant: 'inverse' })}>
-          <Plus aria-hidden />
-          New loan application
-        </Link>
+        <Can permission={PERMISSIONS.LENDING_CREATE}>
+          <Link
+            to="/digital-lending/loans/apply"
+            className={buttonVariants({ variant: 'inverse' })}
+          >
+            <Plus aria-hidden />
+            New loan application
+          </Link>
+        </Can>
       }
       toolbar={
         <>
@@ -186,7 +193,10 @@ function ApplicationsPage() {
 
 function ApplicationsTable({ items, loading }: { items: ApplicationListItem[]; loading: boolean }) {
   const navigate = useNavigate()
+  // Opening an application means working on it, which needs "Add"
+  const canOpen = usePermissions().can(PERMISSIONS.LENDING_CREATE)
   const open = (id: string) =>
+    canOpen &&
     void navigate({
       to: '/digital-lending/loans/applications/$applicationId',
       params: { applicationId: id },
@@ -215,10 +225,13 @@ function ApplicationsTable({ items, loading }: { items: ApplicationListItem[]; l
               items.map((a) => (
                 <tr
                   key={a.id}
-                  tabIndex={0}
+                  tabIndex={canOpen ? 0 : undefined}
                   onClick={() => open(a.id)}
                   onKeyDown={(e) => e.key === 'Enter' && open(a.id)}
-                  className="cursor-pointer hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                  className={cn(
+                    canOpen &&
+                      'cursor-pointer hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
+                  )}
                 >
                   <Td>
                     <span className="block font-semibold text-primary">{a.reference}</span>
@@ -258,7 +271,8 @@ function ApplicationsTable({ items, loading }: { items: ApplicationListItem[]; l
             <button
               type="button"
               onClick={() => open(a.id)}
-              className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-accent"
+              disabled={!canOpen}
+              className="flex w-full items-start gap-3 px-4 py-3 text-left enabled:hover:bg-accent"
             >
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold text-primary">{a.reference}</span>

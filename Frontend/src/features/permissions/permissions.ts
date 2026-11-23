@@ -22,6 +22,10 @@ export const PERMISSIONS = {
   ROLES_CREATE: 'roles:create',
   ROLES_UPDATE: 'roles:update',
   ROLES_DELETE: 'roles:delete',
+  /** Digital Lending: see the Loans dashboard and applications */
+  LENDING_READ: 'lending:read',
+  /** Digital Lending: start applications and take them through to the down payment */
+  LENDING_CREATE: 'lending:create',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

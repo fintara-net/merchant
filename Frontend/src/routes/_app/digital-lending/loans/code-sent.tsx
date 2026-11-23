@@ -16,8 +16,11 @@ import {
   StepCard,
   StepIcon,
 } from '@/features/loans'
+import { PERMISSIONS, requirePermission } from '@/features/permissions'
 
 export const Route = createFileRoute('/_app/digital-lending/loans/code-sent')({
+  // Running an application needs "Add" on Digital Lending
+  beforeLoad: ({ context }) => requirePermission(context.queryClient, PERMISSIONS.LENDING_CREATE),
   component: CodeSentPage,
 })
 

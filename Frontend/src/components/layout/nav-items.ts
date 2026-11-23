@@ -60,7 +60,6 @@ export const NAV_ENTRIES: NavEntry[] = [
       },
     ],
   },
-  // Being built: Fintara staff only until it has a permission of its own
   {
     label: 'Digital Lending',
     icon: HandCoins,
@@ -70,8 +69,7 @@ export const NAV_ENTRIES: NavEntry[] = [
         to: '/digital-lending/loans',
         label: 'Loans',
         icon: Banknote,
-        permission: PERMISSIONS.DASHBOARD_VIEW,
-        userTypes: ['super-admin'],
+        permission: PERMISSIONS.LENDING_READ,
       },
     ],
   },

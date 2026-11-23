@@ -424,21 +424,30 @@ public sealed class MerchantRoleTests : IDisposable
     }
 
     [Fact]
-    public void Viewer_sees_transactions_only()
+    public void Viewer_sees_transactions_and_lending_only()
     {
         var viewer = DashboardRoles.MerchantRoles.Single(r => r.Code == DashboardRoles.MerchantViewer);
 
-        Assert.Equal([DashboardPermissions.TransactionsRead], DashboardPermissions.FromGrants(viewer.Grants));
+        Assert.Equal([DashboardPermissions.TransactionsRead, DashboardPermissions.LendingRead],
+            DashboardPermissions.FromGrants(viewer.Grants));
     }
 
     [Fact]
-    public void Manager_exports_transactions_and_sees_users_but_cannot_change_them()
+    public void Manager_exports_transactions_runs_lending_and_sees_users_but_cannot_change_them()
     {
         var manager = DashboardRoles.MerchantRoles.Single(r => r.Code == DashboardRoles.MerchantManager);
 
         Assert.Equal(
-            [DashboardPermissions.TransactionsRead, DashboardPermissions.TransactionsExport, DashboardPermissions.UsersRead],
+            [DashboardPermissions.TransactionsRead, DashboardPermissions.TransactionsExport, DashboardPermissions.UsersRead,
+                DashboardPermissions.LendingRead, DashboardPermissions.LendingCreate],
             DashboardPermissions.FromGrants(manager.Grants));
+    }
+
+    [Fact]
+    public void Banks_never_get_Digital_Lending()
+    {
+        Assert.False(DashboardRoles.OrganisationGrants.ContainsKey(DashboardResources.Lending));
+        Assert.True(PermissionCatalogue.Areas.Single(a => a.Code == DashboardResources.Lending).AllowedForMerchants);
     }
 
     [Fact]

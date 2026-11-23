@@ -12,8 +12,11 @@ import {
   STAGE_HEADINGS,
   useLoanAction,
 } from '@/features/loans'
+import { PERMISSIONS, requirePermission } from '@/features/permissions'
 
 export const Route = createFileRoute('/_app/digital-lending/loans/applications/$applicationId')({
+  // Running an application needs "Add" on Digital Lending
+  beforeLoad: ({ context }) => requirePermission(context.queryClient, PERMISSIONS.LENDING_CREATE),
   component: ApplicationPage,
 })
 
