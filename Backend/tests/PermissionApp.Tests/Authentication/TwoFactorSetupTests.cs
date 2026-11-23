@@ -52,6 +52,32 @@ public sealed class TwoFactorSetupTests : IDisposable
     }
 
     [Fact]
+    public async Task A_demo_account_signs_in_without_setting_up_2FA()
+    {
+        var demo = await _h.AddSuperAdminAsync("demo-merchant", "demo@fintara.test");
+        var other = await _h.AddSuperAdminAsync("someone", "someone@fintara.test");
+
+        var demoSession = await _h.SignInAsync("demo-merchant");
+        var otherSession = await _h.SignInAsync("someone");
+
+        Assert.False(HasClaim(demoSession.AccessToken, AuthClaims.TwoFactorSetupRequired));
+        Assert.True(HasClaim(otherSession.AccessToken, AuthClaims.TwoFactorSetupRequired));
+        Assert.True(_h.Demo.IsDemo(demo));
+        Assert.False(_h.Demo.RequiresTwoFactor(demo));
+        Assert.True(_h.Demo.RequiresTwoFactor(other));
+    }
+
+    [Fact]
+    public async Task With_no_demo_accounts_set_everyone_needs_2FA()
+    {
+        var user = await _h.AddSuperAdminAsync("demo-merchant", "demo@fintara.test");
+        var none = new DemoAccounts(Microsoft.Extensions.Options.Options.Create(new DemoAccountSettings()));
+
+        Assert.True(none.RequiresTwoFactor(user));
+        Assert.False(none.IsDemo(user));
+    }
+
+    [Fact]
     public async Task Setup_gives_a_QR_link_and_changes_nothing_until_confirmed()
     {
         var user = await _h.AddSuperAdminAsync();

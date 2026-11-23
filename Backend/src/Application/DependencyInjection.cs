@@ -70,6 +70,8 @@ public static class DependencyInjection
 
         services.Configure<JwtSettings>(configuration.GetSection("JwtSettings"));
         services.Configure<TwoFactorSettings>(configuration.GetSection(TwoFactorSettings.SectionName));
+        services.Configure<DemoAccountSettings>(configuration.GetSection(DemoAccountSettings.SectionName));
+        services.AddSingleton<DemoAccounts>();
 
         return services;
     }

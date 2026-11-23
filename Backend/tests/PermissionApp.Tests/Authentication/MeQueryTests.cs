@@ -25,7 +25,8 @@ public sealed class MeQueryTests : IDisposable
             new EfUserBranchRepository(db),
             new EfBranchRepository(db),
             _grants,
-            new NoLogging());
+            new NoLogging(),
+            _h.Demo);
     }
 
     public void Dispose() => _h.Dispose();

@@ -25,6 +25,7 @@ public sealed class MeQueryHandler :
     private readonly IBranchRepository _branchRepository;
     private readonly IEffectivePermissionsResolver _effectivePermissionsResolver;
     private readonly ILoggerHelper _loggerHelper;
+    private readonly DemoAccounts _demoAccounts;
 
     public MeQueryHandler(
         IUserRepository userRepository,
@@ -34,8 +35,10 @@ public sealed class MeQueryHandler :
         IUserBranchRepository userBranchRepository,
         IBranchRepository branchRepository,
         IEffectivePermissionsResolver effectivePermissionsResolver,
-        ILoggerHelper loggerHelper)
+        ILoggerHelper loggerHelper,
+        DemoAccounts demoAccounts)
     {
+        _demoAccounts = demoAccounts;
         _userRepository = userRepository;
         _tenantRepository = tenantRepository;
         _userRoleRepository = userRoleRepository;
@@ -86,7 +89,9 @@ public sealed class MeQueryHandler :
             organisation,
             DashboardPermissions.FromGrants(permissions),
             user.MustChangePassword,
-            user.TwoFactorEnabled);
+            user.TwoFactorEnabled,
+            _demoAccounts.RequiresTwoFactor(user),
+            _demoAccounts.IsDemo(user));
     }
 
     public async Task<IReadOnlyDictionary<string, int>> Handle(GetMyPermissionsQuery request, CancellationToken cancellationToken)

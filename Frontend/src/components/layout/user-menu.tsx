@@ -6,6 +6,7 @@ import { logout, sessionQueryOptions } from '@/features/auth/api'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { USER_TYPE_LABELS } from '@/features/users/schemas'
+import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 
 export function UserMenu() {
@@ -51,6 +52,11 @@ export function UserMenu() {
         aria-expanded={open}
         className="flex items-center gap-2.5 rounded-md p-1 text-left transition-colors hover:bg-accent"
       >
+        {user.isDemo && (
+          <Badge tone="brand" className="hidden sm:inline-flex" title="Signs in without two-factor">
+            Demo account
+          </Badge>
+        )}
         <span
           aria-hidden
           className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-sm font-semibold text-primary-foreground"
@@ -83,6 +89,11 @@ export function UserMenu() {
               {USER_TYPE_LABELS[user.userType]}
               {user.organisation && `, ${user.organisation.name}`}
             </p>
+            {user.isDemo && (
+              <p className="mt-1 text-xs font-semibold text-primary">
+                Demo account: signs in without two-factor
+              </p>
+            )}
           </div>
           <Link
             to="/change-password"

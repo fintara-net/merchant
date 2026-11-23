@@ -14,8 +14,12 @@ public sealed record MeResponse(
     IReadOnlyList<string> Permissions,
     /// <summary>True while the user still has a temporary password and must choose their own.</summary>
     bool MustChangePassword,
-    /// <summary>False until the user has set up an authenticator app, which everyone must do.</summary>
-    bool TwoFactorEnabled
+    /// <summary>False until the user has set up an authenticator app.</summary>
+    bool TwoFactorEnabled,
+    /// <summary>True for everyone except demo accounts, who may sign in with a password alone.</summary>
+    bool TwoFactorRequired,
+    /// <summary>A demo account (settings "Demo:Usernames"): the dashboard labels it.</summary>
+    bool IsDemo
 );
 
 public sealed record MeOrganisation(Guid Id, string Name);

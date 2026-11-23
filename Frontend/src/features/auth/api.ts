@@ -17,8 +17,12 @@ export const userSchema = z.object({
   permissions: z.array(z.string()),
   /** Signed in with a temporary password: must choose their own before using the dashboard */
   mustChangePassword: z.boolean(),
-  /** Everyone must set up an authenticator app; until then the dashboard sends them to setup */
+  /** Whether the user has set up an authenticator app */
   twoFactorEnabled: z.boolean(),
+  /** Everyone must set one up (the dashboard sends them to setup), except demo accounts */
+  twoFactorRequired: z.boolean().default(true),
+  /** A demo account, used to show the dashboard: labelled in the top bar */
+  isDemo: z.boolean().default(false),
 })
 export type User = z.infer<typeof userSchema>
 

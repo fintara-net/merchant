@@ -331,6 +331,14 @@ try
         return;
     }
 
+    // Say so loudly: these accounts sign in with a password alone
+    var demoAccounts = app.Services.GetRequiredService<PermissionApp.Application.Features.Authentication.DemoAccounts>();
+    if (demoAccounts.Usernames.Count > 0)
+    {
+        app.Logger.LogWarning("Demo accounts may sign in without two-factor authentication: {Usernames}",
+            string.Join(", ", demoAccounts.Usernames));
+    }
+
     app.Run();
 }
 catch (Exception ex)

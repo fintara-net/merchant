@@ -11,10 +11,12 @@ namespace PermissionApp.Infrastructure.Authentication;
 public sealed class JwtTokenGenerator : IJwtTokenGenerator
 {
     private readonly JwtSettings _jwtSettings;
+    private readonly DemoAccounts _demoAccounts;
 
-    public JwtTokenGenerator(IOptions<JwtSettings> options)
+    public JwtTokenGenerator(IOptions<JwtSettings> options, DemoAccounts demoAccounts)
     {
         _jwtSettings = options.Value;
+        _demoAccounts = demoAccounts;
     }
 
     public string GenerateAccessToken(User user, Guid? tenantId, Guid sessionId, IReadOnlyList<string> roleCodes)
@@ -35,8 +37,8 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
             claims.Add(new Claim(AuthClaims.MustChangePassword, "true"));
         }
 
-        // Everyone must use 2FA: until it is set up, the session can only set it up
-        if (!user.TwoFactorEnabled)
+        // Everyone must use 2FA (demo accounts excepted): until it is set up, the session can only set it up
+        if (!user.TwoFactorEnabled && _demoAccounts.RequiresTwoFactor(user))
         {
             claims.Add(new Claim(AuthClaims.TwoFactorSetupRequired, "true"));
         }

@@ -23,6 +23,11 @@
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="10.2.3" />
   </ItemGroup>
 
+  <!-- The server keeps its own settings files: a build never ships (or overwrites) them -->
+  <ItemGroup>
+    <Content Update="appsettings.Production.json;appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Application\PermissionApp.Application.csproj" />
     <ProjectReference Include="..\Infrastructure\PermissionApp.Infrastructure.csproj" />

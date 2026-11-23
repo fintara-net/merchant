@@ -28,6 +28,9 @@ public sealed class AuthHarness : IDisposable
 
     public AppDbContext Db { get; }
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
+
+    /// <summary>"demo-merchant" is a demo account: no 2FA required</summary>
+    public DemoAccounts Demo { get; } = new(Options.Create(new DemoAccountSettings { Usernames = [" Demo-Merchant ", ""] }));
     public LoginHandler Login { get; }
     public RefreshTokenHandler Refresh { get; }
     public LogoutHandler Logout { get; }
@@ -56,7 +59,7 @@ public sealed class AuthHarness : IDisposable
         var userTenants = new EfUserTenantRepository(Db);
         var refreshTokens = new EfRefreshTokenRepository(Db);
         var access = new AccountAccess(new EfTenantRepository(Db), userTenants);
-        var tokens = new JwtTokenGenerator(jwt);
+        var tokens = new JwtTokenGenerator(jwt, Demo);
         var sessions = new SessionIssuer(refreshTokens, tokens, jwt);
         var recoveryCodes = new EfRecoveryCodeRepository(Db);
         var twoFactorSettings = Options.Create(new TwoFactorSettings
