@@ -148,8 +148,8 @@ export function QrStep(props: StepProps) {
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             <dt className="text-muted">Pay from</dt>
             <dd>Account {app.customer.accountNoMasked} only</dd>
-            <dt className="text-muted">Loan reference</dt>
-            <dd>{app.offer?.loanOfferRef ?? '–'}</dd>
+            <dt className="text-muted">Loan eligibility no.</dt>
+            <dd className="font-semibold">{app.reference}</dd>
           </dl>
           {status && (
             <p

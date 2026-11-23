@@ -79,7 +79,7 @@ function PayPage() {
         )}
         <Receipt
           rows={[
-            { label: 'Reference no.', value: sent.referenceNumber },
+            { label: 'Loan eligibility no.', value: sent.referenceNumber },
             { label: 'Customer', value: sent.accountName },
             { label: 'Bank', value: sent.bankName },
             { label: 'Product', value: sent.productName },
