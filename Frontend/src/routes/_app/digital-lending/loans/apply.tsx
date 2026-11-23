@@ -555,14 +555,8 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
               )}
             </div>
             <div className="flex flex-wrap items-center gap-3 border-t border-border bg-surface-sunken px-5 py-3 sm:px-6">
-              <p className="min-w-56 flex-1 text-sm text-muted">
-                The bank texts a 6-digit code to the customer&apos;s mobile to confirm the
-                application.
-                {missing.length > 0 && (
-                  <span className="block text-foreground">
-                    Complete the {missing.join(', ')} to continue.
-                  </span>
-                )}
+              <p className="min-w-56 flex-1 text-sm">
+                {missing.length > 0 && <>Complete the {missing.join(', ')} to continue.</>}
               </p>
               <Button
                 onClick={() => void submit()}
