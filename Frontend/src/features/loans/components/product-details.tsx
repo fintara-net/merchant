@@ -55,12 +55,10 @@ export function ProductDetails({
     {
       label: 'Bank',
       value: (
-        <span className="inline-flex items-center gap-2">
-          <BankBadge
-            bank={app.bank}
-            className="h-[26px] w-[58px] rounded-md border border-border px-1 py-0.5"
-          />
-          {app.bank.name}
+        // The logo only; the name stays for screen readers and as a tooltip
+        <span className="inline-flex" title={app.bank.name}>
+          <BankBadge bank={app.bank} className="h-9 w-20 border border-border px-1.5 py-1" />
+          <span className="sr-only">{app.bank.name}</span>
         </span>
       ),
     },
