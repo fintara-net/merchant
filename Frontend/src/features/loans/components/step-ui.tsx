@@ -6,17 +6,21 @@ export function StepCard({
   narrow = false,
   children,
   footer,
+  className,
 }: {
   narrow?: boolean
   children: ReactNode
   /** Action row along the bottom edge */
   footer?: ReactNode
+  /** e.g. a wider max-width for one step */
+  className?: string
 }) {
   return (
     <section
       className={cn(
         'overflow-hidden rounded-lg border border-border bg-surface',
         narrow && 'mx-auto w-full max-w-xl',
+        className,
       )}
     >
       <div className={cn('p-5 sm:p-6', narrow && 'flex flex-col items-center gap-3 text-center')}>
