@@ -29,6 +29,10 @@ export interface Plan {
   downPaymentPaisa: number
   emiPaisa: number
   lastEmiPaisa: number
+  /** Off the MRP, when the store or bank gives one (not in the LOS API yet) */
+  discountPaisa?: number | null
+  /** Charged by the bank or OneBNPL, when there is one (not in the LOS API yet) */
+  serviceFeePaisa?: number | null
 }
 
 export interface Bank {

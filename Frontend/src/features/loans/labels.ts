@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react'
 import type { Badge } from '@/components/ui/badge'
-import type { LoanStatus, Stage } from './types'
+import type { DownPaymentMode, LoanStatus, Stage } from './types'
 
 export const LOAN_STATUS_LABELS: Record<LoanStatus, string> = {
   DRAFT: 'Draft',
@@ -55,4 +55,11 @@ export const STAGE_HEADINGS: Record<Stage, { title: string }> = {
   BOOKED: { title: 'Purchase complete' },
   REJECTED: { title: 'Application rejected' },
   CANCELLED: { title: 'Application closed' },
+}
+
+/** How the down payment was paid, as the receipt says it */
+export const DOWN_PAYMENT_MODE_LABELS: Record<DownPaymentMode, string> = {
+  QR: 'Mobile banking (QR)',
+  CASH_AND_QR: 'Cash + mobile banking',
+  CASH: 'Cash (Rs 1 by mobile banking to verify)',
 }
