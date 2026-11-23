@@ -9,7 +9,7 @@ const badgeVariants = cva(
     variants: {
       tone: {
         neutral: 'bg-accent text-muted',
-        brand: 'bg-info-soft text-primary',
+        brand: 'bg-primary text-primary-foreground',
         success: 'bg-success-soft text-success',
         warning: 'bg-warning-soft text-warning',
         danger: 'bg-danger-soft text-danger',

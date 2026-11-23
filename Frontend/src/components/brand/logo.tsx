@@ -1,26 +1,41 @@
+import onebnplLogo from '@/assets/brand/onebnpl-logo.png'
 import { BRAND } from '@/config/brand'
 import { cn } from '@/lib/utils'
 
 /**
- * Text wordmark until a real Fintara logo file is available.
- * Purple mark with the name in ink, for white surfaces.
+ * The OneBNPL logo, for white surfaces (its violet "BNPL" disappears on the violet gradient).
+ * `compact` is the square "1" mark for the icon-only sidebar.
  */
-export function Logo({ className, compact = false }: { className?: string; compact?: boolean }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-2.5 text-lg font-bold tracking-tight',
-        'text-foreground',
-        className,
-      )}
-    >
+export function Logo({
+  className,
+  compact = false,
+  large = false,
+}: {
+  className?: string
+  compact?: boolean
+  /** Bigger, for the sign-in screens */
+  large?: boolean
+}) {
+  if (compact) {
+    return (
       <span
-        aria-hidden
-        className="grid size-7 shrink-0 place-items-center rounded-sm bg-primary text-sm font-bold text-primary-foreground"
+        className={cn(
+          'grid size-8 shrink-0 place-items-center rounded-md bg-brand-gradient text-base font-extrabold text-white',
+          className,
+        )}
       >
-        {BRAND.name.charAt(0)}
+        <span aria-hidden>1</span>
+        <span className="sr-only">{BRAND.name}</span>
       </span>
-      {compact ? <span className="sr-only">{BRAND.name}</span> : BRAND.name}
-    </span>
+    )
+  }
+  return (
+    <img
+      src={onebnplLogo}
+      alt={BRAND.name}
+      width={906}
+      height={96}
+      className={cn(large ? 'h-6 w-auto' : 'h-5 w-auto', className)}
+    />
   )
 }

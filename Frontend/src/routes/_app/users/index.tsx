@@ -272,7 +272,7 @@ function UsersPage() {
               </Select>
             </div>
             {search.merchant && (
-              <span className="inline-flex h-9 items-center gap-1 rounded-md border border-primary-soft-border bg-primary-soft pr-1 pl-3 text-sm text-primary">
+              <span className="inline-flex h-9 items-center gap-1 rounded-md bg-primary pr-1 pl-3 text-sm font-medium text-primary-foreground">
                 Users of {merchantFilter?.name ?? 'unknown merchant'}
                 <button
                   type="button"
@@ -283,7 +283,7 @@ function UsersPage() {
                       search: (prev) => ({ ...prev, merchant: undefined, page: undefined }),
                     })
                   }
-                  className="grid size-7 place-items-center rounded-sm hover:bg-primary/10"
+                  className="grid size-7 place-items-center rounded-sm hover:bg-white/20"
                 >
                   <X className="size-3.5" />
                 </button>

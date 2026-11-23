@@ -119,9 +119,6 @@ function TransactionsPage() {
         }
       : null
 
-  const period = DATE_RANGE_LABELS[range]
-  const description = `${scope.organisationName ?? 'All banks and merchants'}, ${period.toLowerCase()}`
-
   const empty = filtered ? (
     <EmptyState
       icon={<SearchX />}
@@ -144,7 +141,6 @@ function TransactionsPage() {
   return (
     <Page
       title="Transactions"
-      description={description}
       figures={
         data
           ? [{ label: 'Transactions', value: COUNT.format(total), note: 'In this period' }]

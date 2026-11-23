@@ -130,7 +130,7 @@ function LoginForm({
       {sessionEnded && !notice && !mutation.isError && (
         <p
           role="status"
-          className="mb-5 flex items-start gap-2 rounded-md border border-primary-soft-border bg-primary-soft px-3 py-2.5 text-sm"
+          className="mb-5 flex items-start gap-2 rounded-md border-l-4 border-primary bg-surface-sunken px-3 py-2.5 text-sm"
         >
           <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
           Your session ended, so you were signed out. Sign in again to continue.
@@ -222,7 +222,7 @@ function CodeStep({
         title={mode === 'app' ? 'Enter your authentication code' : 'Use a recovery code'}
         description={
           mode === 'app'
-            ? `Open your authenticator app and enter the 6-digit code for ${BRAND.name}.`
+            ? `Open your authenticator app and enter the 6-digit code for ${BRAND.authenticatorName}.`
             : 'Enter one of the recovery codes you saved when you set up two-factor authentication. Each code works once.'
         }
       />

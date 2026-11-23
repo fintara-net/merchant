@@ -213,10 +213,10 @@ function OverviewBody({
                       </span>
                     </span>
                   </div>
-                  {/* Share of successful sales: one hue, the track a lighter step of it */}
-                  <div className="h-2 rounded-full bg-primary-soft" aria-hidden>
+                  {/* Share of successful sales: the brand violet on a grey track */}
+                  <div className="h-2 rounded-full bg-accent" aria-hidden>
                     <div
-                      className="h-2 rounded-full bg-primary"
+                      className="h-2 rounded-full bg-brand-gradient"
                       style={{ width: `${share * 100}%` }}
                     />
                   </div>

@@ -53,7 +53,7 @@ export function UserMenu() {
       >
         <span
           aria-hidden
-          className="grid size-8 shrink-0 place-items-center rounded-md bg-primary-soft text-sm font-semibold text-primary"
+          className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-sm font-semibold text-primary-foreground"
         >
           {user.name.charAt(0).toUpperCase()}
         </span>

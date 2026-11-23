@@ -13,33 +13,34 @@ interface AuthLayoutProps {
 }
 
 /**
- * Shared frame for sign-in and the security steps: a soft purple letterhead column on
- * desktop (a slim bar on phones) and the form on white.
+ * Shared frame for sign-in and the security steps: a violet gradient column on desktop
+ * (hidden on phones) and the form on white, with the logo above it.
  */
 export function AuthLayout({ children, footer, wide = false }: AuthLayoutProps) {
   return (
     <div className="flex min-h-dvh flex-col bg-surface lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-      <aside className="flex items-center border-b border-primary-soft-border bg-primary-soft px-6 py-4 lg:flex-col lg:items-stretch lg:border-r lg:border-b-0 lg:px-12 lg:py-12">
-        <Logo />
-
-        <div className="mt-auto hidden max-w-sm lg:block">
+      <aside className="hidden bg-brand-gradient px-12 py-12 text-white lg:flex lg:flex-col">
+        <div className="mt-auto max-w-sm">
           <p className="text-2xl leading-snug font-semibold text-balance">
             Transactions and access for banks and merchants, in one statement.
           </p>
-          <p className="mt-4 flex items-start gap-2.5 text-sm text-muted">
-            <LockKeyhole aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+          <p className="mt-4 flex items-start gap-2.5 text-sm text-white">
+            <LockKeyhole aria-hidden className="mt-0.5 size-4 shrink-0 text-white" />
             Every account signs in with a password and a code from an authenticator app.
           </p>
         </div>
 
-        <p className="mt-auto hidden border-t border-primary-soft-border pt-5 text-xs text-muted lg:block">
+        <p className="mt-auto border-t border-white/20 pt-5 text-xs text-white">
           {BRAND.productName}, powered by {BRAND.poweredBy}. © {new Date().getFullYear()}
         </p>
       </aside>
 
       <main className="flex flex-1 flex-col px-5 py-10 sm:px-10">
         <div className="flex flex-1 items-center justify-center">
-          <div className={cn('w-full', wide ? 'max-w-lg' : 'max-w-sm')}>{children}</div>
+          <div className={cn('w-full', wide ? 'max-w-lg' : 'max-w-sm')}>
+            <Logo large className="mb-10" />
+            {children}
+          </div>
         </div>
         {footer && <div className="mt-8 flex justify-center text-sm text-muted">{footer}</div>}
         <p className="mt-8 text-center text-xs text-muted lg:hidden">

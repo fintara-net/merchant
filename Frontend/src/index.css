@@ -14,7 +14,7 @@
   --surface: #ffffff;
   --surface-sunken: #f8f9fc; /* table header row, read-only fields */
   --foreground: #16182a;
-  --muted: #575e72; /* secondary text: 6:1 on white */
+  --muted: #464c5e; /* secondary text: 8:1 on white, never washed out */
   --border: #dfe2ea;
   --rule: #eaecf2; /* table row rules, lighter than borders */
   --accent: #f0f1f6; /* hover fill */
@@ -23,11 +23,18 @@
   --primary: #5f53f0; /* 5.3:1 with white text */
   --primary-hover: #3e3bcc;
   --primary-active: #3431b3;
-  --primary-soft: #f3f2ff; /* page bands, current menu item */
+  --primary-soft: #f3f2ff; /* hover on the white button only */
   --primary-soft-border: #d5d1ff;
   --primary-bright: #796dff; /* 3.9:1 on white: icons, rings and fills only, never behind text */
   --primary-foreground: #ffffff;
   --ring: #796dff;
+  --primary-gradient: linear-gradient(135deg, #796dff, #3e3bcc); /* page bands, sign-in panel */
+  --primary-gradient-strong: linear-gradient(
+    135deg,
+    #5f53f0,
+    #3e3bcc
+  ); /* buttons: white text passes */
+  --primary-glow: 0 18px 40px -18px rgb(121 109 255 / 0.55);
 
   /* "You are here" marker */
   --gold: #b58a1f; /* 3.3:1 on white: icons and rules only, never body text */
@@ -40,6 +47,15 @@
   --danger: #b23a2a;
   --danger-soft: #fbe8e4;
   --info-soft: #f3f2ff;
+}
+
+/* The LOS violet band: white text on the brand gradient */
+@utility bg-brand-gradient {
+  background-image: var(--primary-gradient);
+}
+
+@utility bg-brand-gradient-strong {
+  background-image: var(--primary-gradient-strong);
 }
 
 @theme inline {

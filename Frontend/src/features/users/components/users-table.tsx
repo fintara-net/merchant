@@ -211,7 +211,10 @@ export function UsersTable({
               <SkeletonRows rows={6} columns={actions ? COLUMNS : COLUMNS - 1} />
             ) : (
               users.map((u) => (
-                <tr key={u.id} className={cn(selected.has(u.id) && 'bg-primary-soft')}>
+                <tr
+                  key={u.id}
+                  className={cn(selected.has(u.id) && 'shadow-[inset_3px_0_0_var(--primary)]')}
+                >
                   <Td>
                     <Checkbox
                       aria-label={`Select ${u.username}`}

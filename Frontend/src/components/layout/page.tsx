@@ -10,8 +10,6 @@ export interface BandFigure {
 
 interface PageProps {
   title: string
-  /** Line under the title: the period, scope or a count */
-  description?: ReactNode
   /** Headline totals shown across the band, like the top of a statement */
   figures?: BandFigure[]
   /** Control on the band's right edge, e.g. a period switch */
@@ -29,12 +27,11 @@ interface PageProps {
 }
 
 /**
- * Every page opens with the statement band (title, period, headline totals),
+ * Every page opens with the violet band (title, headline totals),
  * followed by the white register panel that holds the page's content.
  */
 export function Page({
   title,
-  description,
   figures,
   bandAside,
   actions,
@@ -49,27 +46,26 @@ export function Page({
     <div className={cn('flex flex-col gap-4', className)}>
       <section
         aria-labelledby="page-title"
-        className="rounded-lg border border-primary-soft-border bg-primary-soft px-5 py-4 sm:px-6 sm:py-5"
+        className="rounded-lg bg-brand-gradient px-5 py-4 text-white shadow-[var(--primary-glow)] sm:px-6 sm:py-5 [&_:focus-visible]:outline-white"
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 id="page-title" className="text-2xl font-semibold">
               {title}
             </h1>
-            {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
           </div>
           {bandAside}
         </div>
         {figures && figures.length > 0 && (
-          <dl className="mt-4 grid grid-cols-2 gap-y-4 border-t border-primary-soft-border pt-4 lg:grid-cols-4">
+          <dl className="mt-4 grid grid-cols-2 gap-y-4 border-t border-white/20 pt-4 lg:grid-cols-4">
             {figures.map((f) => (
               <div
                 key={f.label}
-                className="border-primary-soft-border pr-4 lg:border-l lg:pl-4 lg:first:border-l-0 lg:first:pl-0"
+                className="border-white/20 pr-4 lg:border-l lg:pl-4 lg:first:border-l-0 lg:first:pl-0"
               >
-                <dt className="text-xs text-muted">{f.label}</dt>
+                <dt className="text-xs text-white">{f.label}</dt>
                 <dd className="mt-0.5 text-xl font-semibold">{f.value}</dd>
-                {f.note && <dd className="text-xs text-muted">{f.note}</dd>}
+                {f.note && <dd className="text-xs text-white">{f.note}</dd>}
               </div>
             ))}
           </dl>

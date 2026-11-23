@@ -9,7 +9,9 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          'bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-active',
+          'bg-brand-gradient-strong text-primary-foreground shadow-[var(--primary-glow)] hover:brightness-110 active:brightness-95',
+        /** On the violet band: white button, purple text */
+        inverse: 'bg-surface text-primary hover:bg-primary-soft active:bg-primary-soft-border',
         outline:
           'border border-border bg-surface text-foreground hover:border-[#c3cad5] hover:bg-accent active:bg-[#e3e8ef]',
         ghost: 'text-foreground hover:bg-accent active:bg-[#e3e8ef]',

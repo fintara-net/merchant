@@ -53,7 +53,7 @@ export function OnboardingSteps({ current, completed, started, onSelect }: Onboa
                 onClick={() => onSelect(step.key)}
                 className={cn(
                   'flex w-full items-start gap-3 rounded-md px-3 py-2.5 text-left',
-                  isCurrent && 'bg-primary-soft',
+                  isCurrent && 'bg-brand-gradient text-white',
                   canOpen && 'hover:bg-accent',
                   !canOpen && !isCurrent && 'cursor-default',
                 )}
@@ -61,7 +61,7 @@ export function OnboardingSteps({ current, completed, started, onSelect }: Onboa
                 <span
                   className={cn(
                     'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold',
-                    isCurrent && 'border-primary bg-primary text-white',
+                    isCurrent && 'border-white bg-white text-primary',
                     done && 'border-primary text-primary',
                     !isCurrent && !done && 'border-border text-muted',
                   )}
@@ -74,7 +74,9 @@ export function OnboardingSteps({ current, completed, started, onSelect }: Onboa
                   >
                     {step.label}
                   </span>
-                  <span className="block text-xs text-muted">{step.hint}</span>
+                  <span className={cn('block text-xs', isCurrent ? 'text-white' : 'text-muted')}>
+                    {step.hint}
+                  </span>
                 </span>
               </button>
             </li>

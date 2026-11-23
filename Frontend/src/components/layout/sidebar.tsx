@@ -21,12 +21,12 @@ function SidebarLink({ item, nested = false }: { item: NavItem; nested?: boolean
       className={cn(
         'group flex h-10 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted transition-colors',
         'hover:bg-accent hover:text-foreground',
-        'data-[status=active]:bg-primary-soft data-[status=active]:font-semibold data-[status=active]:text-primary',
+        'data-[status=active]:bg-brand-gradient data-[status=active]:font-semibold data-[status=active]:text-white data-[status=active]:shadow-[inset_3px_0_0_var(--gold)]',
         nested && 'pl-6',
         collapsed && 'lg:justify-center lg:px-0',
       )}
     >
-      <Icon aria-hidden className="size-4.5 shrink-0 group-data-[status=active]:text-gold" />
+      <Icon aria-hidden className="size-4.5 shrink-0 group-data-[status=active]:text-white" />
       <span className={cn(collapsed && 'lg:sr-only')}>{label}</span>
     </Link>
   )
