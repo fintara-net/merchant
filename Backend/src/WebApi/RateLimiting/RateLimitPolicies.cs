@@ -12,6 +12,12 @@ public static class RateLimitPolicies
     /// <summary>Refresh and logout: generous, only there to stop floods.</summary>
     public const string Auth = "auth";
 
+    /// <summary>
+    /// Loan requests: each sends the customer an SMS, so 10 per address per 10 minutes. (The
+    /// limiter runs before sign-in is read, so it can't count per user.)
+    /// </summary>
+    public const string LoanRequest = "loan-request";
+
     // Accounts also lock for 15 minutes after 5 wrong passwords (see User.RecordFailedLogin),
     // so guessing is limited per address here and per account there.
     public static IServiceCollection AddAuthRateLimiting(this IServiceCollection services)
@@ -36,6 +42,15 @@ public static class RateLimitPolicies
                 {
                     PermitLimit = 60,
                     Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0
+                }));
+
+            options.AddPolicy(LoanRequest, context => RateLimitPartition.GetFixedWindowLimiter(
+                ClientAddress(context),
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 10,
+                    Window = TimeSpan.FromMinutes(10),
                     QueueLimit = 0
                 }));
 

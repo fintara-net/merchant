@@ -1,5 +1,7 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using PermissionApp.Application.Features.Lending;
 
@@ -13,8 +15,8 @@ public sealed class LosOptions
 }
 
 /// <summary>
-/// Reads LOS's envelope { success, code, message, data } (API spec v1.0, "Get Bank List").
-/// Never logs customer data.
+/// The lending system's API (spec v1.0): "Get Bank List" and "Loan Request".
+/// Never logs customer data: at most the last 3 digits of the account and the LOS reference.
 /// </summary>
 public sealed class LosClient(HttpClient http, ILogger<LosClient> logger) : ILosClient
 {
@@ -50,6 +52,102 @@ public sealed class LosClient(HttpClient http, ILogger<LosClient> logger) : ILos
             .OrderBy(b => b.Name)
             .ToList();
     }
+
+    public async Task<LoanRequestResult> RequestLoanAsync(LoanRequest request, string bankCode)
+    {
+        if (http.BaseAddress is null)
+        {
+            throw new LosUnavailableException("Lending isn't set up on this server yet (Los:BaseUrl).");
+        }
+
+        var body = new LosLoanRequest(
+            request.AccountNumber,
+            bankCode,
+            request.Mrp,
+            request.DownPayment,
+            request.LoanAmount,
+            request.ProductName,
+            request.AccountName.Trim(),
+            "+977" + request.Mobile,
+            request.Tenure);
+        var account = "***" + request.AccountNumber[^3..];
+
+        HttpResponseMessage response;
+        LosLoanReply? reply = null;
+        try
+        {
+            // Not cancelled when the user leaves: once sent, the SMS may go out anyway
+            response = await http.PostAsJsonAsync("api/v1/loan/request", body, CancellationToken.None);
+            reply = await ReadReplyAsync(response);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            logger.LogWarning(e, "LOS loan request for account {Account} at {Bank} got no answer", account, request.BankId);
+            throw new LosUnavailableException(
+                "The lending system didn't answer in time. The code may still reach the customer, so wait a minute before trying again.", e);
+        }
+
+        var status = response.StatusCode;
+        logger.LogInformation("LOS loan request for account {Account} at {Bank}: HTTP {Status}, LOS {LosStatus} {LosCode}, reference {Reference}",
+            account, request.BankId, (int)status, reply?.StatusText, reply?.Code, reply?.ReferenceNumber);
+
+        if (response.IsSuccessStatusCode && reply?.StatusText == "00")
+        {
+            return string.IsNullOrWhiteSpace(reply.ReferenceNumber)
+                ? throw new LosUnavailableException("The lending system accepted the request but sent no reference number. Contact support before trying again.")
+                : new LoanRequestResult(reply.ReferenceNumber);
+        }
+
+        throw status switch
+        {
+            HttpStatusCode.BadRequest =>
+                new LosRejectedException(400, reply?.Message ?? "The lending system refused the request. Check the details."),
+            HttpStatusCode.TooManyRequests =>
+                new LosRejectedException(429, reply?.Message ?? "Please wait before requesting another code.",
+                    reply?.Data?.RetryAfterSeconds ?? RetryAfter(response)),
+            _ => new LosUnavailableException(reply?.Message ?? "The lending system couldn't take the request. Try again in a moment.")
+        };
+    }
+
+    private static async Task<LosLoanReply?> ReadReplyAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<LosLoanReply>(CancellationToken.None);
+        }
+        catch (JsonException)
+        {
+            return null; // not JSON, e.g. an nginx error page
+        }
+    }
+
+    private static int? RetryAfter(HttpResponseMessage response) =>
+        response.Headers.RetryAfter?.Delta is { } delta ? (int)Math.Ceiling(delta.TotalSeconds) : null;
+
+    // The spec's field names, exactly (note "MRP")
+    private sealed record LosLoanRequest(
+        [property: JsonPropertyName("accountNumber")] string AccountNumber,
+        [property: JsonPropertyName("bank")] string Bank,
+        [property: JsonPropertyName("MRP")] decimal Mrp,
+        [property: JsonPropertyName("downPayment")] decimal DownPayment,
+        [property: JsonPropertyName("loanAmount")] decimal LoanAmount,
+        [property: JsonPropertyName("product")] string Product,
+        [property: JsonPropertyName("customerName")] string CustomerName,
+        [property: JsonPropertyName("phoneNumber")] string PhoneNumber,
+        [property: JsonPropertyName("tenure")] int Tenure);
+
+    // Success: { "status": "00", "referenceNumber": "…" }. Errors: { "status": false, "code", "message", "data" }
+    private sealed record LosLoanReply(JsonElement Status, string? Code, string? Message, string? ReferenceNumber, LosRetry? Data)
+    {
+        public string? StatusText => Status.ValueKind switch
+        {
+            JsonValueKind.String => Status.GetString(),
+            JsonValueKind.Number => Status.GetRawText().PadLeft(2, '0'),
+            _ => null
+        };
+    }
+
+    private sealed record LosRetry(int? RetryAfterSeconds);
 
     private sealed record LosEnvelope<T>(bool Success, string? Code, string? Message, T? Data);
     private sealed record BankListData(List<LosBank>? Banks);

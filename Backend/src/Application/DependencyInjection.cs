@@ -9,6 +9,7 @@ using PermissionApp.Application.Features.Authentication;
 using PermissionApp.Application.Features.Authentication.TwoFactor;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Branches;
+using PermissionApp.Application.Features.Lending;
 using PermissionApp.Application.Features.Permissions;
 using PermissionApp.Application.Features.Roles;
 using PermissionApp.Application.Features.Organisations;
@@ -52,6 +53,9 @@ public static class DependencyInjection
         services.AddScoped<RoleManagementService>();
         services.AddScoped<IValidator<SaveRoleRequest>, SaveRoleRequestValidator>();
         services.AddScoped<TransactionService>();
+        services.AddScoped<LendingService>();
+        services.AddSingleton<LoanRequestGuard>();
+        services.AddScoped<IValidator<LoanRequest>, LoanRequestValidator>();
         services.AddScoped<IValidator<IssuingBankRequest>, IssuingBankRequestValidator>();
         services.AddScoped<IValidator<MerchantCompanyRequest>, MerchantCompanyRequestValidator>();
         services.AddScoped<IValidator<ShareholdersRequest>, ShareholdersRequestValidator>();

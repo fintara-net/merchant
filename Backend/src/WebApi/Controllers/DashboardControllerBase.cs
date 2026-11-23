@@ -59,6 +59,7 @@ public sealed class DashboardErrorsAttribute : ExceptionFilterAttribute
             FieldErrorsException e => new BadRequestObjectResult(new { message = e.Message, errors = e.FieldErrors }),
             NotFoundException e => new NotFoundObjectResult(new { message = e.Message }),
             ForbiddenAccessException e => new ObjectResult(new { message = e.Message }) { StatusCode = StatusCodes.Status403Forbidden },
+            LosRejectedException e => new ObjectResult(new { message = e.Message, retryAfterSeconds = e.RetryAfterSeconds }) { StatusCode = e.StatusCode },
             LosUnavailableException e => new ObjectResult(new { message = e.Message }) { StatusCode = StatusCodes.Status502BadGateway },
             _ => null
         };
