@@ -6,7 +6,7 @@ export const LOAN_STATUS_LABELS: Record<LoanStatus, string> = {
   DRAFT: 'Draft',
   APPLIED: 'Applied',
   APPROVED: 'Approved',
-  REJECTED: 'Rejected',
+  REJECTED: 'Not eligible',
   CANCELLED: 'Cancelled',
 }
 
@@ -14,7 +14,7 @@ export const LOAN_STATUS_TONES: Record<LoanStatus, ComponentProps<typeof Badge>[
   DRAFT: 'neutral',
   APPLIED: 'warning',
   APPROVED: 'success',
-  REJECTED: 'danger',
+  REJECTED: 'neutral',
   CANCELLED: 'neutral',
 }
 
@@ -27,7 +27,7 @@ export const STAGE_LABELS: Record<Stage, string> = {
   CASH_PENDING: 'Waiting for cash',
   BOOKING: 'Bank is booking the loan',
   BOOKED: 'Loan booked',
-  REJECTED: 'Rejected by the bank',
+  REJECTED: 'Not eligible at this bank',
   CANCELLED: 'Cancelled',
 }
 
@@ -53,7 +53,7 @@ export const STAGE_HEADINGS: Record<Stage, { title: string }> = {
   CASH_PENDING: { title: 'Down payment' },
   BOOKING: { title: 'Bank approval' },
   BOOKED: { title: 'Purchase complete' },
-  REJECTED: { title: 'Application rejected' },
+  REJECTED: { title: 'Not eligible right now' },
   CANCELLED: { title: 'Application closed' },
 }
 

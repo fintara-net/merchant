@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { CircleAlert } from 'lucide-react'
+import { CircleAlert, Info } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -7,7 +7,7 @@ import { applicationDraft } from '../draft'
 import { Notice, Receipt, StepCard, StepIcon } from './step-ui'
 import { type StepProps } from './step-props'
 
-/** Rejected by the bank, or cancelled. After a rejection the store can offer another bank. */
+/** Not eligible at the bank, or cancelled. When not eligible, the store can offer another bank. */
 export function ClosedStep({ app, announce }: StepProps & { announce: boolean }) {
   const navigate = useNavigate()
   const rejected = app.stage === 'REJECTED'
@@ -32,16 +32,23 @@ export function ClosedStep({ app, announce }: StepProps & { announce: boolean })
   return (
     <>
       <StepCard narrow>
-        <StepIcon tone="danger">
-          <CircleAlert />
+        <StepIcon tone={rejected ? 'brand' : 'danger'}>
+          {rejected ? <Info /> : <CircleAlert />}
         </StepIcon>
         <h2 className="text-xl font-semibold">
           {rejected
-            ? `${app.bank.name} didn’t approve this application`
+            ? 'Sorry, you’re not eligible for this loan right now'
             : 'This application is closed'}
         </h2>
-        {app.closeReasonText && <p className="text-sm text-muted">{app.closeReasonText}</p>}
-        {app.bankMessage && (
+        {rejected ? (
+          <p className="text-sm text-muted">
+            {app.bank.name} isn’t able to offer {app.customer.accountName} a loan at the moment. You
+            can try another partner bank, or apply again later.
+          </p>
+        ) : (
+          app.closeReasonText && <p className="text-sm text-muted">{app.closeReasonText}</p>
+        )}
+        {!rejected && app.bankMessage && (
           <p className="text-sm text-muted">Message from the bank: {app.bankMessage}</p>
         )}
         {app.closeReason === 'BOOKING_FAILED' && (
@@ -67,8 +74,8 @@ export function ClosedStep({ app, announce }: StepProps & { announce: boolean })
       <Dialog
         open={popup}
         onClose={() => setPopup(false)}
-        title="Loan not approved"
-        description={`${app.bank.name} didn’t approve the loan for ${app.customer.accountName}. You can offer the customer another partner bank.`}
+        title="Not eligible right now"
+        description={`Sorry, ${app.customer.accountName} isn’t eligible for a loan from ${app.bank.name} at the moment. You can offer another partner bank.`}
         footer={
           <>
             <Button variant="outline" onClick={() => setPopup(false)}>

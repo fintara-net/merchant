@@ -89,6 +89,13 @@ const RULES: Rules = {
   otpLength: 6,
 }
 
+/** Why a rejected application is closed, kindly worded (the store reads it to the customer) */
+const NOT_ELIGIBLE_TEXT = 'The bank isn’t able to offer a loan at the moment.'
+
+/**
+ * Demo rule: an account number ending in 0 is found not eligible, so the "not eligible" screens
+ * and "Try another bank" can be shown. Every other account number is eligible.
+ */
 /**
  * The banks LOS UAT lists (GET /api/v1/banks: same ids, codes and names), so the sample history
  * and the bank dropdown match. They carry no lending rules yet: LOS doesn't send any.
@@ -255,8 +262,8 @@ function advance(r: StoredApplication) {
   const { app } = r
   if (app.stage === 'BANK_REVIEW' && r.dueAt !== null && now >= r.dueAt) {
     if (r.accountNumber.endsWith('0')) {
-      close(r, 'REJECTED', 'BANK_REJECTED', 'The bank did not approve the loan.')
-      app.bankMessage = 'The customer does not meet the bank’s lending criteria.'
+      close(r, 'REJECTED', 'BANK_REJECTED', NOT_ELIGIBLE_TEXT)
+      app.bankMessage = null
     } else {
       setStage(r, 'PRE_APPROVED')
       r.dueAt = null
@@ -441,8 +448,8 @@ function seed() {
     if (stage === 'OTP_SENT') return
     app.consent.givenAt = iso(at + MINUTE)
     if (stage === 'REJECTED') {
-      close(r, 'REJECTED', 'BANK_REJECTED', 'The bank did not approve the loan.')
-      app.bankMessage = 'The customer does not meet the bank’s lending criteria.'
+      close(r, 'REJECTED', 'BANK_REJECTED', NOT_ELIGIBLE_TEXT)
+      app.bankMessage = null
       app.updatedAt = at + 2 * MINUTE
       return
     }

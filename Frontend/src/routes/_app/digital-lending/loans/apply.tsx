@@ -281,7 +281,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
     <>
       {excludeBankId && (
         <p className="rounded-md border-l-4 border-primary bg-surface px-4 py-3 text-sm">
-          The last bank didn&apos;t approve this application. Choose another bank and enter the
+          The customer wasn&apos;t eligible at the last bank. Choose another bank and enter the
           customer&apos;s account at that bank.
         </p>
       )}
@@ -437,7 +437,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                 }
                 unavailable={(b) =>
                   b.id === excludeBankId
-                    ? 'Didn’t approve the last application'
+                    ? 'Not eligible for this customer right now'
                     : unfitFor(b.id)
                       ? 'Plan not offered'
                       : null

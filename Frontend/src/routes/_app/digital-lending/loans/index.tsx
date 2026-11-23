@@ -102,7 +102,7 @@ function StatsPanel({ title, stats }: { title: string; stats: LoanStats }) {
         <Stat label="In progress" value={COUNT.format(stats.inProgress)} />
         <Stat label="Loans booked" value={COUNT.format(stats.booked)} highlight />
         <Stat
-          label="Rejected / cancelled"
+          label="Not eligible / cancelled"
           value={`${COUNT.format(stats.rejected)} / ${COUNT.format(stats.cancelled)}`}
         />
         <Stat
