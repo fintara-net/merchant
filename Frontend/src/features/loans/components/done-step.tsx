@@ -47,9 +47,8 @@ export function DoneStep({ app }: StepProps) {
       </StepIcon>
       <h2 className="text-xl font-semibold">Thank you for your purchase!</h2>
       <p className="text-sm text-muted">
-        Congratulations, {app.customer.accountName}. Your{' '}
-        <span className="font-semibold text-foreground">{app.product.name}</span> is now yours on 0%
-        EMI from {app.bank.name}.
+        Congratulations, {app.customer.accountName}. Your EMI loan from{' '}
+        <span className="font-semibold text-foreground">{app.bank.name}</span> is now active.
       </p>
       <Receipt rows={rows} />
       <p className="text-sm text-muted">
