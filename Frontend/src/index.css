@@ -19,14 +19,15 @@
   --rule: #eaecf2; /* table row rules, lighter than borders */
   --accent: #f0f1f6; /* hover fill */
 
-  /* Brand purple */
-  --primary: #3e3bca;
-  --primary-hover: #3431b3;
-  --primary-active: #2c299c;
-  --primary-soft: #efeefc; /* page bands, current menu item */
-  --primary-soft-border: #dddbf7;
+  /* Brand purple (the LOS violet scale) */
+  --primary: #5f53f0; /* 5.3:1 with white text */
+  --primary-hover: #3e3bcc;
+  --primary-active: #3431b3;
+  --primary-soft: #f3f2ff; /* page bands, current menu item */
+  --primary-soft-border: #d5d1ff;
+  --primary-bright: #796dff; /* 3.9:1 on white: icons, rings and fills only, never behind text */
   --primary-foreground: #ffffff;
-  --ring: #3e3bca;
+  --ring: #796dff;
 
   /* "You are here" marker */
   --gold: #b58a1f; /* 3.3:1 on white: icons and rules only, never body text */
@@ -38,7 +39,7 @@
   --warning-soft: #fbf0d9;
   --danger: #b23a2a;
   --danger-soft: #fbe8e4;
-  --info-soft: #efeefc;
+  --info-soft: #f3f2ff;
 }
 
 @theme inline {
@@ -56,6 +57,7 @@
   --color-primary-active: var(--primary-active);
   --color-primary-soft: var(--primary-soft);
   --color-primary-soft-border: var(--primary-soft-border);
+  --color-primary-bright: var(--primary-bright);
   --color-primary-foreground: var(--primary-foreground);
   --color-ring: var(--ring);
   --color-success: var(--success);
