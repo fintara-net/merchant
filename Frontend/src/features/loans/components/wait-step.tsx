@@ -12,9 +12,11 @@ export function WaitStep(props: StepProps) {
   const { app, reload } = props
   const slow = useElapsed(20_000, app.stage)
   const booking = app.stage === 'BOOKING'
+  // Fills the rest of the screen (top bar, page padding and title band take ~12.5rem), so the
+  // page doesn't scroll; on very short screens it stops at 30rem and scrolls instead
   return (
-    <>
-      <StepCard narrow className="max-w-3xl">
+    <div className="flex h-[calc(100dvh-12.5rem)] min-h-[30rem] flex-col gap-4">
+      <StepCard narrow className="flex max-w-none flex-[3] flex-col justify-center">
         <div className="flex flex-col items-center gap-4 py-4">
           <BankBadge bank={app.bank} className="h-16 w-44 border border-border px-3 py-2" />
           <LoaderCircle
@@ -46,7 +48,7 @@ export function WaitStep(props: StepProps) {
           )}
         </div>
       </StepCard>
-      <AdSlot />
-    </>
+      <AdSlot className="flex-[2]" />
+    </div>
   )
 }
