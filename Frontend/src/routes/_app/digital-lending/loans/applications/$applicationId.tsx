@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { CircleAlert } from 'lucide-react'
 import { Page } from '@/components/layout/page'
-import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/table'
@@ -60,7 +59,16 @@ function ApplicationPage() {
   return (
     <Page
       title={heading.title}
-      bandAside={<Badge tone="brand">{app.reference}</Badge>}
+      bandAside={
+        <div className="rounded-lg bg-white px-4 py-2 text-right shadow-[0_4px_14px_rgb(15_23_42/0.18)]">
+          <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+            Loan eligibility no.
+          </p>
+          <p className="text-xl font-bold tracking-wide text-primary tabular-nums">
+            {app.reference}
+          </p>
+        </div>
+      }
       panel={false}
     >
       {error && (

@@ -21,7 +21,7 @@ export function DoneStep({ app }: StepProps) {
   const last = app.instalments.at(-1)
 
   const rows: { label: string; value: string; sub?: boolean }[] = [
-    { label: 'Application no.', value: app.reference },
+    { label: 'Loan eligibility no.', value: app.reference },
     { label: 'Loan reference no.', value: app.offer?.loanOfferRef ?? '–' },
   ]
   if (app.booking?.loanAccountNo) {

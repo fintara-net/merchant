@@ -1,4 +1,5 @@
 import { QRCodeSVG } from 'qrcode.react'
+import { Smartphone } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -167,35 +168,16 @@ export function QrStep(props: StepProps) {
             </p>
           )}
           {unusable && qr?.failureText && <Notice tone="warning">{qr.failureText}</Notice>}
-          <p className="text-sm text-muted">
-            Payments from any other account are refunded and not accepted.
-          </p>
           {app.mockTools && live && (
-            <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-border p-3 text-sm">
-              <span className="text-muted">Demo bank, act as the customer:</span>
+            <div className="flex flex-col gap-2 rounded-xl border border-dashed border-primary/40 p-3">
+              <span className="text-xs font-medium text-muted">Demo: pay as the customer</span>
               <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void simulate('SCANNED')}
-                disabled={busy}
-              >
-                Scan
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
+                className="h-11 w-full rounded-lg text-base"
                 onClick={() => void simulate('PAID')}
-                disabled={busy}
+                loading={busy}
               >
-                Pay
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void simulate('PAID_OTHER_ACCOUNT')}
-                disabled={busy}
-              >
-                Pay from another account
+                <Smartphone aria-hidden />
+                Pay {rs(dp?.qrPaisa ?? 0)}
               </Button>
             </div>
           )}

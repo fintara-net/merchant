@@ -16,7 +16,7 @@ export function WaitStep(props: StepProps) {
   // page doesn't scroll; on very short screens it stops at 30rem and scrolls instead
   return (
     <div className="flex h-[calc(100dvh-12.5rem)] min-h-[30rem] flex-col gap-4">
-      <StepCard narrow className="flex max-w-none flex-[3] flex-col justify-center">
+      <StepCard narrow className="flex max-w-none flex-[3] flex-col justify-center border-0">
         <div className="flex flex-col items-center gap-4 py-4">
           <BankBadge bank={app.bank} className="h-16 w-44 border border-border px-3 py-2" />
           <LoaderCircle
@@ -48,7 +48,7 @@ export function WaitStep(props: StepProps) {
           )}
         </div>
       </StepCard>
-      <AdSlot className="mx-auto w-full flex-1 sm:w-3/4" />
+      <AdSlot className="mx-auto w-full flex-1 border-0 sm:w-3/4" />
     </div>
   )
 }

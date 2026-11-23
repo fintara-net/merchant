@@ -209,7 +209,7 @@ function ApplicationsTable({ items, loading }: { items: ApplicationListItem[]; l
         <Table className="whitespace-nowrap">
           <THead>
             <tr>
-              <Th>Application</Th>
+              <Th>Loan eligibility no.</Th>
               <Th>Customer</Th>
               <Th>Product</Th>
               <Th>Bank</Th>

@@ -49,7 +49,7 @@ export function ClosedStep({ app, announce }: StepProps & { announce: boolean })
         )}
         <Receipt
           rows={[
-            { label: 'Application no.', value: app.reference },
+            { label: 'Loan eligibility no.', value: app.reference },
             { label: 'Product', value: app.product.name },
             { label: 'Customer', value: app.customer.accountName },
             { label: 'Bank', value: app.bank.name },
