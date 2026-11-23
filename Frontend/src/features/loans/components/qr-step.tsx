@@ -169,10 +169,10 @@ export function QrStep(props: StepProps) {
           )}
           {unusable && qr?.failureText && <Notice tone="warning">{qr.failureText}</Notice>}
           {app.mockTools && live && (
-            <div className="flex flex-col gap-2 rounded-xl border border-dashed border-primary/40 p-3">
+            <div className="flex w-fit flex-col items-start gap-2 rounded-xl border border-dashed border-primary/40 p-3">
               <span className="text-xs font-medium text-muted">Demo: pay as the customer</span>
               <Button
-                className="h-11 w-full rounded-lg text-base"
+                className="h-10 rounded-full px-6"
                 onClick={() => void simulate('PAID')}
                 loading={busy}
               >
