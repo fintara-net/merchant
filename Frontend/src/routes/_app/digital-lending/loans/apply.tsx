@@ -526,7 +526,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
               {product && plan && (
                 <>
                   <div className="grid items-center gap-5 md:grid-cols-[17rem_minmax(0,1fr)]">
-                    <PlanCard bankName={bank?.name ?? null} />
+                    <PlanCard loanAmount={rs(plan.loanPaisa)} bankName={bank?.name ?? null} />
                     <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
                       <PlanRow label="MRP" value={rs(product.mrpPaisa)} />
                       <PlanRow
@@ -680,10 +680,10 @@ function bankInitials(name: string) {
 
 /**
  * The payment plan as a card in the brand violet: Fintara (top left, in white), OneBNPL (top
- * right, in its own colours on a white pill), and the bank that finances the loan. Credit-card
+ * right, in its own colours on a white pill), the loan amount, and the bank that finances it. Credit-card
  * proportions (85.6 × 54 mm).
  */
-function PlanCard({ bankName }: { bankName: string | null }) {
+function PlanCard({ loanAmount, bankName }: { loanAmount: string; bankName: string | null }) {
   return (
     <div className="relative flex aspect-[1.586] w-full max-w-[17rem] flex-col justify-between overflow-hidden rounded-2xl bg-brand-gradient p-5 text-white shadow-[var(--primary-glow)]">
       {/* Soft circles, as on a card */}
@@ -698,9 +698,14 @@ function PlanCard({ bankName }: { bankName: string | null }) {
           height={96}
           className="h-5 w-auto brightness-0 invert"
         />
-        <span className="rounded-full bg-white px-2.5 py-1 shadow-[0_2px_8px_rgb(15_23_42/0.15)]">
-          <img src={onebnplLogo} alt="OneBNPL" width={906} height={96} className="h-3 w-auto" />
+        <span className="rounded-full bg-white px-2 py-1 shadow-[0_2px_8px_rgb(15_23_42/0.15)]">
+          <img src={onebnplLogo} alt="OneBNPL" width={906} height={96} className="h-2 w-auto" />
         </span>
+      </div>
+
+      <div className="relative">
+        <p className="text-[11px] opacity-90">Loan amount</p>
+        <p className="text-xl leading-tight font-bold tabular-nums">{loanAmount}</p>
       </div>
 
       {bankName ? (
