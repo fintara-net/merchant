@@ -1,17 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
 import { CircleCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { sessionQueryOptions } from '@/features/auth/api'
-import { applicationDraft } from '../draft'
 import { DOWN_PAYMENT_MODE_LABELS } from '../labels'
 import { rs } from '../format'
-import { Notice, Receipt, StepCard, StepIcon } from './step-ui'
+import { Receipt, StepCard, StepIcon } from './step-ui'
 import { type StepProps } from './step-props'
 
 /** The bank booked the loan: the store can hand over the product */
 export function DoneStep({ app }: StepProps) {
-  const navigate = useNavigate()
   const { plan } = app
   const dp = app.downPayment
 
@@ -22,7 +19,6 @@ export function DoneStep({ app }: StepProps) {
 
   const rows: { label: string; value: string; sub?: boolean }[] = [
     { label: 'Loan eligibility no.', value: app.reference },
-    { label: 'Loan reference no.', value: app.offer?.loanOfferRef ?? '–' },
   ]
   if (app.booking?.loanAccountNo) {
     rows.push({ label: 'Loan account', value: app.booking.loanAccountNo })
@@ -56,7 +52,6 @@ export function DoneStep({ app }: StepProps) {
     rows.push({ label: 'First installment due', value: app.instalments[0].dueDate })
   }
   if (last) rows.push({ label: 'Last installment due', value: last.dueDate })
-  rows.push({ label: 'Interest', value: '0%' })
 
   return (
     <StepCard narrow>
@@ -69,22 +64,7 @@ export function DoneStep({ app }: StepProps) {
         <span className="font-semibold text-foreground">{app.bank.name}</span> is now active.
       </p>
       <Receipt rows={rows} />
-      <p className="text-sm text-muted">
-        Monthly installments are debited from account {app.customer.accountNoMasked}. The bank sends
-        the loan details by SMS to {app.customer.mobileMasked}.
-      </p>
-      <Notice tone="success">
-        The bank has confirmed the loan. The product can be handed over.
-      </Notice>
       <div className="flex flex-wrap justify-center gap-2">
-        <Button
-          onClick={() => {
-            applicationDraft.clear()
-            void navigate({ to: '/digital-lending/loans/apply' })
-          }}
-        >
-          Start a new application
-        </Button>
         <Button variant="outline" onClick={() => window.print()}>
           Print delivery order
         </Button>
