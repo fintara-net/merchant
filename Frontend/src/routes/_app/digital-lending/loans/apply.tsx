@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   Smartphone,
 } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Page } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
@@ -21,18 +21,20 @@ import {
   FIELD_NAMES,
   lendingBanksQueryOptions,
   LOANS_USE_SAMPLE_DATA,
-  loansApi,
-  LosError,
+  loanRequestSent,
+  newRequestKey,
+  requestLoan,
   pct,
   quoteQueryOptions,
   rs,
-  useLoanAction,
   NumberedHeading,
   validateCustomer,
   type ApplyEntry,
   type Catalog,
   type CustomerFields,
 } from '@/features/loans'
+import { ApiError } from '@/lib/api-client'
+import { formErrorsFrom } from '@/lib/form-errors'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/digital-lending/loans/apply')({
@@ -92,7 +94,8 @@ function ApplyPage() {
 
 function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | null }) {
   const navigate = useNavigate()
-  const run = useLoanAction()
+  // The key for the current attempt at a loan request, and the details it was made for
+  const attempt = useRef<{ fingerprint: string; key: string } | null>(null)
 
   const start = entry?.kind === 'restore' ? entry.draft : entry
   const startProduct = catalog.products.some((p) => p.id === start?.productId)
@@ -182,18 +185,57 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
       accountName: fields.accountName.trim(),
       mobile: fields.mobile,
     }
+    if (!bank) return
+    // LOS takes rupees; our plans are in paisa and already add up (down payment + loan = MRP)
+    const details = {
+      bankId: bank.id,
+      accountNumber: input.accountNumber,
+      accountName: input.accountName,
+      mobile: input.mobile,
+      productName: product.name,
+      tenure: plan.tenure,
+      mrp: product.mrpPaisa / 100,
+      downPayment: plan.downPaymentPaisa / 100,
+      loanAmount: plan.loanPaisa / 100,
+    }
+    // One key per attempt: clicking again with the same details can't send a second SMS
+    const fingerprint = JSON.stringify(details)
+    if (attempt.current?.fingerprint !== fingerprint) {
+      attempt.current = { fingerprint, key: newRequestKey() }
+    }
+
     setSubmitting(true)
     setSubmitError(null)
     try {
       applicationDraft.save(input)
-      const app = await run(() => loansApi.createApplication(input))
-      void navigate({
-        to: '/digital-lending/loans/applications/$applicationId',
-        params: { applicationId: app.id },
+      const { referenceNumber } = await requestLoan({ ...details, requestKey: attempt.current.key })
+      loanRequestSent.set({
+        referenceNumber,
+        mobileEnd: input.mobile.slice(-4),
+        accountName: input.accountName,
+        bankName: bank.name,
+        productName: product.name,
+        tenure: plan.tenure,
+        downPaymentPaisa: plan.downPaymentPaisa,
+        loanPaisa: plan.loanPaisa,
+        emiPaisa: plan.emiPaisa,
       })
+      void navigate({ to: '/digital-lending/loans/code-sent' })
     } catch (err) {
-      if (err instanceof LosError) setServerErrors(err.fields)
-      setSubmitError(err instanceof Error ? err.message : 'Something went wrong. Please try again.')
+      const { fields: fieldErrors, root } = formErrorsFrom(err)
+      const onForm = Object.fromEntries(
+        Object.entries(fieldErrors).filter(([k]) => k in EMPTY),
+      ) as Record<string, string>
+      setServerErrors(onForm)
+      const others = Object.entries(fieldErrors)
+        .filter(([k]) => !(k in EMPTY))
+        .map(([, m]) => m)
+      const wait = retryAfterSeconds(err)
+      setSubmitError(
+        [root, ...others, wait ? `Try again in ${wait} seconds.` : null]
+          .filter(Boolean)
+          .join(' ') || (Object.keys(onForm).length ? 'Check the highlighted details.' : null),
+      )
       setSubmitting(false)
     }
   }
@@ -539,7 +581,8 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
             </div>
             <div className="flex flex-wrap items-center gap-3 border-t border-border bg-surface-sunken px-5 py-3 sm:px-6">
               <p className="min-w-56 flex-1 text-sm text-muted">
-                The bank sends a code to the customer&apos;s mobile to confirm the application.
+                The bank texts a 6-digit code to the customer&apos;s mobile to confirm the
+                application.
                 {missing.length > 0 && (
                   <span className="block text-foreground">
                     Complete the {missing.join(', ')} to continue.
@@ -587,6 +630,13 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
       </div>
     </>
   )
+}
+
+/** How long LOS asked us to wait before sending another code, if it said */
+function retryAfterSeconds(err: unknown) {
+  if (!(err instanceof ApiError) || err.status !== 429) return null
+  const body = err.body as { retryAfterSeconds?: unknown } | undefined
+  return typeof body?.retryAfterSeconds === 'number' ? body.retryAfterSeconds : null
 }
 
 function FormField({

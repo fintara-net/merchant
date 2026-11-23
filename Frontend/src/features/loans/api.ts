@@ -112,3 +112,39 @@ export const lendingBanksQueryOptions = queryOptions({
   queryFn: ({ signal }) => api.get('/lending/banks', z.array(lendingBankSchema), { signal }),
   staleTime: 10 * 60_000,
 })
+
+/** A loan request as our backend takes it: amounts in rupees, field names as on the form */
+export interface LoanRequestInput {
+  requestKey: string
+  bankId: string
+  accountNumber: string
+  accountName: string
+  mobile: string
+  productName: string
+  tenure: number
+  mrp: number
+  downPayment: number
+  loanAmount: number
+}
+
+const loanRequestResultSchema = z.object({ referenceNumber: z.string() })
+
+/**
+ * Sends the loan request to LOS through our backend; LOS texts the customer a code. Sending the
+ * same `requestKey` and details again returns the first answer without a second SMS.
+ */
+export function requestLoan(input: LoanRequestInput) {
+  return api.post('/lending/loan-requests', loanRequestResultSchema, { body: input })
+}
+
+/**
+ * A key for one attempt at a loan request. `crypto.randomUUID` needs https, and UAT runs on
+ * plain http, so it's built from `getRandomValues`, which works on both.
+ */
+export function newRequestKey() {
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = ((b[6] ?? 0) & 0x0f) | 0x40
+  b[8] = ((b[8] ?? 0) & 0x3f) | 0x80
+  const hex = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}

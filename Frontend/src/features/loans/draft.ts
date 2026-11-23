@@ -41,3 +41,32 @@ export const applicationDraft = {
     entry = null
   },
 }
+
+/** What the code screen shows after LOS accepted a loan request. No full account or mobile. */
+export interface SentLoanRequest {
+  referenceNumber: string
+  /** Last 4 digits of the customer's mobile */
+  mobileEnd: string
+  accountName: string
+  bankName: string
+  productName: string
+  tenure: number
+  downPaymentPaisa: number
+  loanPaisa: number
+  emiPaisa: number
+}
+
+let sent: SentLoanRequest | null = null
+
+/** Hands the accepted loan request to the code screen, in memory only */
+export const loanRequestSent = {
+  set(value: SentLoanRequest) {
+    sent = { ...value }
+  },
+  get(): SentLoanRequest | null {
+    return sent
+  },
+  clear() {
+    sent = null
+  },
+}
