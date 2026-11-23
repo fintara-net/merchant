@@ -86,7 +86,7 @@ export function DoneStep({ app }: StepProps) {
           Start a new application
         </Button>
         <Button variant="outline" onClick={() => window.print()}>
-          Print receipt
+          Print delivery order
         </Button>
       </div>
     </StepCard>
