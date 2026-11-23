@@ -385,9 +385,6 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                           {rs(p.emiPaisa)}
                           <span className="text-xs text-muted"> / month</span>
                         </span>
-                        <span className="mt-1 rounded-sm bg-success-soft px-1.5 py-0.5 text-[11px] font-semibold text-success">
-                          0% interest
-                        </span>
                       </button>
                     )
                   })}
