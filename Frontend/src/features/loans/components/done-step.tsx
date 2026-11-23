@@ -25,13 +25,13 @@ export function DoneStep({ app }: StepProps) {
   }
   rows.push({ label: 'Loan amount', value: rs(plan.loanPaisa) })
   rows.push({
-    label: 'Monthly instalment',
+    label: 'Monthly installment',
     value: `${rs(plan.emiPaisa)} × ${plan.tenure}${
       plan.lastEmiPaisa !== plan.emiPaisa ? ` (last ${rs(plan.lastEmiPaisa)})` : ''
     }`,
   })
   if (app.instalments[0]) {
-    rows.push({ label: 'First instalment due', value: app.instalments[0].dueDate })
+    rows.push({ label: 'First installment due', value: app.instalments[0].dueDate })
   }
   rows.push({ label: 'Interest', value: '0%' })
   rows.push({ label: 'Loan reference', value: app.offer?.loanOfferRef ?? '–' })
@@ -53,7 +53,7 @@ export function DoneStep({ app }: StepProps) {
       </p>
       <Receipt rows={rows} />
       <p className="text-sm text-muted">
-        Monthly instalments are debited from account {app.customer.accountNoMasked}. The bank sends
+        Monthly installments are debited from account {app.customer.accountNoMasked}. The bank sends
         the loan details by SMS to {app.customer.mobileMasked}.
       </p>
       <Notice tone="success">

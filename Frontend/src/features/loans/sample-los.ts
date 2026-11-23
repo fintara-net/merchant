@@ -130,7 +130,7 @@ const CATEGORIES = [
 const TENURES = [3, 6, 9, 12]
 const FINANCE_BPS = 8000
 
-/** The bank finances a share of the price in whole rupees; instalments are whole rupees too */
+/** The bank finances a share of the price in whole rupees; installments are whole rupees too */
 export function planFor(mrpPaisa: number, financeBps: number, tenure: number): Plan {
   const loanPaisa = Math.round((mrpPaisa * financeBps) / 10_000 / 100) * 100
   const emiPaisa = Math.floor(loanPaisa / tenure / 100) * 100
@@ -179,7 +179,7 @@ const STORE = { id: 'store-demo', code: 'ST-001', name: 'Example Electronics, Ne
 
 const CONSENT =
   'I apply for a 0% EMI loan from the bank named above for this purchase, agree to its terms, ' +
-  'and allow the monthly instalments to be debited from my account.'
+  'and allow the monthly installments to be debited from my account.'
 
 /** Due dates every 30 days from the start, in AD */
 function scheduleFor(plan: Plan, startMs: number): ScheduleItem[] {

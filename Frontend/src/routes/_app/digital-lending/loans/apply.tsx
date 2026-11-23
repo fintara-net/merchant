@@ -353,11 +353,11 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                   </div>
                 </div>
 
-                <p className="mt-5 mb-2 text-sm font-medium">Instalment plan</p>
+                <p className="mt-5 mb-2 text-sm font-medium">Installment plan</p>
                 <div
                   className="grid grid-cols-2 gap-3 sm:grid-cols-4"
                   role="radiogroup"
-                  aria-label="Instalment plan"
+                  aria-label="Installment plan"
                 >
                   {product.plans.map((p) => {
                     const on = p.tenure === plan.tenure
@@ -399,7 +399,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                 <p className="mt-3 text-sm text-muted">
                   Total payable{' '}
                   <span className="font-semibold text-foreground">{rs(product.mrpPaisa)}</span> =
-                  down payment {rs(plan.downPaymentPaisa)} + {plan.tenure} instalments. No interest
+                  down payment {rs(plan.downPaymentPaisa)} + {plan.tenure} installments. No interest
                   and no hidden charges.
                 </p>
               </>
@@ -551,10 +551,13 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                         value={`${rs(plan.downPaymentPaisa)} (${pct(10_000 - product.financeBps, 2)})`}
                       />
                       <PlanRow label="Tenure" value={`${plan.tenure} months`} />
-                      <PlanRow label="Monthly instalment" value={rs(plan.emiPaisa)} />
+                      <PlanRow label="Monthly installment" value={rs(plan.emiPaisa)} />
                       <PlanRow label="Interest" value="Rs. 0.00 (0%)" />
                       <PlanRow label="Total payable" value={rs(product.mrpPaisa)} />
-                      <PlanRow label="First instalment due" value={schedule?.[0]?.dueDate ?? '…'} />
+                      <PlanRow
+                        label="First installment due"
+                        value={schedule?.[0]?.dueDate ?? '…'}
+                      />
                     </dl>
                   </div>
 
@@ -566,7 +569,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                     onClick={() => setShowSchedule((v) => !v)}
                   >
                     <CalendarDays aria-hidden />
-                    {showSchedule ? 'Hide instalment schedule' : 'View instalment schedule'}
+                    {showSchedule ? 'Hide installment schedule' : 'View installment schedule'}
                   </Button>
                   {showSchedule && (
                     <div className="mt-2 overflow-x-auto rounded-md border border-border">
@@ -606,7 +609,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                         <TFoot>
                           <tr>
                             <Td colSpan={2} className="font-semibold">
-                              Total of instalments
+                              Total of installments
                             </Td>
                             <Td className="text-right font-semibold tabular-nums">
                               {rs(plan.loanPaisa)}

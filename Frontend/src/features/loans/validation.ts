@@ -44,7 +44,7 @@ export function bankMismatch(
   plan: { tenure: number; loanPaisa: number },
 ): string | null {
   if (bank.tenures?.length && !bank.tenures.includes(plan.tenure)) {
-    return `${bank.name} lends over ${bank.tenures.join(', ')} instalments only.`
+    return `${bank.name} lends over ${bank.tenures.join(', ')} installments only.`
   }
   if (bank.minLoanPaisa != null && plan.loanPaisa < bank.minLoanPaisa) {
     return `${bank.name} lends from ${rs(bank.minLoanPaisa)}.`

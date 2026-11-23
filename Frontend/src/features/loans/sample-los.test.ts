@@ -41,7 +41,7 @@ beforeEach(() => {
 })
 
 describe('plans', () => {
-  it('finances 80% in whole rupees and adjusts the last instalment', () => {
+  it('finances 80% in whole rupees and adjusts the last installment', () => {
     const plan = planFor(6_999_900, 8000, 12)
     expect(plan.loanPaisa).toBe(5_599_900)
     expect(plan.downPaymentPaisa).toBe(1_400_000)
@@ -69,7 +69,7 @@ describe('checks', () => {
 
   it("applies a bank's tenure and amount limits", () => {
     const bank = { name: 'B', tenures: [3, 6], minLoanPaisa: 100_000, maxLoanPaisa: 500_000 }
-    expect(bankMismatch(bank, { tenure: 9, loanPaisa: 200_000 })).toMatch(/3, 6 instalments/)
+    expect(bankMismatch(bank, { tenure: 9, loanPaisa: 200_000 })).toMatch(/3, 6 installments/)
     expect(bankMismatch(bank, { tenure: 6, loanPaisa: 50_000 })).toMatch(/from/)
     expect(bankMismatch(bank, { tenure: 6, loanPaisa: 900_000 })).toMatch(/up to/)
     expect(bankMismatch(bank, { tenure: 6, loanPaisa: 200_000 })).toBeNull()
@@ -87,7 +87,7 @@ describe('checks', () => {
   it('refuses a plan the bank does not offer', async () => {
     await expect(
       los.createApplication({ ...NEW, bankId: 'bank-annapurna', tenure: 9 }),
-    ).rejects.toThrow(/3, 6, 12 instalments/)
+    ).rejects.toThrow(/3, 6, 12 installments/)
   })
 })
 
