@@ -20,7 +20,6 @@ import {
   catalogQueryOptions,
   FIELD_NAMES,
   lendingBanksQueryOptions,
-  LOANS_USE_SAMPLE_DATA,
   loanRequestSent,
   newRequestKey,
   requestLoan,
@@ -43,12 +42,6 @@ export const Route = createFileRoute('/_app/digital-lending/loans/apply')({
 
 const DEFAULT_TENURE = 6
 const EMPTY: CustomerFields = { bankId: '', accountNumber: '', accountName: '', mobile: '' }
-/** Made-up customer for trying the flow; the account number doesn't end in 0, so it's approved */
-const SAMPLE = {
-  accountNumber: '00115161234',
-  accountName: 'Ram Bahadur Thapa',
-  mobile: '9841234521',
-}
 
 /** The first screen of a sale: product, plan and the customer's bank details */
 function ApplyPage() {
@@ -165,13 +158,6 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
     })
   }
   const touch = (k: keyof CustomerFields) => setTouched((t) => ({ ...t, [k]: true }))
-
-  const isDemo = LOANS_USE_SAMPLE_DATA
-  const fillSample = () => {
-    const sampleBank = liveBanks.find((b) => b.id !== excludeBankId)
-    setFields({ ...SAMPLE, bankId: fields.bankId || sampleBank?.id || '' })
-    setServerErrors({})
-  }
 
   const submit = async () => {
     setTouched({ bankId: true, accountNumber: true, accountName: true, mobile: true })
@@ -373,14 +359,8 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
 
           {/* 2. Customer */}
           <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3">
-              <NumberedHeading n={2}>Customer bank details</NumberedHeading>
-              {isDemo && (
-                <Button variant="ghost" size="sm" onClick={fillSample}>
-                  Fill sample customer
-                </Button>
-              )}
-            </div>
+            {/* No sample customer: the request texts a real mobile, so staff type every detail */}
+            <NumberedHeading n={2}>Customer bank details</NumberedHeading>
 
             <FormField
               id="loan-bank"
