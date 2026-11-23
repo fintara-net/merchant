@@ -82,14 +82,15 @@ public sealed class LosClient(HttpClient http, ILogger<LosClient> logger) : ILos
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            logger.LogWarning(e, "LOS loan request for account {Account} at {Bank} got no answer", account, request.BankId);
+            logger.LogWarning(e, "LOS loan request for account {Account} at {Bank} got no answer", account, bankCode);
             throw new LosUnavailableException(
                 "The lending system didn't answer in time. The code may still reach the customer, so wait a minute before trying again.", e);
         }
 
         var status = response.StatusCode;
-        logger.LogInformation("LOS loan request for account {Account} at {Bank}: HTTP {Status}, LOS {LosStatus} {LosCode}, reference {Reference}",
-            account, request.BankId, (int)status, reply?.StatusText, reply?.Code, reply?.ReferenceNumber);
+        // LOS's message explains a refusal; it carries no customer data
+        logger.LogInformation("LOS loan request for account {Account} at {Bank}: HTTP {Status}, LOS {LosStatus} {LosCode} \"{LosMessage}\", reference {Reference}",
+            account, bankCode, (int)status, reply?.StatusText, reply?.Code, reply?.Message, reply?.ReferenceNumber);
 
         if (response.IsSuccessStatusCode && reply?.StatusText == "00")
         {
