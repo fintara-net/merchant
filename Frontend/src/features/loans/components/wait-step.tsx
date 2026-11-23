@@ -48,7 +48,7 @@ export function WaitStep(props: StepProps) {
           )}
         </div>
       </StepCard>
-      <AdSlot className="flex-1" />
+      <AdSlot className="mx-auto w-full flex-1 sm:w-3/4" />
     </div>
   )
 }
