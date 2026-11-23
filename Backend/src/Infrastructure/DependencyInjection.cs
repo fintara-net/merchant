@@ -14,7 +14,9 @@ using PermissionApp.Application.Features.Permissions;
 using PermissionApp.Application.Features.Roles;
 using PermissionApp.Application.Features.Tenants;
 using PermissionApp.Application.Features.Users;
+using PermissionApp.Application.Features.Lending;
 using PermissionApp.Infrastructure.Authentication;
+using PermissionApp.Infrastructure.Lending;
 using PermissionApp.Infrastructure.Persistence;
 using PermissionApp.Infrastructure.Persistence.Interceptors;
 using PermissionApp.Infrastructure.Reports;
@@ -65,6 +67,18 @@ public static class DependencyInjection
             services.AddSingleton(_ => new TransactionsDatabase(NpgsqlDataSource.Create(transactionsConnection)));
             services.AddScoped<ITransactionSource, PostgresTransactionSource>();
         }
+
+        // The lending system (LOS). Without Los:BaseUrl the lending endpoints answer 502.
+        var los = configuration.GetSection(LosOptions.Section).Get<LosOptions>() ?? new LosOptions();
+        services.AddHttpClient<ILosClient, LosClient>(client =>
+        {
+            if (Uri.TryCreate(los.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute, out var baseUri))
+            {
+                client.BaseAddress = baseUri;
+            }
+            client.Timeout = TimeSpan.FromSeconds(los.TimeoutSeconds);
+            client.DefaultRequestHeaders.Accept.Add(new("application/json"));
+        });
 
         return services;
     }

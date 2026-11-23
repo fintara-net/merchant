@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authorization;
+using PermissionApp.Application.Features.Lending;
 using PermissionApp.WebApi.Extensions;
 
 namespace PermissionApp.WebApi.Controllers;
@@ -58,6 +59,7 @@ public sealed class DashboardErrorsAttribute : ExceptionFilterAttribute
             FieldErrorsException e => new BadRequestObjectResult(new { message = e.Message, errors = e.FieldErrors }),
             NotFoundException e => new NotFoundObjectResult(new { message = e.Message }),
             ForbiddenAccessException e => new ObjectResult(new { message = e.Message }) { StatusCode = StatusCodes.Status403Forbidden },
+            LosUnavailableException e => new ObjectResult(new { message = e.Message }) { StatusCode = StatusCodes.Status502BadGateway },
             _ => null
         };
 
