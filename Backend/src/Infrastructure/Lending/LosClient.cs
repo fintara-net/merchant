@@ -15,7 +15,7 @@ public sealed class LosOptions
 }
 
 /// <summary>
-/// The lending system's API (spec v1.0): "Get Bank List" and "Loan Request".
+/// The lending system's API (spec v1.0): "Get Bank List", "Loan Request" and "Loan Confirmation".
 /// Never logs customer data: at most the last 3 digits of the account and the LOS reference.
 /// </summary>
 public sealed class LosClient(HttpClient http, ILogger<LosClient> logger) : ILosClient
@@ -110,16 +110,83 @@ public sealed class LosClient(HttpClient http, ILogger<LosClient> logger) : ILos
         };
     }
 
-    private static async Task<LosLoanReply?> ReadReplyAsync(HttpResponseMessage response)
+    public async Task<LoanConfirmation> ConfirmLoanAsync(string referenceNumber, string code)
+    {
+        if (http.BaseAddress is null)
+        {
+            throw new LosUnavailableException("Lending isn't set up on this server yet (Los:BaseUrl).");
+        }
+
+        HttpResponseMessage response;
+        LosConfirmReply? reply;
+        try
+        {
+            // Not cancelled when the user leaves: once sent, the code may be used up anyway
+            response = await http.PostAsJsonAsync("api/v1/loan/confirmation",
+                new LosConfirmRequest(referenceNumber, code), CancellationToken.None);
+            reply = await ReadAsync<LosConfirmReply>(response);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            logger.LogWarning(e, "LOS loan confirmation for reference {Reference} got no answer", referenceNumber);
+            throw new LosUnavailableException(
+                "The lending system didn't answer in time. Try Confirm again with the same code; don't ask for a new one yet.", e);
+        }
+
+        // Never the code or the QR string
+        logger.LogInformation("LOS loan confirmation for reference {Reference}: HTTP {Status}, LOS {LosStatus} {LosCode} \"{LosMessage}\", amount {Amount}",
+            referenceNumber, (int)response.StatusCode, reply?.StatusText, reply?.Code, reply?.Message, reply?.Amount);
+
+        if (response.IsSuccessStatusCode && reply?.StatusText == "00")
+        {
+            if (string.IsNullOrWhiteSpace(reply.QrString) || reply.Amount is not > 0)
+            {
+                throw new LosUnavailableException("The lending system confirmed the code but sent no payment QR. Contact support before trying again.");
+            }
+            var reference = string.IsNullOrWhiteSpace(reply.ReferenceNumber) ? referenceNumber : reply.ReferenceNumber;
+            return new LoanConfirmation(reference, reply.Amount.Value, reply.QrString);
+        }
+
+        throw response.StatusCode switch
+        {
+            HttpStatusCode.BadRequest =>
+                new LosRejectedException(400, reply?.Message ?? "The code is wrong or has expired."),
+            HttpStatusCode.TooManyRequests =>
+                new LosRejectedException(429, reply?.Message ?? "Too many tries. Please wait before entering the code again.",
+                    reply?.Data?.RetryAfterSeconds ?? RetryAfter(response)),
+            _ => new LosUnavailableException(reply?.Message ?? "The lending system couldn't check the code. Try again in a moment.")
+        };
+    }
+
+    private static Task<LosLoanReply?> ReadReplyAsync(HttpResponseMessage response) => ReadAsync<LosLoanReply>(response);
+
+    private static async Task<T?> ReadAsync<T>(HttpResponseMessage response) where T : class
     {
         try
         {
-            return await response.Content.ReadFromJsonAsync<LosLoanReply>(CancellationToken.None);
+            return await response.Content.ReadFromJsonAsync<T>(CancellationToken.None);
         }
         catch (JsonException)
         {
             return null; // not JSON, e.g. an nginx error page
         }
+    }
+
+    private sealed record LosConfirmRequest(
+        [property: JsonPropertyName("referenceNumber")] string ReferenceNumber,
+        [property: JsonPropertyName("confirmationCode")] string ConfirmationCode);
+
+    // Success: { "status": "00", "referenceNumber", "amount", "QRString" }
+    private sealed record LosConfirmReply(
+        JsonElement Status,
+        string? Code,
+        string? Message,
+        string? ReferenceNumber,
+        decimal? Amount,
+        [property: JsonPropertyName("QRString")] string? QrString,
+        LosRetry? Data)
+    {
+        public string? StatusText => LosStatus.Text(Status);
     }
 
     private static int? RetryAfter(HttpResponseMessage response) =>
@@ -140,12 +207,7 @@ public sealed class LosClient(HttpClient http, ILogger<LosClient> logger) : ILos
     // Success: { "status": "00", "referenceNumber": "…" }. Errors: { "status": false, "code", "message", "data" }
     private sealed record LosLoanReply(JsonElement Status, string? Code, string? Message, string? ReferenceNumber, LosRetry? Data)
     {
-        public string? StatusText => Status.ValueKind switch
-        {
-            JsonValueKind.String => Status.GetString(),
-            JsonValueKind.Number => Status.GetRawText().PadLeft(2, '0'),
-            _ => null
-        };
+        public string? StatusText => LosStatus.Text(Status);
     }
 
     private sealed record LosRetry(int? RetryAfterSeconds);
@@ -153,4 +215,15 @@ public sealed class LosClient(HttpClient http, ILogger<LosClient> logger) : ILos
     private sealed record LosEnvelope<T>(bool Success, string? Code, string? Message, T? Data);
     private sealed record BankListData(List<LosBank>? Banks);
     private sealed record LosBank(string? BankId, string? BankCode, string? BankName, bool IsActive);
+}
+
+/// <summary>LOS's "status": "00" means success; it may also come as a number or false</summary>
+internal static class LosStatus
+{
+    public static string? Text(JsonElement status) => status.ValueKind switch
+    {
+        JsonValueKind.String => status.GetString(),
+        JsonValueKind.Number => status.GetRawText().PadLeft(2, '0'),
+        _ => null
+    };
 }

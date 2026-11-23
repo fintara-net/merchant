@@ -22,6 +22,15 @@ public sealed record LoanRequest(
 /// <summary>LOS accepted the request and sent the customer a code</summary>
 public sealed record LoanRequestResult(string ReferenceNumber);
 
+/// <summary>LOS confirmed the customer's code: the down payment to collect, as a QR to scan</summary>
+public sealed record LoanConfirmation(string ReferenceNumber, decimal Amount, string QrString);
+
+/// <summary>What the dashboard gets back: LOS's confirmation and the down payment we planned</summary>
+public sealed record LoanConfirmationResult(string ReferenceNumber, decimal Amount, string QrString, decimal PlannedDownPayment);
+
+/// <summary>The code the customer read out</summary>
+public sealed record LoanConfirmationRequest(string Code);
+
 /// <summary>Calls to the lending system (OneBNPL LOS)</summary>
 public interface ILosClient
 {
@@ -34,6 +43,12 @@ public interface ILosClient
     /// may still reach the customer.
     /// </summary>
     Task<LoanRequestResult> RequestLoanAsync(LoanRequest request, string bankCode);
+
+    /// <summary>
+    /// POST loan/confirmation with the code the customer received. Not cancellable once sent:
+    /// the code may be used up even if the answer is lost.
+    /// </summary>
+    Task<LoanConfirmation> ConfirmLoanAsync(string referenceNumber, string code);
 }
 
 /// <summary>LOS is not set up, didn't answer, or answered with an error</summary>

@@ -55,6 +55,8 @@ public static class DependencyInjection
         services.AddScoped<TransactionService>();
         services.AddScoped<LendingService>();
         services.AddSingleton<LoanRequestGuard>();
+        services.AddSingleton<LoanSessions>();
+        services.AddScoped<IValidator<LoanConfirmationRequest>, LoanConfirmationValidator>();
         services.AddScoped<IValidator<LoanRequest>, LoanRequestValidator>();
         services.AddScoped<IValidator<IssuingBankRequest>, IssuingBankRequestValidator>();
         services.AddScoped<IValidator<MerchantCompanyRequest>, MerchantCompanyRequestValidator>();

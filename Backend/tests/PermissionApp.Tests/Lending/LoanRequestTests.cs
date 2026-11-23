@@ -90,8 +90,8 @@ public sealed class LoanRequestTests
     [Fact]
     public async Task The_same_attempt_reaches_LOS_once()
     {
-        var los = new CountingLos();
-        var service = new LendingService(los, new LoanRequestGuard(new FakeTimeProvider(DateTimeOffset.UtcNow)));
+        var los = new FakeLosClient();
+        var service = new LendingService(los, new LoanRequestGuard(new FakeTimeProvider(DateTimeOffset.UtcNow)), new LoanSessions(TimeProvider.System));
         var caller = Guid.NewGuid();
         var ct = TestContext.Current.CancellationToken;
 
@@ -109,8 +109,8 @@ public sealed class LoanRequestTests
     public async Task After_ten_minutes_or_a_failure_it_can_be_sent_again()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var los = new CountingLos { FailNext = true };
-        var service = new LendingService(los, new LoanRequestGuard(clock));
+        var los = new FakeLosClient { FailNextRequest = true };
+        var service = new LendingService(los, new LoanRequestGuard(clock), new LoanSessions(clock));
         var caller = Guid.NewGuid();
         var ct = TestContext.Current.CancellationToken;
 
@@ -125,8 +125,8 @@ public sealed class LoanRequestTests
     [Fact]
     public async Task A_bank_LOS_does_not_list_is_refused_before_sending()
     {
-        var los = new CountingLos();
-        var service = new LendingService(los, new LoanRequestGuard(TimeProvider.System));
+        var los = new FakeLosClient();
+        var service = new LendingService(los, new LoanRequestGuard(TimeProvider.System), new LoanSessions(TimeProvider.System));
 
         var error = await Assert.ThrowsAsync<FieldErrorsException>(() =>
             service.RequestLoanAsync(Guid.NewGuid(), Request with { BankId = "BANK999" }, TestContext.Current.CancellationToken));
@@ -174,29 +174,6 @@ public sealed class LoanRequestTests
             LastBody = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
             if (Fail is not null) throw Fail;
             return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-        }
-    }
-
-    private sealed class CountingLos : ILosClient
-    {
-        public int Requests { get; private set; }
-        public bool FailNext { get; set; }
-
-        public Task<IReadOnlyList<LendingBank>> GetBanksAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<LendingBank>>([new LendingBank("BANK001", "SIDDNPKA", "Siddhartha Bank")]);
-
-        public string? LastBankCode { get; private set; }
-
-        public Task<LoanRequestResult> RequestLoanAsync(LoanRequest request, string bankCode)
-        {
-            Requests++;
-            LastBankCode = bankCode;
-            if (FailNext)
-            {
-                FailNext = false;
-                throw new LosUnavailableException("down");
-            }
-            return Task.FromResult(new LoanRequestResult($"LR-{Requests}"));
         }
     }
 }
