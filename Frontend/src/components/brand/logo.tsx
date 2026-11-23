@@ -1,11 +1,11 @@
 import onebnplLogo from '@/assets/brand/onebnpl-logo.png'
+import onebnplMark from '@/assets/brand/onebnpl-mark.png'
 import { BRAND } from '@/config/brand'
 import { cn } from '@/lib/utils'
 
 /**
  * The OneBNPL logo, for white surfaces (its violet "BNPL" disappears on the violet gradient).
- * `compact` is the square "1" mark for the icon-only sidebar. It's a grid that centres the "1", so
- * hide or show it with `hidden` / `grid`, not another display.
+ * `compact` is the same logo stacked on two lines ("ONE" over "BNPL"), for the icon-only sidebar.
  */
 export function Logo({
   className,
@@ -19,15 +19,13 @@ export function Logo({
 }) {
   if (compact) {
     return (
-      <span
-        className={cn(
-          'grid size-8 shrink-0 place-items-center rounded-md bg-brand-gradient text-base font-extrabold text-white',
-          className,
-        )}
-      >
-        <span aria-hidden>1</span>
-        <span className="sr-only">{BRAND.name}</span>
-      </span>
+      <img
+        src={onebnplMark}
+        alt={BRAND.name}
+        width={160}
+        height={67}
+        className={cn('h-auto w-11 shrink-0', className)}
+      />
     )
   }
   return (

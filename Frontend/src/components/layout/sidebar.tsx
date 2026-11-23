@@ -126,8 +126,7 @@ export function Sidebar() {
         >
           <Link to="/" onClick={() => setMobileOpen(false)} className="rounded-sm">
             <Logo className={cn(collapsed && 'lg:hidden')} />
-            {/* Shown as a grid, so the "1" stays centred in its square */}
-            {collapsed && <Logo compact className="hidden lg:grid" />}
+            {collapsed && <Logo compact className="hidden lg:block" />}
           </Link>
           <button
             type="button"
