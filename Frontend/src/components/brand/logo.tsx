@@ -4,7 +4,8 @@ import { cn } from '@/lib/utils'
 
 /**
  * The OneBNPL logo, for white surfaces (its violet "BNPL" disappears on the violet gradient).
- * `compact` is the square "1" mark for the icon-only sidebar.
+ * `compact` is the square "1" mark for the icon-only sidebar. It's a grid that centres the "1", so
+ * hide or show it with `hidden` / `grid`, not another display.
  */
 export function Logo({
   className,
