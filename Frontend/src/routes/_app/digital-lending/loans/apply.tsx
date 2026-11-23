@@ -526,11 +526,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
               {product && plan && (
                 <>
                   <div className="grid items-center gap-5 md:grid-cols-[17rem_minmax(0,1fr)]">
-                    <PlanCard
-                      emi={rs(plan.emiPaisa)}
-                      tenure={plan.tenure}
-                      bankName={bank?.name ?? null}
-                    />
+                    <PlanCard bankName={bank?.name ?? null} />
                     <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
                       <PlanRow label="MRP" value={rs(product.mrpPaisa)} />
                       <PlanRow
@@ -671,47 +667,58 @@ function SummaryRow({
   )
 }
 
+/** "Global IME Bank Ltd" → "GIB": the bank's badge until there are logo files */
+function bankInitials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter((w) => /^[A-Za-z]/.test(w) && !/^(ltd|limited)\.?$/i.test(w))
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 3)
+    .toUpperCase()
+}
+
 /**
- * The payment plan as a card: the OneBNPL and Fintara logos in white on the brand violet, with the
- * monthly installment. Credit-card proportions (85.6 × 54 mm).
+ * The payment plan as a card in the brand violet: Fintara (top left, in white), OneBNPL (top
+ * right, in its own colours on a white pill), and the bank that finances the loan. Credit-card
+ * proportions (85.6 × 54 mm).
  */
-function PlanCard({
-  emi,
-  tenure,
-  bankName,
-}: {
-  emi: string
-  tenure: number
-  bankName: string | null
-}) {
+function PlanCard({ bankName }: { bankName: string | null }) {
   return (
     <div className="relative flex aspect-[1.586] w-full max-w-[17rem] flex-col justify-between overflow-hidden rounded-2xl bg-brand-gradient p-5 text-white shadow-[var(--primary-glow)]">
       {/* Soft circles, as on a card */}
       <span aria-hidden className="absolute -top-12 -right-10 size-40 rounded-full bg-white/10" />
       <span aria-hidden className="absolute -bottom-16 -left-8 size-36 rounded-full bg-white/5" />
 
-      <img
-        src={onebnplLogo}
-        alt="OneBNPL"
-        width={906}
-        height={96}
-        className="relative h-4 w-auto self-start brightness-0 invert"
-      />
-      <div className="relative flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs opacity-90">Monthly installment</p>
-          <p className="text-2xl font-semibold tabular-nums">{emi}</p>
-          <p className="text-xs opacity-90">{tenure} months</p>
-          {bankName && <p className="text-xs leading-tight opacity-90">{bankName}</p>}
-        </div>
+      <div className="relative flex items-center justify-between gap-3">
         <img
           src={fintaraLogo}
           alt="Fintara"
           width={323}
           height={96}
-          className="h-5 w-auto shrink-0 brightness-0 invert"
+          className="h-5 w-auto brightness-0 invert"
         />
+        <span className="rounded-full bg-white px-2.5 py-1 shadow-[0_2px_8px_rgb(15_23_42/0.15)]">
+          <img src={onebnplLogo} alt="OneBNPL" width={906} height={96} className="h-3 w-auto" />
+        </span>
       </div>
+
+      {bankName ? (
+        <div className="relative flex items-center gap-2.5 rounded-xl bg-white/15 px-2.5 py-2">
+          <span
+            aria-hidden
+            className="grid h-7 w-12 shrink-0 place-items-center rounded-md bg-white text-[11px] font-extrabold text-primary"
+          >
+            {bankInitials(bankName)}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-bold">{bankName}</span>
+            <span className="block text-[11.5px] opacity-80">Subject to sanction</span>
+          </span>
+        </div>
+      ) : (
+        <p className="relative text-xs opacity-90">Select the bank to see who finances the loan</p>
+      )}
     </div>
   )
 }
