@@ -452,7 +452,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                     )
                   })}
                 </Select>
-                {bank && <BankBadge bank={bank} className="border border-border" />}
+                {bank && <BankBadge bank={bank} className="h-11 w-28 border border-border px-2" />}
               </div>
             </FormField>
             {banksQuery.isError && (
@@ -526,7 +526,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
               <NumberedHeading n={3}>Payment plan</NumberedHeading>
               {product && plan && (
                 <>
-                  <div className="grid items-center gap-5 md:grid-cols-[17rem_minmax(0,1fr)]">
+                  <div className="grid items-center gap-5 md:grid-cols-[21rem_minmax(0,1fr)]">
                     <PlanCard loanAmount={rs(plan.loanPaisa)} bank={bank ?? null} />
                     <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
                       <PlanRow label="MRP" value={rs(product.mrpPaisa)} />
@@ -675,7 +675,7 @@ function PlanCard({
   bank: { code: string; name: string } | null
 }) {
   return (
-    <div className="relative flex aspect-[1.586] w-full max-w-[17rem] flex-col justify-between overflow-hidden rounded-2xl bg-brand-gradient p-5 text-white shadow-[var(--primary-glow)]">
+    <div className="relative flex aspect-[1.586] w-full max-w-[21rem] flex-col justify-between overflow-hidden rounded-2xl bg-brand-gradient p-6 text-white shadow-[var(--primary-glow)]">
       {/* Soft circles, as on a card */}
       <span aria-hidden className="absolute -top-12 -right-10 size-40 rounded-full bg-white/10" />
       <span aria-hidden className="absolute -bottom-16 -left-8 size-36 rounded-full bg-white/5" />
@@ -686,16 +686,16 @@ function PlanCard({
           alt="Fintara"
           width={323}
           height={96}
-          className="h-5 w-auto brightness-0 invert"
+          className="h-6 w-auto brightness-0 invert"
         />
         <span className="rounded-full bg-white px-2 py-1 shadow-[0_2px_8px_rgb(15_23_42/0.15)]">
-          <img src={onebnplLogo} alt="OneBNPL" width={906} height={96} className="h-2 w-auto" />
+          <img src={onebnplLogo} alt="OneBNPL" width={906} height={96} className="h-2.5 w-auto" />
         </span>
       </div>
 
       <div className="relative">
-        <p className="text-[11px] opacity-90">Loan amount</p>
-        <p className="text-xl leading-tight font-bold tabular-nums">{loanAmount}</p>
+        <p className="text-xs opacity-90">Loan amount</p>
+        <p className="text-2xl leading-tight font-bold tabular-nums">{loanAmount}</p>
       </div>
 
       {bank ? (
