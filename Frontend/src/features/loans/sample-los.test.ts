@@ -79,6 +79,9 @@ describe('checks', () => {
     const bank = { id: 'BANK001', code: 'SIDDNPKA', name: 'Siddhartha Bank' }
     const app = await los.createApplication({ ...NEW, bankId: bank.id, bank })
     expect(app.bank).toMatchObject({ id: 'BANK001', name: 'Siddhartha Bank', shortName: 'SB' })
+    // The demo journey: the code shows on screen and the payment can be simulated
+    expect(app.otp?.demoCode).toMatch(/^\d{6}$/)
+    expect(app.mockTools).toBe(true)
   })
 
   it('refuses a plan the bank does not offer', async () => {

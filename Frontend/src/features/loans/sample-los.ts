@@ -358,7 +358,9 @@ function create(input: NewApplication, createdAtMs: number): StoredApplication {
         .join('')
         .slice(0, 3)
         .toUpperCase(),
-      isMock: false,
+      // A real bank from LOS's list, but this is the demo journey: the code shows on screen
+      // and the payment can be simulated, as with the sample banks
+      isMock: true,
     })
   if (!bank) throw new LosError(400, 'Choose a bank.', 'VALIDATION', { bankId: 'Choose a bank.' })
   const unfit = bankMismatch(bank, plan)

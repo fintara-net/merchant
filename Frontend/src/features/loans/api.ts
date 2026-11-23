@@ -20,11 +20,11 @@ const los = sampleLos
 export const LOANS_USE_SAMPLE_DATA = true
 
 /**
- * Off: "Verify details" runs the full demo journey on the sample LOS (code on screen, bank
- * decision, down payment options, QR or cash, booking), with its demo banks, and nothing reaches
- * LOS or sends an SMS. On: the bank list, loan/request and loan/confirmation go to the real LOS
- * through our backend (the Code sent and Down payment pages). Off until the new gateway API is
- * known.
+ * The bank list always comes from the real LOS. Off: "Verify details" then runs the full demo
+ * journey on the sample LOS (code on screen, bank decision, down payment options, QR or cash,
+ * booking) with the bank picked, and no loan request reaches LOS or sends an SMS. On:
+ * loan/request and loan/confirmation go to the real LOS through our backend (the Code sent and
+ * Down payment pages). Off until the new gateway API is known.
  */
 export const LOANS_USE_REAL_LOS = false
 
@@ -117,11 +117,8 @@ export type LendingBank = z.infer<typeof lendingBankSchema>
  * the browser). The rest of the flow still runs on the sample LOS.
  */
 export const lendingBanksQueryOptions = queryOptions({
-  queryKey: [...loanKeys.banks, LOANS_USE_REAL_LOS ? 'los' : 'demo'] as const,
-  queryFn: ({ signal }): Promise<LendingBank[]> =>
-    LOANS_USE_REAL_LOS
-      ? api.get('/lending/banks', z.array(lendingBankSchema), { signal })
-      : los.catalog().then((c) => c.banks.map(({ id, code, name }) => ({ id, code, name }))),
+  queryKey: loanKeys.banks,
+  queryFn: ({ signal }) => api.get('/lending/banks', z.array(lendingBankSchema), { signal }),
   staleTime: 10 * 60_000,
 })
 
