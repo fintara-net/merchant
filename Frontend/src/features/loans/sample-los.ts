@@ -1,3 +1,4 @@
+import { hasPendingRevisedOffer, planWithLoan } from './format'
 import { STAGE_LABELS, STAGE_STATUS } from './labels'
 import type {
   Application,
@@ -89,6 +90,15 @@ const RULES: Rules = {
   qrExpirySec: 300,
   otpLength: 6,
 }
+
+/**
+ * Demo rule: the Apple iPhone 16 always gets a partial approval. The bank approves a loan of
+ * Rs 1,00,000 instead of the one asked for, and the store accepts or declines the revised offer.
+ */
+/** The stage label while a revised offer waits for the store */
+const REVISED_OFFER_LABEL = 'Revised offer, waiting for the store'
+
+const PARTIAL_APPROVAL = { productId: 'ip-16', loanPaisa: 10_000_000 }
 
 /** Why a rejected application is closed, kindly worded (the store reads it to the customer) */
 const NOT_ELIGIBLE_TEXT = 'The bank isn’t able to offer a loan at the moment.'
@@ -209,7 +219,7 @@ function publicOf(r: StoredApplication): Application {
   const { app } = r
   return structuredClone({
     ...app,
-    stageLabel: STAGE_LABELS[app.stage],
+    stageLabel: hasPendingRevisedOffer(app) ? REVISED_OFFER_LABEL : STAGE_LABELS[app.stage],
     status: STAGE_STATUS[app.stage],
     updatedAt: iso(app.updatedAt),
     serverTime: iso(clock()),
@@ -223,7 +233,7 @@ function listItemOf(r: StoredApplication): ApplicationListItem {
     reference: app.reference,
     createdAt: app.createdAt,
     stage: app.stage,
-    stageLabel: STAGE_LABELS[app.stage],
+    stageLabel: hasPendingRevisedOffer(app) ? REVISED_OFFER_LABEL : STAGE_LABELS[app.stage],
     status: STAGE_STATUS[app.stage],
     storeName: app.store.name,
     productName: app.product.name,
@@ -269,10 +279,15 @@ function advance(r: StoredApplication) {
     } else {
       setStage(r, 'PRE_APPROVED')
       r.dueAt = null
+      const partial =
+        app.product.id === PARTIAL_APPROVAL.productId &&
+        PARTIAL_APPROVAL.loanPaisa < app.plan.loanPaisa
       app.offer = {
         loanOfferRef: `LO-${app.bank.code}-${app.reference.slice(3)}`,
         expiresAt: iso(now + OFFER_VALID_MS),
         decidedAt: iso(now),
+        eligibleLoanPaisa: partial ? PARTIAL_APPROVAL.loanPaisa : null,
+        revisedAcceptedAt: null,
       }
     }
   }
@@ -658,6 +673,29 @@ export const sampleLos = {
       if (imei) r.app.device = { imei }
       newQr(r)
       setStage(r, 'DOWN_PAYMENT_PENDING')
+      return publicOf(r)
+    }),
+
+  /** The store accepts a partial approval: the loan becomes the approved one, the down payment grows */
+  acceptRevisedOffer: (id: string): Promise<Application> =>
+    respond(() => {
+      const r = find(id)
+      expectStage(r, 'PRE_APPROVED')
+      const { app } = r
+      const eligible = app.offer?.eligibleLoanPaisa
+      if (!app.offer || eligible == null || !hasPendingRevisedOffer(app)) {
+        throw new LosError(409, 'There’s no revised offer to accept.', 'NO_REVISED_OFFER')
+      }
+      const now = clock()
+      const plan = planWithLoan(app.plan.mrpPaisa, eligible, app.plan.tenure)
+      app.plan = {
+        ...app.plan,
+        ...plan,
+        financeBps: Math.round((plan.loanPaisa / app.plan.mrpPaisa) * 10_000),
+      }
+      app.instalments = scheduleFor(app.plan, now)
+      app.offer.revisedAcceptedAt = iso(now)
+      app.updatedAt = now
       return publicOf(r)
     }),
 

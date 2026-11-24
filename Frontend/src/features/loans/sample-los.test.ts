@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { rupeesToPaisa } from './format'
+import { hasPendingRevisedOffer, rupeesToPaisa } from './format'
 import {
   BANK_DELAY_MS,
   configureSampleLos,
@@ -105,6 +105,28 @@ describe('the loan process', () => {
     const app = await los.getApplication(created.id)
     expect(app.stage).toBe('PRE_APPROVED')
     expect(app.offer?.loanOfferRef).toMatch(/^LO-SIDDNPKA-/)
+  })
+
+  it('gives the iPhone 16 a partial approval that the store accepts', async () => {
+    const app = await approved({ ...NEW, productId: 'ip-16', tenure: 12 })
+    expect(app.stage).toBe('PRE_APPROVED')
+    expect(app.offer?.eligibleLoanPaisa).toBe(10_000_000)
+    expect(hasPendingRevisedOffer(app)).toBe(true)
+    expect(app.stageLabel).toBe('Revised offer, waiting for the store')
+
+    const accepted = await los.acceptRevisedOffer(app.id)
+    expect(hasPendingRevisedOffer(accepted)).toBe(false)
+    expect(accepted.plan.loanPaisa).toBe(10_000_000)
+    expect(accepted.plan.downPaymentPaisa).toBe(app.plan.mrpPaisa - 10_000_000)
+    expect(accepted.plan.tenure).toBe(12)
+    expect(accepted.plan.emiPaisa * 11 + accepted.plan.lastEmiPaisa).toBe(10_000_000)
+    await expect(los.acceptRevisedOffer(app.id)).rejects.toThrow(/no revised offer/)
+  })
+
+  it('approves other products in full', async () => {
+    const app = await approved()
+    expect(app.offer?.eligibleLoanPaisa).toBeNull()
+    expect(hasPendingRevisedOffer(app)).toBe(false)
   })
 
   it('rejects an account number ending in 0', async () => {

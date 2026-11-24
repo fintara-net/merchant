@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { CashStep } from './cash-step'
 import { ClosedStep } from './closed-step'
 import { DoneStep } from './done-step'
+import { hasPendingRevisedOffer } from '../format'
+import { RevisedOfferStep } from './revised-offer-step'
 import { DownPaymentStep } from './down-payment-step'
 import { OtpStep } from './otp-step'
 import { QrStep } from './qr-step'
@@ -26,7 +28,12 @@ export function ApplicationSteps(props: StepProps) {
     case 'BOOKING':
       return <WaitStep key={stage} {...props} />
     case 'PRE_APPROVED':
-      return <DownPaymentStep key={stage} {...props} />
+      // A partial approval waits for the store to accept the revised offer first
+      return hasPendingRevisedOffer(props.app) ? (
+        <RevisedOfferStep key="revised-offer" {...props} />
+      ) : (
+        <DownPaymentStep key={stage} {...props} />
+      )
     case 'DOWN_PAYMENT_PENDING':
       return <QrStep key={stage} {...props} />
     case 'CASH_PENDING':

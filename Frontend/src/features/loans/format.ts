@@ -22,3 +22,33 @@ export function rupeesToPaisa(value: string) {
   const [whole, frac = ''] = text.split('.')
   return Number(whole) * 100 + Number(frac.padEnd(2, '0'))
 }
+
+/**
+ * A plan with a different loan, as after a partial approval: same price and months, so the down
+ * payment takes up the difference. Installments are whole rupees; the last one evens out.
+ */
+export function planWithLoan(mrpPaisa: number, loanPaisa: number, tenure: number) {
+  const emiPaisa = Math.floor(loanPaisa / tenure / 100) * 100
+  return {
+    tenure,
+    loanPaisa,
+    downPaymentPaisa: mrpPaisa - loanPaisa,
+    emiPaisa,
+    lastEmiPaisa: loanPaisa - emiPaisa * (tenure - 1),
+  }
+}
+
+/** A partial approval the store hasn't accepted yet: the "Revised offer" screen shows */
+export function hasPendingRevisedOffer(app: {
+  plan: { loanPaisa: number }
+  offer: { eligibleLoanPaisa?: number | null; revisedAcceptedAt?: string | null } | null
+  stage: string
+}) {
+  const eligible = app.offer?.eligibleLoanPaisa
+  return (
+    app.stage === 'PRE_APPROVED' &&
+    eligible != null &&
+    eligible < app.plan.loanPaisa &&
+    !app.offer?.revisedAcceptedAt
+  )
+}

@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/table'
 import {
   applicationQueryOptions,
   ApplicationSteps,
+  hasPendingRevisedOffer,
   STAGE_HEADINGS,
   useLoanAction,
 } from '@/features/loans'
@@ -55,7 +56,9 @@ function ApplicationPage() {
     )
   }
 
-  const heading = STAGE_HEADINGS[app.stage]
+  const heading = hasPendingRevisedOffer(app)
+    ? { title: 'Revised offer' }
+    : STAGE_HEADINGS[app.stage]
   return (
     <Page
       title={heading.title}

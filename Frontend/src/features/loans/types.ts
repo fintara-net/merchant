@@ -127,6 +127,8 @@ export interface Application {
      * loan means a partial approval; absent means the full loan.
      */
     eligibleLoanPaisa?: number | null
+    /** When the store accepted a revised (partial) offer; the plan then carries the lower loan */
+    revisedAcceptedAt?: string | null
   }
   downPayment: null | {
     mode: DownPaymentMode
