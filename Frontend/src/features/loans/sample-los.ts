@@ -98,14 +98,15 @@ const NOT_ELIGIBLE_TEXT = 'The bank isn’t able to offer a loan at the moment.'
  * and "Try another bank" can be shown. Every other account number is eligible.
  */
 /**
- * The banks LOS UAT lists (GET /api/v1/banks: same ids, codes and names), so the sample history
- * and the bank dropdown match. They carry no lending rules yet: LOS doesn't send any.
+ * The partner banks LOS UAT lists (GET /api/v1/banks on 24 Nov: same ids, codes and names), so
+ * the sample history and the bank dropdown match. NIC Asia is in LOS's list but isn't a partner,
+ * so it's left out. They carry no lending rules yet: LOS doesn't send any.
  */
 const BANKS: Bank[] = [
   { id: 'BANK001', code: 'SIDDNPKA', name: 'Siddhartha Bank', shortName: 'SB' },
-  { id: 'BANK002', code: 'GBMLNPKA', name: 'Global IME Bank Ltd', shortName: 'GIB' },
   { id: 'BANK003', code: 'NABILNPKA', name: 'Nabil Bank Limited', shortName: 'NBL' },
-  { id: 'BANK004', code: 'NICANPKA', name: 'NIC Asia Bank', shortName: 'NAB' },
+  { id: 'BANK005', code: 'MALANPKA', name: 'Mahalaxmi Bank', shortName: 'MB' },
+  { id: 'BANK006', code: 'SCBLNPKA', name: 'Standard Chartered Bank', shortName: 'SCB' },
 ].map((b) => ({ ...b, isMock: true, tenures: [], minLoanPaisa: null, maxLoanPaisa: null }))
 
 const CATEGORIES = [
@@ -428,17 +429,17 @@ function seed() {
   const plan: [string, number, string, Stage, number][] = [
     // product, tenure, bank, final stage, minutes ago
     ['sm-a56', 12, 'BANK001', 'BOOKED', 40],
-    ['lg-55uhd', 6, 'BANK002', 'BOOKED', 95],
+    ['lg-55uhd', 6, 'BANK005', 'BOOKED', 95],
     ['wp-265', 9, 'BANK003', 'BOOKED', 60 * 26],
-    ['ip-16', 12, 'BANK004', 'REJECTED', 60 * 27],
+    ['ip-16', 12, 'BANK006', 'REJECTED', 60 * 27],
     ['dk-15ac', 6, 'BANK001', 'CANCELLED', 60 * 50],
-    ['rm-n14', 3, 'BANK002', 'BOOKED', 60 * 24 * 4],
+    ['rm-n14', 3, 'BANK005', 'BOOKED', 60 * 24 * 4],
     ['sm-43fhd', 6, 'BANK003', 'BOOKED', 60 * 24 * 7],
-    ['lg-8wm', 12, 'BANK004', 'BOOKED', 60 * 24 * 11],
+    ['lg-8wm', 12, 'BANK006', 'BOOKED', 60 * 24 * 11],
     ['sm-a56', 6, 'BANK001', 'REJECTED', 60 * 24 * 15],
-    ['wp-265', 12, 'BANK002', 'BOOKED', 60 * 24 * 21],
+    ['wp-265', 12, 'BANK005', 'BOOKED', 60 * 24 * 21],
     ['lg-55uhd', 12, 'BANK003', 'PRE_APPROVED', 25],
-    ['rm-n14', 6, 'BANK004', 'OTP_SENT', 4],
+    ['rm-n14', 6, 'BANK006', 'OTP_SENT', 4],
   ]
   plan.forEach(([productId, tenure, bankId, stage, minutesAgo], i) => {
     const person = people[i]

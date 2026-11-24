@@ -116,9 +116,18 @@ export type LendingBank = z.infer<typeof lendingBankSchema>
  * The banks LOS offers loans through: real data, through our backend (LOS can't be called from
  * the browser). The rest of the flow still runs on the sample LOS.
  */
+/**
+ * Banks LOS lists that aren't OneBNPL partner banks, by the code LOS sends: never offered.
+ * NIC Asia Bank (NICANPKA) is in LOS UAT's list but isn't a partner.
+ */
+export const NOT_PARTNER_BANK_CODES: ReadonlySet<string> = new Set(['NICANPKA'])
+
 export const lendingBanksQueryOptions = queryOptions({
   queryKey: loanKeys.banks,
-  queryFn: ({ signal }) => api.get('/lending/banks', z.array(lendingBankSchema), { signal }),
+  queryFn: async ({ signal }) =>
+    (await api.get('/lending/banks', z.array(lendingBankSchema), { signal })).filter(
+      (b) => !NOT_PARTNER_BANK_CODES.has(b.code.toUpperCase()),
+    ),
   staleTime: 10 * 60_000,
 })
 
