@@ -38,6 +38,7 @@ public sealed class DemoMerchantSeederTests : IDisposable
 
         var user = await _h.Db.Users.SingleAsync(u => u.Username == "demo-merchant", Ct);
         Assert.Equal(UserType.Merchant, user.Type);
+        Assert.Equal(("Kingsway", "Mobiles"), (user.FirstName, user.LastName));
         Assert.Equal(merchant.Id, user.OrganisationId);
         Assert.False(user.MustChangePassword);
         var role = await _h.Db.Roles.SingleAsync(r => r.Code == DashboardRoles.Merchant, Ct);
@@ -62,6 +63,8 @@ public sealed class DemoMerchantSeederTests : IDisposable
         Assert.Equal(("Kingsway Mobiles", "MER00217", "9801234567"), (merchant.Name, merchant.Code, merchant.PhoneNumber));
         var after = await _h.Db.Users.AsNoTracking().SingleAsync(Ct);
         Assert.Equal((before.Id, before.PasswordHash, merchant.Id), (after.Id, after.PasswordHash, after.OrganisationId));
+        // Shown in the top bar by the merchant's name, not "Demo Merchant"
+        Assert.Equal(("Kingsway", "Mobiles"), (after.FirstName, after.LastName));
     }
 
     [Fact]

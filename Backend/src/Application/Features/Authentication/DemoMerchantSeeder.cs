@@ -89,8 +89,18 @@ public sealed class DemoMerchantSeeder(
             }
         }
 
+        // The demo user is shown by the merchant's name (e.g. "Kingsway Mobiles") in the top bar
+        var (firstName, lastName) = SplitName(name);
         if (existingUser is not null)
         {
+            if (existingUser.FirstName != firstName || existingUser.LastName != lastName || existingUser.MiddleName is not null)
+            {
+                existingUser.UpdateDetails(existingUser.Username, existingUser.Email, firstName, null, lastName,
+                    existingUser.PhoneNumber);
+                await users.UpdateAsync(existingUser, cancellationToken);
+                logger.LogWarning("Renamed the demo user {Username} to {Name}", username, name);
+                created = true;
+            }
             return created ? DemoSeedOutcome.Created : DemoSeedOutcome.AlreadyThere;
         }
         if (await users.IsEmailTakenAsync(email, cancellationToken: cancellationToken))
@@ -104,7 +114,7 @@ public sealed class DemoMerchantSeeder(
 
         await transaction.RunAsync(async () =>
         {
-            var user = new User(username, email, "pending", "Demo", "Merchant", phoneNumber: null,
+            var user = new User(username, email, "pending", firstName, lastName, phoneNumber: null,
                 UserType.Merchant, merchant.Id);
             user.SetPasswordHash(passwordHasher.HashPassword(user, settings.Password));
             await users.AddAsync(user, cancellationToken);
@@ -116,5 +126,12 @@ public sealed class DemoMerchantSeeder(
         logger.LogWarning("Created the demo user {Username} (Merchant Admin of {Code}); it signs in without two-factor",
             username, code);
         return DemoSeedOutcome.Created;
+    }
+
+    /// <summary>"Kingsway Mobiles" → ("Kingsway", "Mobiles"); a one-word name keeps "Store" as the last name</summary>
+    private static (string First, string Last) SplitName(string name)
+    {
+        var space = name.IndexOf(' ');
+        return space > 0 ? (name[..space], name[(space + 1)..].Trim()) : (name, "Store");
     }
 }
