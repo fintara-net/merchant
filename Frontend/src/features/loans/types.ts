@@ -152,6 +152,8 @@ export interface Application {
   booking: null | { loanAccountNo: string | null; bookedAt: string | null }
   /** The handset, recorded with the down payment (IMEI verified by the store) */
   device: null | { imei: string }
+  /** The store settled the booked loan with its VAT bill (demo only: not in the LOS API yet) */
+  settlement: null | { settledAt: string; billFileName: string }
   rules: Rules
   /** The bank is a demo bank: the screens offer buttons that act as the customer */
   mockTools: boolean
@@ -179,6 +181,33 @@ export interface ApplicationListItem {
 export interface ApplicationList {
   items: ApplicationListItem[]
   total: number
+  page: number
+  pageSize: number
+}
+
+/** Settlement periods, as on Payments > Settlements */
+export type SettlementRange = 'today' | 'yesterday' | '7d' | '30d' | 'month'
+
+/** A booked loan is "to settle" until the store uploads its VAT bill, then "settled" */
+export const SETTLEMENT_STATES = ['PENDING', 'SETTLED'] as const
+export type SettlementState = (typeof SETTLEMENT_STATES)[number]
+
+/** An approved (booked) loan: the bank pays the loan amount to the store */
+export interface LoanSettlement extends ApplicationListItem {
+  /** When the loan was booked */
+  approvedAt: string
+  loanAccountNo: string | null
+  downPaymentPaisa: number
+  settlementState: SettlementState
+  settledAt: string | null
+  billFileName: string | null
+}
+
+export interface LoanSettlementList {
+  items: LoanSettlement[]
+  total: number
+  /** Sum of the loan amounts of every settlement that matches, not just this page */
+  totalLoanPaisa: number
   page: number
   pageSize: number
 }

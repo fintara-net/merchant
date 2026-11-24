@@ -1,10 +1,11 @@
 import type { ComponentProps } from 'react'
 import type { Badge } from '@/components/ui/badge'
-import type { DownPaymentMode, LoanStatus, Stage } from './types'
+import type { DownPaymentMode, LoanStatus, SettlementState, Stage } from './types'
 
 export const LOAN_STATUS_LABELS: Record<LoanStatus, string> = {
   DRAFT: 'Draft',
-  APPLIED: 'Applied',
+  // Shown as Draft: the lists only tell apart booked loans and the rest
+  APPLIED: 'Draft',
   APPROVED: 'Approved',
   REJECTED: 'Not eligible',
   CANCELLED: 'Cancelled',
@@ -12,10 +13,20 @@ export const LOAN_STATUS_LABELS: Record<LoanStatus, string> = {
 
 export const LOAN_STATUS_TONES: Record<LoanStatus, ComponentProps<typeof Badge>['tone']> = {
   DRAFT: 'neutral',
-  APPLIED: 'warning',
+  APPLIED: 'neutral',
   APPROVED: 'success',
   REJECTED: 'neutral',
   CANCELLED: 'neutral',
+}
+
+/** The statuses the application lists show and filter by */
+export const LISTED_LOAN_STATUSES = ['DRAFT', 'APPROVED'] as const satisfies readonly LoanStatus[]
+const LISTED: readonly LoanStatus[] = LISTED_LOAN_STATUSES
+export const isListedStatus = (status: LoanStatus) => LISTED.includes(status)
+
+export const SETTLEMENT_STATE_LABELS: Record<SettlementState, string> = {
+  PENDING: 'To settle',
+  SETTLED: 'Settled',
 }
 
 /** Where the application is, in words a store understands */
@@ -31,14 +42,17 @@ export const STAGE_LABELS: Record<Stage, string> = {
   CANCELLED: 'Cancelled',
 }
 
-/** The public status a stage counts as: approved means the loan is booked */
+/**
+ * The status the lists show: approved once the loan is booked, draft until then. Not eligible
+ * and cancelled applications are left out of the lists.
+ */
 export const STAGE_STATUS: Record<Stage, LoanStatus> = {
   OTP_SENT: 'DRAFT',
-  BANK_REVIEW: 'APPLIED',
-  PRE_APPROVED: 'APPLIED',
-  DOWN_PAYMENT_PENDING: 'APPLIED',
-  CASH_PENDING: 'APPLIED',
-  BOOKING: 'APPLIED',
+  BANK_REVIEW: 'DRAFT',
+  PRE_APPROVED: 'DRAFT',
+  DOWN_PAYMENT_PENDING: 'DRAFT',
+  CASH_PENDING: 'DRAFT',
+  BOOKING: 'DRAFT',
   BOOKED: 'APPROVED',
   REJECTED: 'REJECTED',
   CANCELLED: 'CANCELLED',

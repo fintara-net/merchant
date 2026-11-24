@@ -1,5 +1,5 @@
 import { hasPendingRevisedOffer, planWithLoan } from './format'
-import { STAGE_LABELS, STAGE_STATUS } from './labels'
+import { isListedStatus, STAGE_LABELS, STAGE_STATUS } from './labels'
 import type {
   Application,
   ApplicationList,
@@ -8,6 +8,8 @@ import type {
   Catalog,
   CloseReason,
   DownPaymentMode,
+  LoanSettlement,
+  LoanSettlementList,
   LoanStats,
   LoanStatus,
   LoanSummary,
@@ -18,6 +20,8 @@ import type {
   Quote,
   Rules,
   ScheduleItem,
+  SettlementRange,
+  SettlementState,
   Stage,
 } from './types'
 import { bankMismatch, FIELD_NAMES, validateCustomer } from './validation'
@@ -411,6 +415,7 @@ function create(input: NewApplication, createdAtMs: number): StoredApplication {
       qr: null,
       booking: null,
       device: null,
+      settlement: null,
       rules: RULES,
       mockTools: bank.isMock,
     },
@@ -493,13 +498,34 @@ function seed() {
       cashReceiptNo: null,
       cashConfirmedAt: null,
     }
+    // The handset the store verified with the down payment
+    app.device = { imei: sampleImei(i) }
     app.booking = {
       loanAccountNo: `${app.bank.code}-LN-${app.reference.slice(3)}`,
       bookedAt: iso(at + 6 * MINUTE),
     }
     app.stage = 'BOOKED'
     app.updatedAt = at + 6 * MINUTE
+    // Loans from a few days ago are already settled; the latest ones wait for their VAT bill
+    if (minutesAgo >= 60 * 24 * 4) {
+      app.settlement = {
+        settledAt: iso(at + 2 * DAY),
+        billFileName: `VAT-bill-${app.reference}.pdf`,
+      }
+    }
   })
+}
+
+/** A made-up but well-formed IMEI (15 digits, Luhn check digit) for a seeded handset */
+function sampleImei(n: number) {
+  const body = `35${String(4_120_093_100 + n * 7_919).padStart(12, '0')}`.slice(0, 14)
+  let sum = 0
+  for (let i = 0; i < 14; i++) {
+    let d = Number(body[13 - i])
+    if (i % 2 === 0) d = d * 2 > 9 ? d * 2 - 9 : d * 2
+    sum += d
+  }
+  return `${body}${(10 - (sum % 10)) % 10}`
 }
 
 /** For tests and "start again": a fresh set of sample applications */
@@ -544,8 +570,32 @@ function startOfNepalDay(ms: number) {
   return Math.floor((ms + offset) / DAY) * DAY - offset
 }
 
+const settlementStateOf = (r: StoredApplication): SettlementState =>
+  r.app.settlement ? 'SETTLED' : 'PENDING'
+
 const newestFirst = (a: StoredApplication, b: StoredApplication) =>
   b.app.createdAt.localeCompare(a.app.createdAt)
+
+/** The period's start and end (end exclusive), counted in Nepal days like the reports */
+export function settlementPeriod(range: SettlementRange, nowMs: number): [number, number] {
+  const today = startOfNepalDay(nowMs)
+  switch (range) {
+    case 'today':
+      return [today, Infinity]
+    case 'yesterday':
+      return [today - DAY, today]
+    case '7d':
+      return [today - 6 * DAY, Infinity]
+    case '30d':
+      return [today - 29 * DAY, Infinity]
+    case 'month': {
+      // The 1st of this month at midnight, Nepal Time
+      const offset = (5 * 60 + 45) * MINUTE
+      const local = new Date(nowMs + offset)
+      return [Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - offset, Infinity]
+    }
+  }
+}
 
 // --- The API -------------------------------------------------------------------------------------
 
@@ -808,6 +858,24 @@ export const sampleLos = {
       return publicOf(r)
     }),
 
+  /**
+   * The store settles a booked loan by uploading its VAT bill. Demo only: just the file's name
+   * is kept, until the LOS (or our backend) takes settlements.
+   */
+  settle: (id: string, billFileName: string): Promise<Application> =>
+    respond(() => {
+      const r = find(id)
+      expectStage(r, 'BOOKED')
+      if (r.app.settlement) {
+        throw new LosError(409, 'This loan is already settled.', 'ALREADY_SETTLED')
+      }
+      const name = billFileName.trim()
+      if (!name) throw new LosError(400, 'Upload the VAT bill to settle the loan.', 'BILL_REQUIRED')
+      r.app.settlement = { settledAt: iso(clock()), billFileName: name }
+      r.app.updatedAt = clock()
+      return publicOf(r)
+    }),
+
   listApplications: (params: {
     q?: string
     status?: LoanStatus
@@ -820,6 +888,8 @@ export const sampleLos = {
       const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20))
       for (const r of records.values()) advance(r)
       const rows = [...records.values()]
+        // Not eligible and cancelled applications aren't listed
+        .filter((r) => isListedStatus(STAGE_STATUS[r.app.stage]))
         .filter((r) => !params.status || STAGE_STATUS[r.app.stage] === params.status)
         .filter((r) => {
           if (!q) return true
@@ -842,13 +912,54 @@ export const sampleLos = {
       }
     }),
 
+  /** Approved loans only (booked), by when they were booked, newest first */
+  listSettlements: (params: {
+    range?: SettlementRange
+    bank?: string
+    state?: SettlementState
+    page?: number
+    pageSize?: number
+  }): Promise<LoanSettlementList> =>
+    respond(() => {
+      const [from, to] = settlementPeriod(params.range ?? '30d', clock())
+      const page = Math.max(1, params.page ?? 1)
+      const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 10))
+      for (const r of records.values()) advance(r)
+      const rows = [...records.values()]
+        .filter((r) => STAGE_STATUS[r.app.stage] === 'APPROVED' && r.app.booking?.bookedAt)
+        .filter((r) => !params.bank || r.app.bank.code === params.bank)
+        .filter((r) => !params.state || settlementStateOf(r) === params.state)
+        .map((r) => ({ r, at: Date.parse(r.app.booking?.bookedAt ?? '') }))
+        .filter(({ at }) => at >= from && at < to)
+        .sort((a, b) => b.at - a.at)
+      return {
+        items: rows.slice((page - 1) * pageSize, page * pageSize).map(({ r }): LoanSettlement => ({
+          ...listItemOf(r),
+          approvedAt: r.app.booking?.bookedAt ?? '',
+          loanAccountNo: r.app.booking?.loanAccountNo ?? null,
+          downPaymentPaisa: r.app.plan.downPaymentPaisa,
+          settlementState: settlementStateOf(r),
+          settledAt: r.app.settlement?.settledAt ?? null,
+          billFileName: r.app.settlement?.billFileName ?? null,
+        })),
+        total: rows.length,
+        totalLoanPaisa: rows.reduce((sum, { r }) => sum + r.app.plan.loanPaisa, 0),
+        page,
+        pageSize,
+      }
+    }),
+
   summary: (): Promise<LoanSummary> =>
     respond(() => {
       const now = clock()
       return {
         today: statsSince(startOfNepalDay(now)),
         last30Days: statsSince(startOfNepalDay(now) - 29 * DAY),
-        recent: [...records.values()].sort(newestFirst).slice(0, 5).map(listItemOf),
+        recent: [...records.values()]
+          .filter((r) => isListedStatus(STAGE_STATUS[r.app.stage]))
+          .sort(newestFirst)
+          .slice(0, 5)
+          .map(listItemOf),
       }
     }),
 }

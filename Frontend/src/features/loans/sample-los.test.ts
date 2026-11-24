@@ -7,6 +7,7 @@ import {
   planFor,
   resetSampleLos,
   sampleLos as los,
+  settlementPeriod,
 } from './sample-los'
 import type { NewApplication } from './types'
 import { bankMismatch, validateCustomer } from './validation'
@@ -210,19 +211,91 @@ describe('the loan process', () => {
 describe('reports', () => {
   it('lists newest first, with search, status and pages', async () => {
     const all = await los.listApplications({ pageSize: 5 })
-    expect(all.total).toBe(12)
+    // Not eligible and cancelled applications aren't listed: 12 seeded, 3 of them closed
+    expect(all.total).toBe(9)
+    expect(all.items.every((i) => i.status === 'DRAFT' || i.status === 'APPROVED')).toBe(true)
     expect(all.items).toHaveLength(5)
     const times = all.items.map((i) => i.createdAt)
     expect([...times].sort().reverse()).toEqual(times)
 
-    const page3 = await los.listApplications({ pageSize: 5, page: 3 })
-    expect(page3.items).toHaveLength(2)
+    const page3 = await los.listApplications({ pageSize: 4, page: 3 })
+    expect(page3.items).toHaveLength(1)
 
-    const rejected = await los.listApplications({ status: 'REJECTED' })
-    expect(rejected.items.every((i) => i.status === 'REJECTED')).toBe(true)
+    const drafts = await los.listApplications({ status: 'DRAFT' })
+    // Waiting for the code, and approved by the bank with no down payment yet
+    expect(drafts.total).toBe(2)
+    expect(drafts.items.every((i) => i.status === 'DRAFT')).toBe(true)
 
     const found = await los.listApplications({ q: 'anita' })
     expect(found.items.map((i) => i.accountName)).toEqual(['Anita Gurung'])
+  })
+
+  it('lists only approved loans as settlements, by period and bank', async () => {
+    const month = await los.listSettlements({ range: '30d' })
+    // 7 seeded applications are booked within the last 30 days
+    expect(month.total).toBe(7)
+    expect(month.items.every((s) => s.status === 'APPROVED' && s.stage === 'BOOKED')).toBe(true)
+    expect(month.totalLoanPaisa).toBe(month.items.reduce((sum, s) => sum + s.loanPaisa, 0))
+    const times = month.items.map((s) => s.approvedAt)
+    expect([...times].sort().reverse()).toEqual(times)
+
+    const week = await los.listSettlements({ range: '7d' })
+    expect(week.total).toBeLessThan(month.total)
+    expect(
+      week.items.every((s) => Date.parse(s.approvedAt) >= settlementPeriod('7d', now)[0]),
+    ).toBe(true)
+
+    const sid = await los.listSettlements({ range: '30d', bank: 'SIDDNPKA' })
+    expect(sid.total).toBeGreaterThan(0)
+    expect(sid.items.every((s) => s.bank.code === 'SIDDNPKA')).toBe(true)
+
+    const paged = await los.listSettlements({ range: '30d', pageSize: 3, page: 3 })
+    expect(paged.items).toHaveLength(1)
+    expect(paged.total).toBe(7)
+
+    // The last few days' loans wait for their VAT bill; older ones are settled
+    const toSettle = await los.listSettlements({ range: '30d', state: 'PENDING' })
+    const settled = await los.listSettlements({ range: '30d', state: 'SETTLED' })
+    expect(toSettle.total).toBe(3)
+    expect(settled.total).toBe(4)
+    expect(settled.items.every((s) => s.settledAt && s.billFileName)).toBe(true)
+
+    const booked = await los.getApplication(toSettle.items[0]?.id ?? '')
+    expect(booked.device?.imei).toMatch(/^35\d{13}$/)
+  })
+
+  it('settles a booked loan once with its VAT bill', async () => {
+    const [pending] = (await los.listSettlements({ range: '30d', state: 'PENDING' })).items
+    if (!pending) throw new Error('no loan to settle')
+    await expect(los.settle(pending.id, '  ')).rejects.toThrow(/VAT bill/)
+    const app = await los.settle(pending.id, 'bill-001.pdf')
+    expect(app.settlement?.billFileName).toBe('bill-001.pdf')
+    await expect(los.settle(pending.id, 'again.pdf')).rejects.toThrow(/already settled/)
+    const settled = await los.listSettlements({ range: '30d', state: 'SETTLED' })
+    expect(settled.items.some((s) => s.id === pending.id)).toBe(true)
+
+    const draft = await los.createApplication(NEW)
+    await expect(los.settle(draft.id, 'bill.pdf')).rejects.toThrow(/moved on/)
+  })
+
+  it('adds a loan to the settlements once it is booked', async () => {
+    const before = await los.listSettlements({ range: 'today' })
+    const app = await approved()
+    expect((await los.listSettlements({ range: 'today' })).total).toBe(before.total)
+    await los.chooseDownPayment(app.id, 'QR')
+    await los.simulatePayment(app.id, 'PAID')
+    later(BANK_DELAY_MS + 1000)
+    const after = await los.listSettlements({ range: 'today' })
+    expect(after.total).toBe(before.total + 1)
+    expect(after.items[0]?.id).toBe(app.id)
+  })
+
+  it('counts settlement periods in Nepal days', () => {
+    // 2026-11-22 06:00 UTC is 11:45 in Nepal; the Nepal day began at 2026-11-21 18:15 UTC
+    const midnight = Date.parse('2026-11-21T18:15:00Z')
+    expect(settlementPeriod('today', now)[0]).toBe(midnight)
+    expect(settlementPeriod('yesterday', now)).toEqual([midnight - 86_400_000, midnight])
+    expect(settlementPeriod('month', now)[0]).toBe(Date.parse('2026-10-31T18:15:00Z'))
   })
 
   it('counts a new application on the dashboard', async () => {

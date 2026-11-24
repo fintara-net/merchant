@@ -12,8 +12,8 @@ import { SkeletonRows } from '@/components/ui/skeleton'
 import { EmptyState, Table, TBody, Td, Th, THead } from '@/components/ui/table'
 import {
   applicationsQueryOptions,
+  LISTED_LOAN_STATUSES,
   LOAN_STATUS_LABELS,
-  LOAN_STATUSES,
   LoanStatusBadge,
   rs,
   type ApplicationListItem,
@@ -26,7 +26,7 @@ const PAGE_SIZES = [10, 20, 50] as const
 
 const searchSchema = z.object({
   q: z.string().optional().catch(undefined),
-  status: z.enum(LOAN_STATUSES).optional().catch(undefined),
+  status: z.enum(LISTED_LOAN_STATUSES).optional().catch(undefined),
   page: z.number().int().min(1).optional().catch(undefined),
   pageSize: z
     .number()
@@ -107,7 +107,7 @@ function ApplicationsPage() {
                 search: (prev) => ({
                   ...prev,
                   status: (e.target.value || undefined) as
-                    (typeof LOAN_STATUSES)[number] | undefined,
+                    (typeof LISTED_LOAN_STATUSES)[number] | undefined,
                   page: undefined,
                 }),
                 replace: true,
@@ -116,7 +116,7 @@ function ApplicationsPage() {
             className="sm:w-44"
           >
             <option value="">All statuses</option>
-            {LOAN_STATUSES.map((s) => (
+            {LISTED_LOAN_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {LOAN_STATUS_LABELS[s]}
               </option>
@@ -209,7 +209,7 @@ function ApplicationsTable({ items, loading }: { items: ApplicationListItem[]; l
         <Table className="whitespace-nowrap">
           <THead>
             <tr>
-              <Th>Loan eligibility no.</Th>
+              <Th>Application no.</Th>
               <Th>Customer</Th>
               <Th>Product</Th>
               <Th>Bank</Th>

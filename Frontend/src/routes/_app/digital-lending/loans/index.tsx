@@ -159,7 +159,7 @@ function LatestApplications({ applications }: { applications: ApplicationListIte
         <Table>
           <THead>
             <tr>
-              <Th>Loan eligibility no.</Th>
+              <Th>Application no.</Th>
               <Th>Customer</Th>
               <Th>Product</Th>
               <Th className="text-right">Loan (NPR)</Th>

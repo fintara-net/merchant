@@ -24,14 +24,18 @@ export {
   loanKeys,
   loansApi,
   loanSummaryQueryOptions,
+  loanSettlementsQueryOptions,
   quoteQueryOptions,
   useLoanAction,
   type ApplicationSearch,
+  type LoanSettlementSearch,
   type LendingBank,
   type LoanConfirmation,
   type LoanRequestInput,
 } from './api'
 export { LosError } from './sample-los'
+export { LoanSettlementsTable } from './components/loan-settlements-table'
+export { VatBillField } from './components/vat-bill-field'
 export { LoanStatusBadge } from './components/loan-status-badge'
 export { ApplicationSteps } from './components/application-steps'
 export { Notice, NumberedHeading, Receipt, StepCard, StepIcon } from './components/step-ui'

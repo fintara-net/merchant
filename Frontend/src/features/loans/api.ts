@@ -8,7 +8,7 @@ import { useCallback } from 'react'
 import { z } from 'zod'
 import { api } from '@/lib/api-client'
 import { sampleLos } from './sample-los'
-import type { Application, LoanStatus, Stage } from './types'
+import type { Application, LoanStatus, SettlementRange, SettlementState, Stage } from './types'
 
 /**
  * Loans run on the sample LOS for now. To connect the real LOS API, swap `los` for a client
@@ -34,6 +34,7 @@ export const loanKeys = {
   catalog: ['loans', 'catalog'] as const,
   banks: ['loans', 'banks'] as const,
   list: ['loans', 'applications'] as const,
+  settlements: ['loans', 'settlements'] as const,
   application: (id: string) => ['loans', 'application', id] as const,
 }
 
@@ -55,6 +56,23 @@ export const quoteQueryOptions = (productId: string, tenure: number) =>
   queryOptions({
     queryKey: ['loans', 'quote', productId, tenure] as const,
     queryFn: () => los.quote(productId, tenure),
+    placeholderData: keepPreviousData,
+  })
+
+export interface LoanSettlementSearch {
+  range?: SettlementRange
+  /** A bank's LOS code */
+  bank?: string
+  state?: SettlementState
+  page?: number
+  pageSize?: number
+}
+
+/** Approved loans in the period: what the banks pay out to the stores */
+export const loanSettlementsQueryOptions = (search: LoanSettlementSearch) =>
+  queryOptions({
+    queryKey: [...loanKeys.settlements, search] as const,
+    queryFn: () => los.listSettlements(search),
     placeholderData: keepPreviousData,
   })
 
@@ -87,6 +105,7 @@ function publish(queryClient: QueryClient, app: Application) {
   queryClient.setQueryData(loanKeys.application(app.id), app)
   void queryClient.invalidateQueries({ queryKey: loanKeys.list })
   void queryClient.invalidateQueries({ queryKey: loanKeys.summary })
+  void queryClient.invalidateQueries({ queryKey: loanKeys.settlements })
 }
 
 /**

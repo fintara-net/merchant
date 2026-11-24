@@ -71,6 +71,12 @@ export const NAV_ENTRIES: NavEntry[] = [
         icon: Banknote,
         permission: PERMISSIONS.LENDING_READ,
       },
+      {
+        to: '/digital-lending/settlements',
+        label: 'Settlements',
+        icon: Landmark,
+        permission: PERMISSIONS.LENDING_READ,
+      },
     ],
   },
   {

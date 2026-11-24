@@ -29,6 +29,8 @@ import { Route as AppDigitalLendingLoansIndexRouteImport } from './routes/_app/d
 import { Route as AppDigitalLendingLoansApplyRouteImport } from './routes/_app/digital-lending/loans/apply'
 import { Route as AppDigitalLendingLoansCodeSentRouteImport } from './routes/_app/digital-lending/loans/code-sent'
 import { Route as AppDigitalLendingLoansPayRouteImport } from './routes/_app/digital-lending/loans/pay'
+import { Route as AppDigitalLendingSettlementsIndexRouteImport } from './routes/_app/digital-lending/settlements/index'
+import { Route as AppDigitalLendingSettlementsApplicationIdRouteImport } from './routes/_app/digital-lending/settlements/$applicationId'
 import { Route as AppDigitalLendingLoansApplicationsIndexRouteImport } from './routes/_app/digital-lending/loans/applications/index'
 import { Route as AppDigitalLendingLoansApplicationsApplicationIdRouteImport } from './routes/_app/digital-lending/loans/applications/$applicationId'
 import { Route as AppMerchantsMerchantIdBranchesBranchIdRouteImport } from './routes/_app/merchants/$merchantId/branches/$branchId'
@@ -136,6 +138,18 @@ const AppDigitalLendingLoansPayRoute =
     path: '/loans/pay',
     getParentRoute: () => AppDigitalLendingRouteRoute,
   } as any)
+const AppDigitalLendingSettlementsIndexRoute =
+  AppDigitalLendingSettlementsIndexRouteImport.update({
+    id: '/settlements/',
+    path: '/settlements/',
+    getParentRoute: () => AppDigitalLendingRouteRoute,
+  } as any)
+const AppDigitalLendingSettlementsApplicationIdRoute =
+  AppDigitalLendingSettlementsApplicationIdRouteImport.update({
+    id: '/settlements/$applicationId',
+    path: '/settlements/$applicationId',
+    getParentRoute: () => AppDigitalLendingRouteRoute,
+  } as any)
 const AppDigitalLendingLoansApplicationsIndexRoute =
   AppDigitalLendingLoansApplicationsIndexRouteImport.update({
     id: '/loans/applications/',
@@ -174,7 +188,9 @@ export interface FileRoutesByFullPath {
   '/digital-lending/loans/apply': typeof AppDigitalLendingLoansApplyRoute
   '/digital-lending/loans/code-sent': typeof AppDigitalLendingLoansCodeSentRoute
   '/digital-lending/loans/pay': typeof AppDigitalLendingLoansPayRoute
+  '/digital-lending/settlements/$applicationId': typeof AppDigitalLendingSettlementsApplicationIdRoute
   '/digital-lending/loans/': typeof AppDigitalLendingLoansIndexRoute
+  '/digital-lending/settlements/': typeof AppDigitalLendingSettlementsIndexRoute
   '/digital-lending/loans/applications/$applicationId': typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   '/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
   '/digital-lending/loans/applications/': typeof AppDigitalLendingLoansApplicationsIndexRoute
@@ -197,7 +213,9 @@ export interface FileRoutesByTo {
   '/digital-lending/loans/apply': typeof AppDigitalLendingLoansApplyRoute
   '/digital-lending/loans/code-sent': typeof AppDigitalLendingLoansCodeSentRoute
   '/digital-lending/loans/pay': typeof AppDigitalLendingLoansPayRoute
+  '/digital-lending/settlements/$applicationId': typeof AppDigitalLendingSettlementsApplicationIdRoute
   '/digital-lending/loans': typeof AppDigitalLendingLoansIndexRoute
+  '/digital-lending/settlements': typeof AppDigitalLendingSettlementsIndexRoute
   '/digital-lending/loans/applications/$applicationId': typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   '/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
   '/digital-lending/loans/applications': typeof AppDigitalLendingLoansApplicationsIndexRoute
@@ -223,7 +241,9 @@ export interface FileRoutesById {
   '/_app/digital-lending/loans/apply': typeof AppDigitalLendingLoansApplyRoute
   '/_app/digital-lending/loans/code-sent': typeof AppDigitalLendingLoansCodeSentRoute
   '/_app/digital-lending/loans/pay': typeof AppDigitalLendingLoansPayRoute
+  '/_app/digital-lending/settlements/$applicationId': typeof AppDigitalLendingSettlementsApplicationIdRoute
   '/_app/digital-lending/loans/': typeof AppDigitalLendingLoansIndexRoute
+  '/_app/digital-lending/settlements/': typeof AppDigitalLendingSettlementsIndexRoute
   '/_app/digital-lending/loans/applications/$applicationId': typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   '/_app/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
   '/_app/digital-lending/loans/applications/': typeof AppDigitalLendingLoansApplicationsIndexRoute
@@ -249,7 +269,9 @@ export interface FileRouteTypes {
     | '/digital-lending/loans/apply'
     | '/digital-lending/loans/code-sent'
     | '/digital-lending/loans/pay'
+    | '/digital-lending/settlements/$applicationId'
     | '/digital-lending/loans/'
+    | '/digital-lending/settlements/'
     | '/digital-lending/loans/applications/$applicationId'
     | '/merchants/$merchantId/branches/$branchId'
     | '/digital-lending/loans/applications/'
@@ -272,7 +294,9 @@ export interface FileRouteTypes {
     | '/digital-lending/loans/apply'
     | '/digital-lending/loans/code-sent'
     | '/digital-lending/loans/pay'
+    | '/digital-lending/settlements/$applicationId'
     | '/digital-lending/loans'
+    | '/digital-lending/settlements'
     | '/digital-lending/loans/applications/$applicationId'
     | '/merchants/$merchantId/branches/$branchId'
     | '/digital-lending/loans/applications'
@@ -297,7 +321,9 @@ export interface FileRouteTypes {
     | '/_app/digital-lending/loans/apply'
     | '/_app/digital-lending/loans/code-sent'
     | '/_app/digital-lending/loans/pay'
+    | '/_app/digital-lending/settlements/$applicationId'
     | '/_app/digital-lending/loans/'
+    | '/_app/digital-lending/settlements/'
     | '/_app/digital-lending/loans/applications/$applicationId'
     | '/_app/merchants/$merchantId/branches/$branchId'
     | '/_app/digital-lending/loans/applications/'
@@ -452,6 +478,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDigitalLendingLoansPayRouteImport
       parentRoute: typeof AppDigitalLendingRouteRoute
     }
+    '/_app/digital-lending/settlements/': {
+      id: '/_app/digital-lending/settlements/'
+      path: '/settlements'
+      fullPath: '/digital-lending/settlements/'
+      preLoaderRoute: typeof AppDigitalLendingSettlementsIndexRouteImport
+      parentRoute: typeof AppDigitalLendingRouteRoute
+    }
+    '/_app/digital-lending/settlements/$applicationId': {
+      id: '/_app/digital-lending/settlements/$applicationId'
+      path: '/settlements/$applicationId'
+      fullPath: '/digital-lending/settlements/$applicationId'
+      preLoaderRoute: typeof AppDigitalLendingSettlementsApplicationIdRouteImport
+      parentRoute: typeof AppDigitalLendingRouteRoute
+    }
     '/_app/digital-lending/loans/applications/': {
       id: '/_app/digital-lending/loans/applications/'
       path: '/loans/applications'
@@ -481,7 +521,9 @@ interface AppDigitalLendingRouteRouteChildren {
   AppDigitalLendingLoansApplyRoute: typeof AppDigitalLendingLoansApplyRoute
   AppDigitalLendingLoansCodeSentRoute: typeof AppDigitalLendingLoansCodeSentRoute
   AppDigitalLendingLoansPayRoute: typeof AppDigitalLendingLoansPayRoute
+  AppDigitalLendingSettlementsApplicationIdRoute: typeof AppDigitalLendingSettlementsApplicationIdRoute
   AppDigitalLendingLoansIndexRoute: typeof AppDigitalLendingLoansIndexRoute
+  AppDigitalLendingSettlementsIndexRoute: typeof AppDigitalLendingSettlementsIndexRoute
   AppDigitalLendingLoansApplicationsApplicationIdRoute: typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   AppDigitalLendingLoansApplicationsIndexRoute: typeof AppDigitalLendingLoansApplicationsIndexRoute
 }
@@ -492,7 +534,11 @@ const AppDigitalLendingRouteRouteChildren: AppDigitalLendingRouteRouteChildren =
     AppDigitalLendingLoansApplyRoute: AppDigitalLendingLoansApplyRoute,
     AppDigitalLendingLoansCodeSentRoute: AppDigitalLendingLoansCodeSentRoute,
     AppDigitalLendingLoansPayRoute: AppDigitalLendingLoansPayRoute,
+    AppDigitalLendingSettlementsApplicationIdRoute:
+      AppDigitalLendingSettlementsApplicationIdRoute,
     AppDigitalLendingLoansIndexRoute: AppDigitalLendingLoansIndexRoute,
+    AppDigitalLendingSettlementsIndexRoute:
+      AppDigitalLendingSettlementsIndexRoute,
     AppDigitalLendingLoansApplicationsApplicationIdRoute:
       AppDigitalLendingLoansApplicationsApplicationIdRoute,
     AppDigitalLendingLoansApplicationsIndexRoute:
