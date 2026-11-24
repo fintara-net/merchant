@@ -121,7 +121,7 @@ export function DownPaymentStep(props: StepProps) {
         <div>
           <p className="font-semibold text-success">
             {partial
-              ? `You’re eligible for a loan of ${rs(eligible)} from ${bankName}.`
+              ? `You’re eligible for a loan of ${rs(eligible)} from ${bankName} against the initial amount of ${rs(app.plan.loanPaisa)}.`
               : `Congratulations! You’re eligible for the loan from ${bankName}.`}
           </p>
           <p className="text-foreground">

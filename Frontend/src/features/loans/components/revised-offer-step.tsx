@@ -85,7 +85,8 @@ export function RevisedOfferStep(props: StepProps) {
         <BankBadge bank={app.bank} className="h-14 w-36 border border-border px-3 py-2" />
         <div className="min-w-0">
           <h2 className="text-xl font-semibold">
-            You’re eligible for a loan of {rs(eligible)} from {app.bank.name}
+            You’re eligible for a loan of {rs(eligible)} from {app.bank.name} against the initial
+            amount of {rs(app.plan.loanPaisa)}
           </h2>
           <p className="text-base text-muted">{app.product.name}</p>
         </div>
