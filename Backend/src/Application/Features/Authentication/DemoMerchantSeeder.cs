@@ -64,8 +64,16 @@ public sealed class DemoMerchantSeeder(
         // The demo merchant: by its code, or else the one the demo user already belongs to (so a
         // change of name or code in the settings renames it instead of making a second one)
         var merchants = await tenants.GetByTypeAsync(TenantType.Merchant, cancellationToken);
-        var merchant = merchants.FirstOrDefault(t => t.Code == code)
-            ?? merchants.FirstOrDefault(t => existingUser is not null && t.Id == existingUser.OrganisationId);
+        // Only a merchant the seeder made (it has the placeholder PAN) or the demo user's own counts:
+        // a real merchant that happens to have this code is never touched
+        var merchant = merchants.FirstOrDefault(t => existingUser is not null && t.Id == existingUser.OrganisationId)
+            ?? merchants.FirstOrDefault(t => t.Code == code && t.PanNumber == DemoPan);
+        if (merchant is null && await tenants.IsCodeTakenAsync(code, null, cancellationToken))
+        {
+            // Never stop the server over the demo: a real merchant already has this code
+            logger.LogWarning("Demo merchant not created: the code {Code} is already used by another merchant", code);
+            return DemoSeedOutcome.AlreadyThere;
+        }
         if (merchant is null)
         {
             merchant = Tenant.CreateMerchant(name, code, DemoPan, phone, email);

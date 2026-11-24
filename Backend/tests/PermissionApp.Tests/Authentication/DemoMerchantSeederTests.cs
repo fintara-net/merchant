@@ -76,6 +76,18 @@ public sealed class DemoMerchantSeederTests : IDisposable
     }
 
     [Fact]
+    public async Task A_code_already_used_by_a_real_merchant_is_left_alone()
+    {
+        _h.Db.Tenants.Add(Tenant.CreateMerchant("Real Shop", "MER00217", "123456789", "9811111111", "shop@example.com"));
+        await _h.Db.SaveChangesAsync(Ct);
+
+        Assert.Equal(DemoSeedOutcome.AlreadyThere, await Seeder(Enabled()).SeedAsync(Ct));
+
+        Assert.Equal("Real Shop", (await _h.Db.Tenants.SingleAsync(Ct)).Name);
+        Assert.False(await _h.Db.Users.AnyAsync(Ct));
+    }
+
+    [Fact]
     public async Task Without_a_password_nothing_is_created()
     {
         Assert.Equal(DemoSeedOutcome.Skipped, await Seeder(new DemoAccountSettings()).SeedAsync(Ct));
