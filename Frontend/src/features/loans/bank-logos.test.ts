@@ -6,6 +6,7 @@ describe('bank logos', () => {
     expect(bankLogo('SIDDNPKA')).toBeTruthy()
     expect(bankLogo(' nabilnpka ')).toBeTruthy()
     expect(bankLogo('SCBLNPKA')).toBeTruthy()
+    expect(bankLogo('MALANPKA')).toBeTruthy()
   })
 
   it('has none for a bank without a file, so its initials show', () => {
