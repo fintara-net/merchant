@@ -2,6 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ChevronDown, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import fintaraLogo from '@/assets/brand/fintara-logo.png'
 import { Logo } from '@/components/brand/logo'
 import { BRAND } from '@/config/brand'
 import { sessionQueryOptions } from '@/features/auth/api'
@@ -150,11 +151,12 @@ export function Sidebar() {
 
         <p
           className={cn(
-            'shrink-0 border-t border-border px-5 py-3 text-xs text-muted',
+            'flex shrink-0 items-center gap-2 border-t border-border px-5 py-3 text-sm font-medium text-muted',
             collapsed && 'lg:hidden',
           )}
         >
-          Powered by {BRAND.poweredBy}
+          Powered by
+          <img src={fintaraLogo} alt={BRAND.poweredBy} className="h-5 w-auto" />
         </p>
       </aside>
 
