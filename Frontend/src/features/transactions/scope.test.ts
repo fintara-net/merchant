@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { applyScope, transactionScope } from './scope'
 
-const bankUser = { userType: 'bank' as const, organisation: { id: 'bank_1', name: 'Nabil Bank' } }
+const bankUser = {
+  userType: 'bank' as const,
+  organisation: { id: 'bank_1', name: 'Nabil Bank', code: '', phoneNumber: null, address: null },
+}
 const merchantUser = {
   userType: 'merchant' as const,
-  organisation: { id: 'mer_1', name: 'Himalayan Electronics' },
+  organisation: {
+    id: 'mer_1',
+    name: 'Himalayan Electronics',
+    code: '',
+    phoneNumber: null,
+    address: null,
+  },
 }
 const superAdmin = { userType: 'super-admin' as const, organisation: null }
 

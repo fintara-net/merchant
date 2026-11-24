@@ -1,6 +1,8 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { Smartphone } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { sessionQueryOptions } from '@/features/auth/api'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { loansApi } from '../api'
@@ -18,6 +20,9 @@ import { useServerNow } from './timers'
 export function QrStep(props: StepProps) {
   const { app, run, reload } = props
   const qr = app.qr
+  // The merchant signed in; the super admin has none, so the application's store is used
+  const { data: user } = useQuery(sessionQueryOptions)
+  const merchantCode = user?.organisation?.code || app.store.code
   const dp = app.downPayment
   const now = useServerNow(app.serverTime)
   const [busy, setBusy] = useState(false)
@@ -150,6 +155,8 @@ export function QrStep(props: StepProps) {
             <dd>Account {app.customer.accountNoMasked} only</dd>
             <dt className="text-muted">Loan eligibility no.</dt>
             <dd className="font-semibold">{app.reference}</dd>
+            <dt className="text-muted">Narrative</dt>
+            <dd>OneBNPL / {merchantCode}</dd>
           </dl>
           {status && (
             <p

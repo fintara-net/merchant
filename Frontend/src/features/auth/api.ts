@@ -13,7 +13,17 @@ export const userSchema = z.object({
   /** Decides which data the user sees: everything, one bank's, or one merchant's */
   userType: z.enum(USER_TYPES),
   /** The bank or merchant the user belongs to; null for super admins */
-  organisation: z.object({ id: z.string(), name: z.string() }).nullable(),
+  organisation: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      /** The merchant id, e.g. MER00217 */
+      code: z.string().default(''),
+      phoneNumber: z.string().nullable().default(null),
+      /** Shown on receipts; only the demo merchant has one for now */
+      address: z.string().nullable().default(null),
+    })
+    .nullable(),
   permissions: z.array(z.string()),
   /** Signed in with a temporary password: must choose their own before using the dashboard */
   mustChangePassword: z.boolean(),

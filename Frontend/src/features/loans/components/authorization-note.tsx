@@ -19,11 +19,14 @@ export function AuthorizationNote({
   const { data: user } = useQuery(sessionQueryOptions)
   const merchantName = user?.organisation?.name ?? fallbackMerchant
   return (
-    <p className="mt-2 w-full border-t border-rule pt-3 text-sm leading-7 text-muted">
+    <p className="mt-2 w-full border-t border-rule pt-4 text-base leading-9 text-muted">
       I, <span className="font-semibold text-foreground">{customerName}</span>, hereby authorize{' '}
       <span className="font-semibold text-foreground">{merchantName}</span> for loan eligibility by{' '}
       <span className="inline-flex items-center gap-1.5 align-middle">
-        <BankBadge bank={bank} className="h-6 w-14 rounded-md border border-border px-1 py-0.5" />
+        <BankBadge
+          bank={bank}
+          className="h-8 w-[4.5rem] rounded-md border border-border px-1 py-0.5"
+        />
         <span className="font-semibold text-foreground">{bank.name}</span>
       </span>
       .
