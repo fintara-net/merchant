@@ -49,6 +49,8 @@ export interface SentLoanRequest {
   mobileEnd: string
   accountName: string
   bankName: string
+  /** The bank's code, for its logo */
+  bankCode: string
   productName: string
   tenure: number
   downPaymentPaisa: number

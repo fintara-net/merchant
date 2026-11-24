@@ -3,6 +3,9 @@ import { formatMoney } from '@/features/transactions'
 /** Paisa as rupees, e.g. 939980 → "Rs. 9,399.80" (Nepali digit grouping) */
 export const rs = (paisa: number) => `Rs. ${formatMoney(paisa)}`
 
+/** A monthly installment: the bank sets the exact amount, so it's shown as approximate */
+export const approxRs = (paisa: number) => `approx. ${rs(paisa)}`
+
 /** Basis points as a percentage, e.g. 8000 → "80%" */
 export const pct = (bps: number, digits = 0) => `${(bps / 100).toFixed(digits)}%`
 

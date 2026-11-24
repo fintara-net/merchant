@@ -251,7 +251,7 @@ function ApplicationsTable({ items, loading }: { items: ApplicationListItem[]; l
                     {formatMoney(a.loanPaisa)}
                   </Td>
                   <Td className="tabular-nums">
-                    {a.tenure} × {rs(a.emiPaisa)}
+                    {a.tenure} × approx. {rs(a.emiPaisa)}
                   </Td>
                   <Td>
                     <LoanStatusBadge status={a.status} />

@@ -115,6 +115,7 @@ export function OtpStep({ app, run, reload }: StepProps) {
       <AuthorizationNote
         customerName={app.customer.accountName}
         fallbackMerchant={app.store.name}
+        bank={app.bank}
       />
     </StepCard>
   )

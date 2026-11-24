@@ -16,6 +16,7 @@ import {
   rs,
   StepCard,
   StepIcon,
+  approxRs,
 } from '@/features/loans'
 import { PERMISSIONS, requirePermission } from '@/features/permissions'
 
@@ -120,10 +121,14 @@ function CodeSentPage() {
               { label: 'Product', value: sent.productName },
               { label: 'Down payment', value: rs(sent.downPaymentPaisa) },
               { label: 'Loan amount', value: rs(sent.loanPaisa) },
-              { label: 'Plan', value: `${sent.tenure} × ${rs(sent.emiPaisa)}` },
+              { label: 'Plan', value: `${sent.tenure} × ${approxRs(sent.emiPaisa)}` },
             ]}
           />
-          <AuthorizationNote customerName={sent.accountName} fallbackMerchant="the merchant" />
+          <AuthorizationNote
+            customerName={sent.accountName}
+            fallbackMerchant="the merchant"
+            bank={{ code: sent.bankCode, name: sent.bankName }}
+          />
         </StepCard>
       ) : (
         <StepCard narrow>

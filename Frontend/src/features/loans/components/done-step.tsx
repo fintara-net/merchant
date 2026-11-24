@@ -3,7 +3,7 @@ import { CircleCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { sessionQueryOptions } from '@/features/auth/api'
 import { DOWN_PAYMENT_MODE_LABELS } from '../labels'
-import { rs } from '../format'
+import { rs, approxRs } from '../format'
 import { Receipt, StepCard, StepIcon } from './step-ui'
 import { type StepProps } from './step-props'
 
@@ -45,7 +45,7 @@ export function DoneStep({ app }: StepProps) {
   rows.push({ label: 'Number of installments', value: String(plan.tenure) })
   rows.push({
     label: 'Monthly installment',
-    value: `${rs(plan.emiPaisa)}${
+    value: `${approxRs(plan.emiPaisa)}${
       plan.lastEmiPaisa !== plan.emiPaisa ? ` (last ${rs(plan.lastEmiPaisa)})` : ''
     }`,
   })

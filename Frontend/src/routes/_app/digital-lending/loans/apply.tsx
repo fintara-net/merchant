@@ -10,23 +10,24 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/table'
 import {
   applicationDraft,
+  approxRs,
+  bankMismatch,
+  BankBadge,
+  BankSelect,
   catalogQueryOptions,
   FIELD_NAMES,
   lendingBanksQueryOptions,
   LOANS_USE_REAL_LOS,
+  loanRequestSent,
   loansApi,
   LosError,
-  bankMismatch,
-  useLoanAction,
-  loanRequestSent,
   newRequestKey,
-  requestLoan,
+  NumberedHeading,
   pct,
   // quoteQueryOptions (hidden for now, with "First installment due")
+  requestLoan,
   rs,
-  NumberedHeading,
-  BankBadge,
-  BankSelect,
+  useLoanAction,
   validateCustomer,
   type ApplyEntry,
   type Catalog,
@@ -251,6 +252,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
         mobileEnd: input.mobile.slice(-4),
         accountName: input.accountName,
         bankName: bank.name,
+        bankCode: bank.code,
         productName: product.name,
         tenure: plan.tenure,
         downPaymentPaisa: plan.downPaymentPaisa,
@@ -384,6 +386,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                           <span className="ml-1 text-xs font-normal text-muted">months</span>
                         </span>
                         <span className="text-sm tabular-nums">
+                          <span className="text-xs text-muted">approx. </span>
                           {rs(p.emiPaisa)}
                           <span className="text-xs text-muted"> / month</span>
                         </span>
@@ -564,7 +567,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                         value={`${rs(plan.downPaymentPaisa)} (${pct(10_000 - product.financeBps, 2)})`}
                       />
                       <PlanRow label="Tenure" value={`${plan.tenure} months`} />
-                      <PlanRow label="Monthly installment" value={rs(plan.emiPaisa)} />
+                      <PlanRow label="Monthly installment" value={approxRs(plan.emiPaisa)} />
                       <PlanRow label="Total payable" value={rs(product.mrpPaisa)} />
                       {/* Hidden for now
                       <PlanRow
@@ -617,7 +620,10 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
               highlight
             />
             <SummaryRow label="Loan amount" value={plan ? rs(plan.loanPaisa) : '–'} />
-            <SummaryRow label="Plan" value={plan ? `${plan.tenure} × ${rs(plan.emiPaisa)}` : '–'} />
+            <SummaryRow
+              label="Plan"
+              value={plan ? `${plan.tenure} × ${approxRs(plan.emiPaisa)}` : '–'}
+            />
             <SummaryRow label="Bank" value={bank?.name ?? '–'} />
             <SummaryRow label="Customer" value={fields.accountName.trim() || '–'} />
           </dl>

@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
 import { IMEI_PATTERN, verifyImei } from '../api'
-import { rs } from '../format'
+import { rs, approxRs } from '../format'
 import type { Application } from '../types'
 import { BankBadge } from './bank-badge'
 import { NumberedHeading } from './step-ui'
@@ -51,7 +51,7 @@ export function ProductDetails({
   const rows: { label: string; value: ReactNode }[] = [
     { label: 'Minimum down payment', value: rs(plan.downPaymentPaisa) },
     { label: 'Loan amount', value: rs(plan.loanPaisa) },
-    { label: 'Installments', value: `${plan.tenure} × ${rs(plan.emiPaisa)}` },
+    { label: 'Installments', value: `${plan.tenure} × ${approxRs(plan.emiPaisa)}` },
     {
       label: 'Bank',
       value: (

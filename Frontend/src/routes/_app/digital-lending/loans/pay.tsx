@@ -3,7 +3,15 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
 import { Page } from '@/components/layout/page'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { applicationDraft, loanRequestSent, Notice, Receipt, rs, StepCard } from '@/features/loans'
+import {
+  applicationDraft,
+  loanRequestSent,
+  Notice,
+  Receipt,
+  rs,
+  StepCard,
+  approxRs,
+} from '@/features/loans'
 import { PERMISSIONS, requirePermission } from '@/features/permissions'
 
 export const Route = createFileRoute('/_app/digital-lending/loans/pay')({
@@ -84,7 +92,7 @@ function PayPage() {
             { label: 'Bank', value: sent.bankName },
             { label: 'Product', value: sent.productName },
             { label: 'Loan amount', value: rs(sent.loanPaisa) },
-            { label: 'Plan', value: `${sent.tenure} × ${rs(sent.emiPaisa)}` },
+            { label: 'Plan', value: `${sent.tenure} × ${approxRs(sent.emiPaisa)}` },
           ]}
         />
         <Notice>
