@@ -57,7 +57,7 @@ export function ProductDetails({
       value: (
         // The logo only; the name stays for screen readers and as a tooltip
         <span className="inline-flex" title={app.bank.name}>
-          <BankBadge bank={app.bank} className="h-9 w-20 border border-border px-1.5 py-1" />
+          <BankBadge bank={app.bank} className="h-11 w-28 border border-border px-2 py-1" />
           <span className="sr-only">{app.bank.name}</span>
         </span>
       ),
@@ -67,7 +67,7 @@ export function ProductDetails({
   return (
     <section className="mb-6">
       <NumberedHeading n={4}>Product details</NumberedHeading>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <div className="flex min-w-0 flex-col gap-4">
           {/* The product on one line, as on the new application page */}
           <div className="flex items-center gap-4 rounded-md bg-surface-sunken p-4">
@@ -76,7 +76,7 @@ export function ProductDetails({
             </span>
             <p className="min-w-0 flex-1 truncate font-semibold">{app.product.name}</p>
             <div className="text-right">
-              <p className="text-xs text-muted">MRP</p>
+              <p className="text-sm text-muted">MRP</p>
               <p className="font-semibold tabular-nums">{rs(plan.mrpPaisa)}</p>
             </div>
           </div>
@@ -118,7 +118,7 @@ export function ProductDetails({
             <p
               id="imei-help"
               className={
-                error ? 'mt-1.5 text-xs font-medium text-danger' : 'mt-1.5 text-xs text-muted'
+                error ? 'mt-1.5 text-sm font-medium text-danger' : 'mt-1.5 text-sm text-muted'
               }
             >
               {error ??
@@ -130,9 +130,9 @@ export function ProductDetails({
         </div>
 
         {/* The loan, in a box on the right */}
-        <dl className="divide-y divide-rule rounded-lg border border-border text-sm">
+        <dl className="divide-y divide-rule rounded-lg border border-border text-base">
           {rows.map((r) => (
-            <div key={r.label} className="flex items-center justify-between gap-4 px-4 py-2.5">
+            <div key={r.label} className="flex items-center justify-between gap-4 px-5 py-3.5">
               <dt className="text-muted">{r.label}</dt>
               <dd className="text-right font-medium tabular-nums">{r.value}</dd>
             </div>
