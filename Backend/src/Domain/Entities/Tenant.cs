@@ -149,6 +149,15 @@ public sealed class Tenant: BaseEntity
         return merchant;
     }
 
+    /// <summary>Changes a merchant's name, code and phone, keeping everything else (the demo merchant).</summary>
+    public void UpdateNameCodeAndPhone(string name, string merchantCode, string phoneNumber)
+    {
+        EnsureType(TenantType.Merchant);
+        if (string.IsNullOrWhiteSpace(phoneNumber)) throw new ArgumentException("Phone number is required.", nameof(phoneNumber));
+        UpdateDetails(name, merchantCode, Description);
+        PhoneNumber = phoneNumber;
+    }
+
     /// <summary>Saves the company details (onboarding step 1).</summary>
     public void UpdateCompanyDetails(
         string name, string merchantCode, string panNumber, string registrationNumber, DateOnly registrationDate,

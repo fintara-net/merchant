@@ -30,7 +30,9 @@ public sealed class DemoMerchantSeederTests : IDisposable
         Assert.Equal(DemoSeedOutcome.Created, await Seeder(Enabled()).SeedAsync(Ct));
         Assert.Equal(DemoSeedOutcome.AlreadyThere, await Seeder(Enabled()).SeedAsync(Ct));
 
-        var merchant = await _h.Db.Tenants.SingleAsync(t => t.Code == "DEMO-STORE", Ct);
+        var merchant = await _h.Db.Tenants.SingleAsync(t => t.Code == "MER00217", Ct);
+        Assert.Equal("Kingsway Mobiles", merchant.Name);
+        Assert.Equal("9801234567", merchant.PhoneNumber);
         Assert.Equal(TenantType.Merchant, merchant.Type);
         Assert.Equal(TenantStatus.Active, merchant.Status);
 
@@ -42,6 +44,32 @@ public sealed class DemoMerchantSeederTests : IDisposable
         Assert.True(await _h.Db.UserRoles.AnyAsync(r => r.UserId == user.Id && r.RoleId == role.Id && r.TenantId == merchant.Id, Ct));
         Assert.True(await _h.Db.UserTenants.AnyAsync(t => t.UserId == user.Id && t.TenantId == merchant.Id, Ct));
         Assert.Equal(1, await _h.Db.Users.CountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task An_existing_demo_store_is_renamed_and_keeps_its_user()
+    {
+        var old = Enabled();
+        old.Merchant.Name = "Demo Store";
+        old.Merchant.Code = "DEMO-STORE";
+        old.Merchant.Phone = "9800000000";
+        await Seeder(old).SeedAsync(Ct);
+        var before = await _h.Db.Users.AsNoTracking().SingleAsync(Ct);
+
+        await Seeder(Enabled()).SeedAsync(Ct);
+
+        var merchant = await _h.Db.Tenants.SingleAsync(Ct);
+        Assert.Equal(("Kingsway Mobiles", "MER00217", "9801234567"), (merchant.Name, merchant.Code, merchant.PhoneNumber));
+        var after = await _h.Db.Users.AsNoTracking().SingleAsync(Ct);
+        Assert.Equal((before.Id, before.PasswordHash, merchant.Id), (after.Id, after.PasswordHash, after.OrganisationId));
+    }
+
+    [Fact]
+    public void Only_the_demo_merchant_has_an_address()
+    {
+        var demo = new DemoAccounts(Options.Create(Enabled()));
+        Assert.Equal("Durbar Marg (Kingsway), Kathmandu", demo.AddressFor("mer00217"));
+        Assert.Null(demo.AddressFor("MER00001"));
     }
 
     [Fact]

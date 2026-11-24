@@ -24,8 +24,12 @@ public sealed class DemoAccountSettings
 /// </summary>
 public sealed class DemoMerchantSettings
 {
-    public string Name { get; set; } = "Demo Store";
-    public string Code { get; set; } = "DEMO-STORE";
+    public string Name { get; set; } = "Kingsway Mobiles";
+    public string Code { get; set; } = "MER00217";
+    /// <summary>A valid Nepal mobile number, for receipts</summary>
+    public string Phone { get; set; } = "9801234567";
+    /// <summary>Shown on receipts only: merchants have no address field yet</summary>
+    public string Address { get; set; } = "Durbar Marg (Kingsway), Kathmandu";
     public string Username { get; set; } = "demo-merchant";
     public string Email { get; set; } = "demo-merchant@demo.local";
 
@@ -50,6 +54,13 @@ public sealed class DemoAccounts(IOptions<DemoAccountSettings> options)
 
     public bool IsDemo(User user) =>
         Usernames.Any(u => string.Equals(u, user.Username, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The demo merchant's address, when this is the demo merchant (merchants have no address field yet)</summary>
+    public string? AddressFor(string merchantCode) =>
+        options.Value.Merchant.Enabled
+        && string.Equals(merchantCode, options.Value.Merchant.Code.Trim(), StringComparison.OrdinalIgnoreCase)
+            ? options.Value.Merchant.Address
+            : null;
 
     /// <summary>Everyone must set up two-factor sign-in, except demo accounts</summary>
     public bool RequiresTwoFactor(User user) => !IsDemo(user);

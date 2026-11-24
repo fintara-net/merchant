@@ -22,7 +22,11 @@ public sealed record MeResponse(
     bool IsDemo
 );
 
-public sealed record MeOrganisation(Guid Id, string Name);
+/// <summary>
+/// The user's bank or merchant. Code is the merchant id (e.g. MER00217); Address is shown on
+/// receipts and only known for the demo merchant for now (merchants have no address field yet).
+/// </summary>
+public sealed record MeOrganisation(Guid Id, string Name, string Code, string? PhoneNumber, string? Address);
 
 public sealed record MeTenantInfo(Guid Id, string Name);
 

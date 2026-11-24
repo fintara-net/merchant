@@ -69,7 +69,8 @@ public sealed class MeQueryHandler :
             {
                 throw new ForbiddenAccessException("This account has no organisation.");
             }
-            organisation = new MeOrganisation(tenant.Id, tenant.Name);
+            organisation = new MeOrganisation(tenant.Id, tenant.Name, tenant.Code, tenant.PhoneNumber,
+                _demoAccounts.AddressFor(tenant.Code));
         }
 
         var permissions = await _effectivePermissionsResolver.ResolveAsync(user.Id, request.TenantId, cancellationToken);

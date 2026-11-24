@@ -23,7 +23,8 @@ public enum DemoSeedOutcome
 /// <summary>
 /// Creates the demo merchant (settings "Demo:Merchant") on startup: an active merchant with no
 /// terminals, so it never shows real transactions, and its Merchant Admin user with the password
-/// from the settings. Only ever adds what is missing; never changes or removes anything.
+/// from the settings. The demo merchant's name, code and phone follow the settings (an existing one
+/// is renamed); the user, its password and everything else are only ever added, never changed.
 /// </summary>
 public sealed class DemoMerchantSeeder(
     IOptions<DemoAccountSettings> options,
@@ -36,9 +37,8 @@ public sealed class DemoMerchantSeeder(
     ITransactionRunner transaction,
     ILogger<DemoMerchantSeeder> logger)
 {
-    // Placeholders the onboarding forms would ask for; the demo store has no real company
+    // A placeholder the onboarding forms would ask for; the demo store has no real company
     private const string DemoPan = "000000000";
-    private const string DemoPhone = "9800000000";
 
     public async Task<DemoSeedOutcome> SeedAsync(CancellationToken cancellationToken = default)
     {
@@ -57,17 +57,39 @@ public sealed class DemoMerchantSeeder(
         var email = settings.Email.Trim().ToLowerInvariant();
         var created = false;
 
-        var merchant = (await tenants.GetByTypeAsync(TenantType.Merchant, cancellationToken))
-            .FirstOrDefault(t => t.Code == code);
+        var name = settings.Name.Trim();
+        var phone = settings.Phone.Trim();
+        var existingUser = await users.GetByUsernameAsync(username, cancellationToken);
+
+        // The demo merchant: by its code, or else the one the demo user already belongs to (so a
+        // change of name or code in the settings renames it instead of making a second one)
+        var merchants = await tenants.GetByTypeAsync(TenantType.Merchant, cancellationToken);
+        var merchant = merchants.FirstOrDefault(t => t.Code == code)
+            ?? merchants.FirstOrDefault(t => existingUser is not null && t.Id == existingUser.OrganisationId);
         if (merchant is null)
         {
-            merchant = Tenant.CreateMerchant(settings.Name.Trim(), code, DemoPan, DemoPhone, email);
+            merchant = Tenant.CreateMerchant(name, code, DemoPan, phone, email);
             await tenants.AddAsync(merchant, cancellationToken);
             logger.LogWarning("Created the demo merchant {Name} ({Code})", merchant.Name, code);
             created = true;
         }
+        else if (merchant.Name != name || merchant.Code != code || merchant.PhoneNumber != phone)
+        {
+            if (merchant.Code != code && await tenants.IsCodeTakenAsync(code, merchant.Id, cancellationToken))
+            {
+                logger.LogWarning("Demo merchant not renamed: the code {Code} is already used by another merchant", code);
+            }
+            else
+            {
+                logger.LogWarning("Renamed the demo merchant {Old} ({OldCode}) to {Name} ({Code})",
+                    merchant.Name, merchant.Code, name, code);
+                merchant.UpdateNameCodeAndPhone(name, code, phone);
+                await tenants.UpdateAsync(merchant, cancellationToken);
+                created = true;
+            }
+        }
 
-        if (await users.GetByUsernameAsync(username, cancellationToken) is not null)
+        if (existingUser is not null)
         {
             return created ? DemoSeedOutcome.Created : DemoSeedOutcome.AlreadyThere;
         }
