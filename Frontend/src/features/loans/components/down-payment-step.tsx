@@ -56,7 +56,12 @@ export function DownPaymentStep(props: StepProps) {
     setError(null)
     try {
       await run(() =>
-        loansApi.chooseDownPayment(app.id, mode, mode === 'CASH_AND_QR' ? amounts.cash : undefined),
+        loansApi.chooseDownPayment(
+          app.id,
+          mode,
+          mode === 'CASH_AND_QR' ? amounts.cash : undefined,
+          imei.value,
+        ),
       )
     } catch (err) {
       setError(errorMessage(err))
@@ -86,10 +91,8 @@ export function DownPaymentStep(props: StepProps) {
     },
   ]
 
-  const note: Record<DownPaymentMode, string> = {
+  const note: Partial<Record<DownPaymentMode, string>> = {
     QR: `After you submit, a QR is shown. The customer scans it with the ${bankName} mobile app to pay.`,
-    CASH_AND_QR:
-      'After you submit, a QR is shown for the mobile banking amount. Cash is collected after the QR payment is received.',
     CASH: `The ${rs(verifyPaisa)} is part of the down payment, not an extra charge. It confirms the account belongs to the customer. Cash is collected after it’s received.`,
   }
 
@@ -206,7 +209,7 @@ export function DownPaymentStep(props: StepProps) {
               </TBody>
             </Table>
           </div>
-          <p className="text-sm text-muted">{note[mode]}</p>
+          {note[mode] && <p className="text-sm text-muted">{note[mode]}</p>}
         </div>
       )}
       {error && (

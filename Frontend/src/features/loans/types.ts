@@ -148,6 +148,8 @@ export interface Application {
     failureText: string | null
   }
   booking: null | { loanAccountNo: string | null; bookedAt: string | null }
+  /** The handset, recorded with the down payment (IMEI verified by the store) */
+  device: null | { imei: string }
   rules: Rules
   /** The bank is a demo bank: the screens offer buttons that act as the customer */
   mockTools: boolean

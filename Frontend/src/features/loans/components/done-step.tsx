@@ -24,6 +24,7 @@ export function DoneStep({ app }: StepProps) {
     rows.push({ label: 'Loan account', value: app.booking.loanAccountNo })
   }
   rows.push({ label: 'Product', value: app.product.name })
+  if (app.device) rows.push({ label: 'IMEI number', value: app.device.imei })
   rows.push({ label: 'Merchant', value: merchantName })
   rows.push({ label: 'MRP', value: rs(plan.mrpPaisa) })
   if (plan.discountPaisa) rows.push({ label: 'Discount', value: `− ${rs(plan.discountPaisa)}` })

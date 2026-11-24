@@ -141,11 +141,19 @@ describe('the loan process', () => {
     expect(confirmed.downPayment?.cashReceiptNo).toBe('R-1204')
   })
 
+  it('lets a split payment be any amount, with at least Rs 1 by QR, and keeps the IMEI', async () => {
+    const app = await approved()
+    const dp = app.plan.downPaymentPaisa
+    const split = await los.chooseDownPayment(app.id, 'CASH_AND_QR', dp - 100, '352099012345678')
+    expect(split.downPayment).toMatchObject({ cashPaisa: dp - 100, qrPaisa: 100 })
+    expect(split.device).toEqual({ imei: '352099012345678' })
+  })
+
   it('limits the cash part of a split payment', async () => {
     const app = await approved()
     const max = app.plan.downPaymentPaisa - app.rules.minQrPaisa
     await expect(los.chooseDownPayment(app.id, 'CASH_AND_QR', max + 100)).rejects.toThrow(
-      /too little/,
+      /at least Rs\. 1\.00/,
     )
     const split = await los.chooseDownPayment(app.id, 'CASH_AND_QR', 500_000)
     expect(split.downPayment).toMatchObject({ cashPaisa: 500_000 })

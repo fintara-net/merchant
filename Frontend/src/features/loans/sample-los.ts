@@ -82,7 +82,8 @@ const OFFER_VALID_MS = DAY
 // --- Catalog -----------------------------------------------------------------------------------
 
 const RULES: Rules = {
-  minQrPaisa: 50_000,
+  /** Cash + mobile banking: any split, as long as at least Rs 1 is paid from the mobile app */
+  minQrPaisa: 100,
   /** Full cash: Rs 1 is paid by QR from the customer's own account to verify it, the rest in cash */
   verifyPaisa: 100,
   qrExpirySec: 300,
@@ -393,6 +394,7 @@ function create(input: NewApplication, createdAtMs: number): StoredApplication {
       downPayment: null,
       qr: null,
       booking: null,
+      device: null,
       rules: RULES,
       mockTools: bank.isMock,
     },
@@ -623,7 +625,7 @@ export const sampleLos = {
       return publicOf(r)
     }),
 
-  chooseDownPayment: (id: string, mode: DownPaymentMode, cashPaisa?: number) =>
+  chooseDownPayment: (id: string, mode: DownPaymentMode, cashPaisa?: number, imei?: string) =>
     respond((): Application => {
       const r = find(id)
       expectStage(r, 'PRE_APPROVED')
@@ -638,7 +640,7 @@ export const sampleLos = {
         if (cashPaisa > max) {
           throw new LosError(
             400,
-            'That leaves too little for the mobile banking part.',
+            'Leave at least Rs. 1.00 to pay from the mobile app.',
             'VALIDATION',
           )
         }
@@ -652,6 +654,7 @@ export const sampleLos = {
         cashReceiptNo: null,
         cashConfirmedAt: null,
       }
+      if (imei) r.app.device = { imei }
       newQr(r)
       setStage(r, 'DOWN_PAYMENT_PENDING')
       return publicOf(r)
