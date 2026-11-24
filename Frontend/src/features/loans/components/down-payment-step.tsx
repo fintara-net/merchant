@@ -179,9 +179,6 @@ export function DownPaymentStep(props: StepProps) {
                 aria-invalid={splitError ? true : undefined}
                 onChange={(e) => setCashText(e.target.value)}
               />
-              <p className="text-xs text-muted">
-                Up to {rs(maxCash)}. At least {rs(minQrPaisa)} is paid from the mobile app.
-              </p>
             </div>
           )}
           {splitError && <p className="text-sm font-medium text-danger">{splitError}</p>}
