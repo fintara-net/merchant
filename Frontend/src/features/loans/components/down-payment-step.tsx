@@ -1,18 +1,21 @@
-import { CircleCheck } from 'lucide-react'
+import { CircleCheck, Info } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
 import { Table, TBody, Td } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 import { loansApi } from '../api'
-import { rs, rupeesToPaisa } from '../format'
+import { pct, rs, rupeesToPaisa } from '../format'
 import type { DownPaymentMode } from '../types'
 import { CancelApplication } from './cancel-application'
 import { ProductDetails, type ImeiState } from './product-details'
 import { Notice, NumberedHeading, StepCard } from './step-ui'
 import { errorMessage, type StepProps } from './step-props'
 
-/** The bank approved: choose how the down payment is paid. Every option includes a QR payment. */
+/**
+ * The bank approved: optionally record the item's IMEI or serial number, then choose how the
+ * down payment is paid, as in the demo. Every option includes a QR payment.
+ */
 export function DownPaymentStep(props: StepProps) {
   const { app, run, reload } = props
   const dp = app.plan.downPaymentPaisa
@@ -27,31 +30,34 @@ export function DownPaymentStep(props: StepProps) {
   const [cashText, setCashText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [imei, setImei] = useState<ImeiState>({ value: '', verified: false })
+  // A phone's IMEI must be verified; a serial number is optional (the store ticks a box for it)
+  const imeiRequired = (app.product.deviceLabel ?? 'IMEI Number') === 'IMEI Number'
+  const [imei, setImei] = useState<ImeiState>({
+    value: '',
+    verified: false,
+    enabled: imeiRequired,
+    label: imeiRequired ? 'IMEI Number' : 'Serial Number',
+  })
+  // Ticked but not verified yet: the payment options stay locked, as in the demo
+  const deviceLocked = (imeiRequired || imei.enabled === true) && !imei.verified
+  const what = imeiRequired ? 'IMEI number' : 'serial number'
+  // How to unlock the options: verify the IMEI, or verify or untick the serial number
+  const unlockHint = imeiRequired ? '' : ', or untick the box'
 
   const cash = rupeesToPaisa(cashText)
   const cashEntered = cashText.trim() !== ''
   let splitError: string | null = null
   if (mode === 'CASH_AND_QR' && cashEntered) {
-    if (Number.isNaN(cash)) splitError = 'Enter the amount in rupees, for example 2500 or 2500.50.'
-    else if (cash < 100) {
-      splitError =
-        'Enter at least Rs. 1.00. To pay everything by mobile banking, choose Mobile banking (QR).'
-    } else if (cash > maxCash) {
-      splitError = `Cash can be at most ${rs(maxCash)}, so that at least ${rs(minQrPaisa)} is paid from the mobile app.`
-    }
+    if (Number.isNaN(cash)) splitError = 'Enter an amount in rupees, like 2500 or 2500.50.'
+    else if (cash < 100) splitError = 'Enter at least Rs. 1.00 in cash.'
+    else if (cash > maxCash)
+      splitError = `Leave at least ${rs(minQrPaisa)} to pay from the mobile app.`
   }
-  const amounts =
-    mode === 'QR'
-      ? { cash: 0, qr: dp }
-      : mode === 'CASH'
-        ? { cash: dp - verifyPaisa, qr: verifyPaisa }
-        : mode === 'CASH_AND_QR' && cashEntered && !splitError
-          ? { cash, qr: dp - cash }
-          : null
+  const splitReady = cashEntered && !splitError
+  const ready = !deviceLocked && mode !== null && (mode !== 'CASH_AND_QR' || splitReady)
 
   const submit = async () => {
-    if (!mode || !amounts || !imei.verified) return
+    if (!ready) return
     setBusy(true)
     setError(null)
     try {
@@ -59,8 +65,11 @@ export function DownPaymentStep(props: StepProps) {
         loansApi.chooseDownPayment(
           app.id,
           mode,
-          mode === 'CASH_AND_QR' ? amounts.cash : undefined,
-          imei.value,
+          mode === 'CASH_AND_QR' ? cash : undefined,
+          // Recorded only when the store ticked the box and verified it
+          (imeiRequired || imei.enabled) && imei.verified
+            ? { label: imei.label ?? 'IMEI Number', value: imei.value }
+            : null,
         ),
       )
     } catch (err) {
@@ -73,12 +82,12 @@ export function DownPaymentStep(props: StepProps) {
   const options: { value: DownPaymentMode; title: string; description: string; off?: boolean }[] = [
     {
       value: 'QR',
-      title: 'Mobile banking (QR)',
+      title: 'Mobile Banking (QR)',
       description: `Pay the full down payment of ${rs(dp)} from the ${bankName} mobile app.`,
     },
     {
       value: 'CASH_AND_QR',
-      title: 'Cash + mobile banking',
+      title: 'Cash + Mobile Banking',
       description: splitAvailable
         ? 'Pay part in cash at the counter and the balance from the mobile app.'
         : `Not available: the down payment must be above ${rs(minQrPaisa + 100)}.`,
@@ -91,26 +100,50 @@ export function DownPaymentStep(props: StepProps) {
     },
   ]
 
-  const note: Partial<Record<DownPaymentMode, string>> = {
-    QR: `After you submit, a QR is shown. The customer scans it with the ${bankName} mobile app to pay.`,
-    CASH: `The ${rs(verifyPaisa)} is part of the down payment, not an extra charge. It confirms the account belongs to the customer. Cash is collected after it’s received.`,
-  }
+  // The amounts for the chosen option (null: not worked out yet)
+  const amountRows: [string, number | null][] | null =
+    mode === 'QR'
+      ? [['Mobile Banking (QR)', dp]]
+      : mode === 'CASH'
+        ? [
+            ['Cash at the Counter', dp - verifyPaisa],
+            ['Mobile Banking (QR), to Verify the Account', verifyPaisa],
+          ]
+        : mode === 'CASH_AND_QR'
+          ? [
+              ['Cash at the Counter', splitReady ? cash : null],
+              ['Mobile Banking (QR)', splitReady ? dp - cash : null],
+            ]
+          : null
+
+  const footMessage = deviceLocked
+    ? `Verify the ${what} to continue${unlockHint}.`
+    : !mode
+      ? 'Choose a down payment option to continue.'
+      : mode === 'CASH_AND_QR' && !splitReady
+        ? 'Enter the amount to pay in cash to continue.'
+        : ''
+
+  const discountPaisa = app.plan.discountPaisa ?? 0
+  const details: [string, string][] = [
+    ['Product', app.product.name],
+    ['MRP', rs(app.plan.mrpPaisa)],
+    ...(discountPaisa > 0 ? [['Discount', rs(discountPaisa)] as [string, string]] : []),
+    [`EMI Loan Amount (${pct(app.plan.financeBps)})`, rs(app.plan.loanPaisa)],
+    ['Number of EMIs', String(app.plan.tenure)],
+    ['EMI per Installment', rs(app.plan.emiPaisa)],
+    [`Minimum Down Payment (${pct(10_000 - app.plan.financeBps)})`, rs(dp)],
+  ]
 
   return (
     <StepCard
       footer={
         <>
-          <CancelApplication {...props} />
-          <span className="flex-1 text-right text-sm text-muted">
-            {!imei.verified && 'Verify the IMEI number to continue.'}
-          </span>
-          <Button
-            disabled={!amounts || !imei.verified}
-            loading={busy}
-            onClick={() => void submit()}
-          >
+          <Button disabled={!ready} loading={busy} onClick={() => void submit()}>
             {busy ? 'Creating QR…' : 'Submit'}
           </Button>
+          <span className="flex-1 text-sm text-muted">{footMessage}</span>
+          <CancelApplication {...props} />
         </>
       }
     >
@@ -130,88 +163,134 @@ export function DownPaymentStep(props: StepProps) {
         </div>
       </div>
 
-      <NumberedHeading n={5}>Down payment options</NumberedHeading>
-      <div
-        className="grid gap-3 md:grid-cols-3"
-        role="radiogroup"
-        aria-label="Down payment options"
-      >
-        {options.map((o) => (
-          <label
-            key={o.value}
-            className={cn(
-              'flex cursor-pointer flex-col gap-1 rounded-md border p-4 transition-colors',
-              mode === o.value
-                ? 'border-primary bg-surface ring-1 ring-primary'
-                : 'border-border hover:border-primary/60',
-              o.off && 'cursor-not-allowed opacity-60 hover:border-border hover:bg-transparent',
-            )}
+      <NumberedHeading n={5}>Payment Mode</NumberedHeading>
+      {/* As in the demo: the options stacked on the left, the payment details on the right */}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+        <div className="min-w-0">
+          <p className="mb-2.5 text-sm font-semibold">Down Payment Options</p>
+          {deviceLocked && (
+            <p className="mb-2.5 flex items-center gap-2 rounded-md bg-warning-soft px-3 py-2 text-[13px] leading-[18px] text-warning">
+              <Info aria-hidden className="size-4 shrink-0" />
+              {imeiRequired
+                ? `Verify the ${what} above to choose an option.`
+                : `Verify the ${what} above, or untick the box, to choose an option.`}
+            </p>
+          )}
+          <div
+            className={cn('grid gap-2.5', deviceLocked && 'opacity-50')}
+            role="radiogroup"
+            aria-label="Down payment options"
           >
-            <span className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="mode"
-                value={o.value}
-                checked={mode === o.value}
-                disabled={o.off || busy}
-                onChange={() => {
-                  setMode(o.value)
-                  setError(null)
-                }}
-                className="accent-primary"
-              />
-              <span className="text-sm font-semibold">{o.title}</span>
-            </span>
-            <span className="text-sm text-muted">{o.description}</span>
-          </label>
-        ))}
-      </div>
+            {options.map((o) => {
+              const off = o.off || deviceLocked || busy
+              return (
+                <label
+                  key={o.value}
+                  className={cn(
+                    'flex cursor-pointer flex-col gap-1 rounded-md border p-4 transition-colors',
+                    mode === o.value
+                      ? 'border-primary bg-surface ring-1 ring-primary'
+                      : 'border-border hover:border-primary/60',
+                    off && 'cursor-not-allowed hover:border-border',
+                    o.off && 'opacity-60',
+                  )}
+                >
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="mode"
+                      value={o.value}
+                      checked={mode === o.value}
+                      disabled={off}
+                      onChange={() => {
+                        setMode(o.value)
+                        setError(null)
+                      }}
+                      className="accent-primary"
+                    />
+                    <span className="text-sm font-semibold">{o.title}</span>
+                  </span>
+                  <span className="text-sm text-muted">{o.description}</span>
+                </label>
+              )
+            })}
+          </div>
 
-      {mode && (
-        <div className="mt-5 flex flex-col gap-3">
-          {mode === 'CASH_AND_QR' && (
-            <div className="flex max-w-xs flex-col gap-1.5">
-              <Label htmlFor="split-cash">Amount to pay in cash (Rs.)</Label>
-              <Input
-                id="split-cash"
-                inputMode="decimal"
-                placeholder="Enter amount"
-                autoComplete="off"
-                autoFocus
-                value={cashText}
-                aria-invalid={splitError ? true : undefined}
-                onChange={(e) => setCashText(e.target.value)}
-              />
+          {amountRows && !deviceLocked && (
+            <div className="mt-5 flex flex-col gap-3">
+              {mode === 'CASH_AND_QR' && (
+                <div className="flex max-w-xs flex-col gap-1.5">
+                  <Label htmlFor="cash-amount">Amount to Pay in Cash (Rs.)</Label>
+                  <Input
+                    id="cash-amount"
+                    inputMode="decimal"
+                    placeholder="Enter amount"
+                    autoComplete="off"
+                    autoFocus
+                    value={cashText}
+                    aria-invalid={splitError ? true : undefined}
+                    onChange={(e) => setCashText(e.target.value)}
+                  />
+                  {splitError && (
+                    <p role="alert" className="text-sm font-medium text-danger">
+                      {splitError}
+                    </p>
+                  )}
+                </div>
+              )}
+              <div className="max-w-md overflow-hidden rounded-md border border-border">
+                <Table>
+                  <TBody>
+                    {amountRows.map(([label, paisa]) => (
+                      <tr key={label}>
+                        <Td>{label}</Td>
+                        <Td className="text-right tabular-nums">
+                          {paisa === null ? '–' : rs(paisa)}
+                        </Td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <Td className="font-semibold">Total Down Payment</Td>
+                      <Td className="text-right font-semibold tabular-nums">{rs(dp)}</Td>
+                    </tr>
+                  </TBody>
+                </Table>
+              </div>
             </div>
           )}
-          {splitError && <p className="text-sm font-medium text-danger">{splitError}</p>}
-          <div className="max-w-md overflow-hidden rounded-md border border-border">
-            <Table>
-              <TBody>
-                {mode !== 'QR' && (
-                  <tr>
-                    <Td>Cash at the counter</Td>
-                    <Td className="text-right tabular-nums">{amounts ? rs(amounts.cash) : '–'}</Td>
-                  </tr>
-                )}
-                <tr>
-                  <Td>
-                    {mode === 'CASH'
-                      ? 'Mobile banking (account verification)'
-                      : 'Mobile banking (QR)'}
-                  </Td>
-                  <Td className="text-right tabular-nums">{amounts ? rs(amounts.qr) : '–'}</Td>
-                </tr>
-                <tr>
-                  <Td className="font-semibold">Total down payment</Td>
-                  <Td className="text-right font-semibold tabular-nums">{rs(dp)}</Td>
-                </tr>
-              </TBody>
-            </Table>
-          </div>
-          {note[mode] && <p className="text-sm text-muted">{note[mode]}</p>}
         </div>
-      )}
+
+        {/* The loan, on the right; the down payment to collect is highlighted */}
+        <aside aria-label="Payment details" className="min-w-0">
+          <p className="mb-2.5 text-sm font-semibold">Payment Details</p>
+          <dl className="divide-y divide-rule overflow-hidden rounded-lg border border-border text-sm">
+            {details.map(([label, value], i) => {
+              const highlight = i === details.length - 1
+              return (
+                <div
+                  key={label}
+                  className={cn(
+                    'flex items-baseline justify-between gap-4 px-3.5 py-2',
+                    highlight && 'bg-highlight font-bold text-highlight-ink',
+                  )}
+                >
+                  <dt className={cn(!highlight && 'text-muted')}>{label}</dt>
+                  <dd
+                    className={cn(
+                      'text-right font-medium whitespace-nowrap tabular-nums',
+                      highlight && 'font-bold',
+                      label === 'Product' && 'whitespace-normal',
+                    )}
+                  >
+                    {value}
+                  </dd>
+                </div>
+              )
+            })}
+          </dl>
+        </aside>
+      </div>
+
       {error && (
         <div className="mt-4">
           <Notice tone="danger">{error}</Notice>

@@ -10,6 +10,7 @@ import {
   ApplicationSteps,
   hasPendingRevisedOffer,
   STAGE_HEADINGS,
+  stageRef,
   useLoanAction,
 } from '@/features/loans'
 import { PERMISSIONS, requirePermission } from '@/features/permissions'
@@ -44,10 +45,7 @@ function ApplicationPage() {
             error instanceof Error ? error.message : 'Check your connection, then try again.'
           }
           action={
-            <Link
-              to="/digital-lending/loans/applications"
-              className={buttonVariants({ variant: 'outline' })}
-            >
+            <Link to="/digital-lending/reports" className={buttonVariants({ variant: 'outline' })}>
               Back to applications
             </Link>
           }
@@ -57,17 +55,25 @@ function ApplicationPage() {
   }
 
   const heading = hasPendingRevisedOffer(app)
-    ? { title: 'Revised offer' }
+    ? { title: 'Revised Offer' }
     : STAGE_HEADINGS[app.stage]
+  // The number for the stage reached, as in the demo (Application No. … DOI No.)
+  const ref = stageRef({
+    stage: app.stage,
+    reference: app.reference,
+    eligibilityNo: app.eligibilityNo,
+    preApprovalNo: app.offer?.preApprovalNo,
+    deliveryInvoiceNo: app.booking?.deliveryInvoiceNo,
+  })
   return (
     <Page
       title={heading.title}
       bandAside={
         <div className="rounded-xl bg-white/15 px-4 py-2 ring-1 ring-white/30 backdrop-blur-sm">
           <span className="block text-left leading-tight">
-            <span className="block text-xs font-medium text-white">Loan eligibility no.</span>
+            <span className="block text-xs font-medium text-white">{ref.label}</span>
             <span className="block text-xl font-bold tracking-wider text-white tabular-nums">
-              {app.reference}
+              {ref.value}
             </span>
           </span>
         </div>

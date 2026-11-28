@@ -11,7 +11,7 @@ export function CancelApplication({
   run,
   reload,
   label = 'Cancel application',
-  description = 'The application is closed and can’t be continued. The customer can start a new one.',
+  description,
   size = 'sm',
   className,
 }: StepProps & {
@@ -47,8 +47,11 @@ export function CancelApplication({
         open={open}
         onClose={() => setOpen(false)}
         onConfirm={() => void cancel()}
-        title="Cancel this application?"
-        description={description}
+        title="Cancel This Application?"
+        description={
+          description ??
+          `Application ${app.reference} will be closed and the customer will need a new application to buy on EMI.`
+        }
         confirmLabel="Yes, cancel"
         tone="danger"
         pending={pending}

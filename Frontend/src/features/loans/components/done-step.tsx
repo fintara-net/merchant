@@ -1,100 +1,211 @@
 import { useQuery } from '@tanstack/react-query'
 import { CircleCheck } from 'lucide-react'
 import type { ReactNode } from 'react'
+import onebnplLogo from '@/assets/brand/onebnpl-logo.png'
 import { Button } from '@/components/ui/button'
 import { sessionQueryOptions } from '@/features/auth/api'
+import { formatTransactionDate } from '@/features/transactions'
+import { cn } from '@/lib/utils'
+import { pct, rs } from '../format'
 import { DOWN_PAYMENT_MODE_LABELS } from '../labels'
-import { rs, approxRs } from '../format'
-import { Receipt, StepCard, StepIcon } from './step-ui'
+import { DEMO_MERCHANT } from '../merchant'
+import { BankBadge } from './bank-badge'
+import { StepCard, StepIcon } from './step-ui'
 import { type StepProps } from './step-props'
 
-/** The bank booked the loan: the store can hand over the product */
+interface Row {
+  label: string
+  value: ReactNode
+  /** Indented, under the row above */
+  sub?: boolean
+}
+
+/** A titled group of rows on the invoice */
+function InvoiceGroup({ title, rows }: { title: string; rows: Row[] }) {
+  return (
+    <div className="w-full text-left">
+      <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-muted uppercase">{title}</h3>
+      <dl className="divide-y divide-rule rounded-md border border-border text-sm">
+        {rows.map((row) => (
+          <div
+            key={row.label}
+            className={cn(
+              'flex items-baseline justify-between gap-4 px-4 py-2',
+              row.sub && 'pl-8 text-muted',
+            )}
+          >
+            <dt className={cn(!row.sub && 'text-muted')}>{row.label}</dt>
+            <dd className="text-right font-medium tabular-nums">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
+/**
+ * The bank booked the loan: "Thank You for Your Purchase!" and the Delivery Order Invoice, as in
+ * the demo. The store prints it, and the merchant and the customer sign it.
+ */
 export function DoneStep({ app }: StepProps) {
   const { plan } = app
   const dp = app.downPayment
-
-  // The merchant signed in; the super admin has none, so the application's store is shown
-  const { data: user } = useQuery(sessionQueryOptions)
-  const merchantName = user?.organisation?.name ?? app.store.name
-  const merchantPhone = user?.organisation?.phoneNumber ?? null
-  const merchantAddress = user?.organisation?.address ?? null
+  const first = app.instalments[0]
   const last = app.instalments.at(-1)
+  const discount = plan.discountPaisa ?? 0
+  const deviceLabel = app.device?.label ?? app.product.deviceLabel ?? 'IMEI Number'
 
-  const rows: { label: string; value: ReactNode; sub?: boolean }[] = [
-    { label: 'Loan eligibility no.', value: app.reference },
-  ]
-  if (app.booking?.loanAccountNo) {
-    rows.push({ label: 'Loan account', value: app.booking.loanAccountNo })
+  // The signed-in merchant's own details when there are some; otherwise the demo store's
+  const { data: user } = useQuery(sessionQueryOptions)
+  const merchant = {
+    name: user?.organisation?.name ?? DEMO_MERCHANT.name,
+    phone: user?.organisation?.phoneNumber ?? DEMO_MERCHANT.phone,
+    address: user?.organisation?.address ?? DEMO_MERCHANT.address,
   }
-  rows.push({ label: 'Product', value: app.product.name })
-  if (app.device) rows.push({ label: 'IMEI number', value: app.device.imei })
-  rows.push({
-    label: 'Merchant',
-    value: (
-      <span className="block">
-        {merchantName}
-        {merchantPhone && (
-          <span className="ml-2 font-normal text-muted tabular-nums">{merchantPhone}</span>
-        )}
-        {merchantAddress && (
-          <span className="block text-xs font-normal text-muted">{merchantAddress}</span>
-        )}
-      </span>
-    ),
-  })
-  rows.push({ label: 'MRP', value: rs(plan.mrpPaisa) })
-  if (plan.discountPaisa) rows.push({ label: 'Discount', value: `− ${rs(plan.discountPaisa)}` })
-  rows.push({ label: 'Down payment paid', value: rs(plan.downPaymentPaisa) })
+
+  const downPaymentRows: Row[] = [
+    {
+      label: `Down Payment Paid (${pct(10_000 - plan.financeBps)})`,
+      value: rs(plan.downPaymentPaisa),
+    },
+  ]
   if (dp) {
-    rows.push({ label: 'Paid by', value: DOWN_PAYMENT_MODE_LABELS[dp.mode], sub: true })
+    downPaymentRows.push({ label: 'Paid By', value: DOWN_PAYMENT_MODE_LABELS[dp.mode], sub: true })
     if (dp.cashPaisa > 0) {
-      rows.push({
-        label: 'In cash',
-        value: `${rs(dp.cashPaisa)}${dp.cashReceiptNo ? ` (receipt ${dp.cashReceiptNo})` : ''}`,
-        sub: true,
-      })
-      rows.push({ label: 'From the mobile app', value: rs(dp.qrPaisa), sub: true })
+      downPaymentRows.push({ label: 'Cash Amount', value: rs(dp.cashPaisa), sub: true })
+      if (dp.cashReceiptNo) {
+        downPaymentRows.push({ label: 'Cash Receipt No.', value: dp.cashReceiptNo, sub: true })
+      }
+    }
+    if (dp.qrPaisa > 0) {
+      downPaymentRows.push({ label: 'Mobile Banking Amount', value: rs(dp.qrPaisa), sub: true })
     }
   }
-  rows.push({ label: 'Loan amount', value: rs(plan.loanPaisa) })
-  if (plan.serviceFeePaisa) rows.push({ label: 'Service fee', value: rs(plan.serviceFeePaisa) })
-  rows.push({ label: 'Number of installments', value: String(plan.tenure) })
-  rows.push({
-    label: 'Monthly installment',
-    value: `${approxRs(plan.emiPaisa)}${
-      plan.lastEmiPaisa !== plan.emiPaisa ? ` (last ${rs(plan.lastEmiPaisa)})` : ''
-    }`,
-  })
-  if (app.instalments[0]) {
-    rows.push({ label: 'First installment due', value: app.instalments[0].dueDate })
-  }
-  if (last) rows.push({ label: 'Last installment due', value: last.dueDate })
 
   return (
-    // Printing shows only this card: the "Delivery order" title, the receipt and the signatures
+    // Printing shows only this card: the invoice and the signatures
     <StepCard narrow className="print-area">
       <div className="contents print:hidden">
         <StepIcon tone="success">
           <CircleCheck />
         </StepIcon>
-        <h2 className="text-xl font-semibold">Thank you for your purchase!</h2>
+        <h2 className="text-xl font-semibold">Thank You for Your Purchase!</h2>
         <p className="text-sm text-muted">
           Congratulations, {app.customer.accountName}. Your EMI loan from{' '}
           <span className="font-semibold text-foreground">{app.bank.name}</span> is now active.
         </p>
       </div>
-      <h2 className="hidden text-xl font-semibold print:block">Delivery order</h2>
-      <Receipt rows={rows} />
-      <div className="flex flex-wrap justify-center gap-2 print:hidden">
-        <Button variant="outline" onClick={() => window.print()}>
-          Print delivery order
-        </Button>
+
+      {/* Invoice heading: OneBNPL and the bank, the invoice number and date */}
+      <div className="flex w-full flex-wrap items-center justify-between gap-4 border-b border-border pb-4 text-left">
+        <div className="flex items-center gap-3">
+          <img src={onebnplLogo} alt="OneBNPL" width={906} height={96} className="h-4 w-auto" />
+          <BankBadge bank={app.bank} className="h-9 w-20 border border-border" />
+        </div>
+        <div className="text-right">
+          <h2 className="text-lg font-semibold">Delivery Order Invoice</h2>
+          <p className="text-sm font-medium tabular-nums">
+            No. {app.booking?.deliveryInvoiceNo ?? '–'}
+          </p>
+          <p className="text-xs text-muted">
+            {app.booking?.bookedAt ? formatTransactionDate(app.booking.bookedAt) : ''}
+          </p>
+        </div>
       </div>
 
-      {/* Signed on the printed delivery order */}
+      <InvoiceGroup
+        title="References"
+        rows={[
+          { label: 'Application No.', value: app.reference },
+          { label: 'Loan Eligibility No.', value: app.eligibilityNo ?? '–' },
+          { label: 'Pre-Approval No.', value: app.offer?.preApprovalNo ?? '–' },
+          {
+            label: `Loan Account No. (${app.bank.name})`,
+            value: app.booking?.loanAccountNo ?? '–',
+          },
+        ]}
+      />
+      <InvoiceGroup
+        title="Merchant and Customer"
+        rows={[
+          { label: 'Name', value: merchant.name },
+          { label: 'TPIN', value: DEMO_MERCHANT.tpin },
+          {
+            label: 'Address',
+            value: (
+              <span className="block">
+                {merchant.address}
+                {merchant.phone && (
+                  <span className="block text-xs font-normal text-muted">
+                    Phone {merchant.phone}
+                  </span>
+                )}
+              </span>
+            ),
+          },
+          {
+            label: 'Customer',
+            value: (
+              <span className="block">
+                {app.customer.accountName}
+                <span className="block text-xs font-normal text-muted">
+                  Mobile {app.customer.mobileMasked}
+                </span>
+              </span>
+            ),
+          },
+        ]}
+      />
+      <InvoiceGroup
+        title="Product"
+        rows={[
+          { label: 'Product', value: app.product.name },
+          {
+            label: deviceLabel,
+            value: app.device?.imei ?? <span className="font-normal text-muted">Not recorded</span>,
+          },
+          { label: 'MRP', value: rs(plan.mrpPaisa) },
+          ...(discount > 0 ? [{ label: 'Discount', value: rs(discount) }] : []),
+        ]}
+      />
+      <InvoiceGroup title="Down Payment" rows={downPaymentRows} />
+      <InvoiceGroup
+        title="EMI"
+        rows={[
+          {
+            label: `EMI Loan Amount (${pct(plan.financeBps)} Financed)`,
+            value: rs(plan.loanPaisa),
+          },
+          { label: 'Number of EMIs', value: String(plan.tenure) },
+          {
+            label: 'Monthly Installment',
+            value: `${rs(plan.emiPaisa)}${
+              plan.lastEmiPaisa !== plan.emiPaisa ? ` (last ${rs(plan.lastEmiPaisa)})` : ''
+            }`,
+          },
+          { label: 'First Installment Due', value: first?.dueDate ?? '–' },
+          { label: 'Last Installment Due', value: last?.dueDate ?? '–' },
+        ]}
+      />
+
+      {/* The customer's agreement, as in the demo but without a tick box: signing confirms it */}
+      <p className="w-full rounded-lg border border-border bg-surface-sunken px-3.5 py-3 text-left text-sm print:bg-transparent print:px-2.5 print:py-1.5 print:text-[9.5pt] print:leading-snug">
+        I, <span className="font-semibold">{app.customer.accountName}</span>, hereby agree to the
+        terms and conditions of the EMI loan from {app.bank.name} arranged through OneBNPL,
+        including paying {plan.tenure} EMIs of {rs(plan.emiPaisa)}
+        {first && last ? ` from ${first.dueDate} to ${last.dueDate}` : ''}.
+      </p>
+
+      {/* Signed on the printed invoice */}
       <div className="mt-6 grid w-full grid-cols-2 gap-8 text-left text-sm">
-        <Signature label="Merchant’s signature" name={merchantName} />
-        <Signature label="Customer’s signature" name={app.customer.accountName} />
+        <Signature label="Merchant’s Signature" name={merchant.name} />
+        <Signature label="Customer’s Signature" name={app.customer.accountName} />
+      </div>
+
+      <div className="flex flex-wrap justify-center gap-2 print:hidden">
+        <Button variant="outline" onClick={() => window.print()}>
+          Print delivery order invoice
+        </Button>
       </div>
     </StepCard>
   )

@@ -136,25 +136,29 @@ export function QrStep(props: StepProps) {
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <h2 className="text-xl font-semibold">Scan to pay your down payment</h2>
+          <h2 className="text-xl font-semibold">
+            {dp?.mode === 'CASH' ? 'Scan to Verify the Account' : 'Scan to Pay Your Down Payment'}
+          </h2>
           {dp && (
             <>
               <p>
                 Please pay <span className="font-semibold">{rs(dp.qrPaisa)}</span> from the{' '}
-                {app.bank.name} mobile app{dp.mode === 'CASH' ? ' to verify the account.' : '.'}
+                {app.bank.name} mobile app.
               </p>
               <p className="text-sm text-muted">
                 {dp.mode === 'QR'
                   ? 'This is the full down payment.'
-                  : `The balance of ${rs(dp.cashPaisa)} is paid in cash at the counter.`}
+                  : dp.mode === 'CASH'
+                    ? `This verifies the customer’s account. The down payment of ${rs(dp.cashPaisa)} is paid in cash.`
+                    : `The other ${rs(dp.cashPaisa)} is paid in cash at the counter.`}
               </p>
             </>
           )}
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            <dt className="text-muted">Pay from</dt>
+            <dt className="text-muted">Pay From</dt>
             <dd>Account {app.customer.accountNoMasked} only</dd>
-            <dt className="text-muted">Loan eligibility no.</dt>
-            <dd className="font-semibold">{app.reference}</dd>
+            <dt className="text-muted">Pre-Approval No.</dt>
+            <dd className="font-semibold">{app.offer?.preApprovalNo ?? app.reference}</dd>
             <dt className="text-muted">Narrative</dt>
             <dd>OneBNPL / {merchantCode}</dd>
           </dl>

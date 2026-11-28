@@ -74,7 +74,7 @@ export function OtpStep({ app, run, reload }: StepProps) {
       <StepIcon>
         <ShieldCheck />
       </StepIcon>
-      <h2 className="text-xl font-semibold">Enter verification code</h2>
+      <h2 className="text-xl font-semibold">Enter Verification Code</h2>
       {otp?.demoCode && (
         <span className="rounded-sm bg-warning-soft px-2 py-1 text-xs font-semibold text-warning">
           Demo bank: the code is {otp.demoCode}

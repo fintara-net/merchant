@@ -42,12 +42,14 @@ export function ClosedStep({ app, announce }: StepProps & { announce: boolean })
           {rejected ? <Info /> : <CircleAlert />}
         </StepIcon>
         <h2 className="text-xl font-semibold">
-          {rejected ? `Dear ${app.customer.accountName},` : 'This application is closed'}
+          {rejected ? `Dear ${app.customer.accountName},` : 'This Application Is Closed'}
         </h2>
         {rejected ? (
           <p className="max-w-md text-sm text-muted">{notEligibleMessage(app.bank.name)}</p>
         ) : (
-          app.closeReasonText && <p className="text-sm text-muted">{app.closeReasonText}</p>
+          <p className="max-w-md text-sm text-muted">
+            {app.closeReasonText || 'The application was cancelled.'}
+          </p>
         )}
         {!rejected && app.bankMessage && (
           <p className="text-sm text-muted">Message from the bank: {app.bankMessage}</p>
@@ -57,11 +59,14 @@ export function ClosedStep({ app, announce }: StepProps & { announce: boolean })
         )}
         <Receipt
           rows={[
-            { label: 'Loan eligibility no.', value: app.reference },
+            { label: 'Application No.', value: app.reference },
+            ...(app.eligibilityNo
+              ? [{ label: 'Loan Eligibility No.', value: app.eligibilityNo }]
+              : []),
             { label: 'Product', value: app.product.name },
             { label: 'Customer', value: app.customer.accountName },
             { label: 'Bank', value: app.bank.name },
-            { label: 'Status', value: app.stageLabel },
+            { label: 'Status', value: rejected ? app.stageLabel : 'Cancelled' },
           ]}
         />
         <div className="flex flex-wrap justify-center gap-2">
@@ -75,7 +80,7 @@ export function ClosedStep({ app, announce }: StepProps & { announce: boolean })
       <Dialog
         open={popup}
         onClose={() => setPopup(false)}
-        title="Not eligible right now"
+        title="Not Eligible Right Now"
         description={`Dear ${app.customer.accountName}, ${notEligibleMessage(app.bank.name)}`}
         footer={
           <>

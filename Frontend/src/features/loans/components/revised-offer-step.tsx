@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { loansApi } from '../api'
 import { applicationDraft } from '../draft'
-import { approxRs, planWithLoan, rs } from '../format'
+import { planWithLoan, rs } from '../format'
 import { BankBadge } from './bank-badge'
 import { CancelApplication } from './cancel-application'
 import { Notice, StepCard } from './step-ui'
@@ -51,7 +51,7 @@ export function RevisedOfferStep(props: StepProps) {
     { label: 'Loan amount', value: rs(revised.loanPaisa) },
     { label: 'Down payment', value: rs(revised.downPaymentPaisa), highlight: true },
     { label: 'Number of installments', value: String(revised.tenure) },
-    { label: 'Monthly installment', value: approxRs(revised.emiPaisa) },
+    { label: 'Monthly installment', value: rs(revised.emiPaisa) },
   ]
 
   return (
@@ -100,7 +100,7 @@ export function RevisedOfferStep(props: StepProps) {
               key={r.label}
               className={cn(
                 'flex items-center justify-between gap-4 px-5 py-3.5',
-                r.highlight && 'bg-brand-gradient text-white',
+                r.highlight && 'bg-highlight text-highlight-ink',
               )}
             >
               <dt className={cn(r.highlight ? 'font-semibold' : 'text-muted')}>{r.label}</dt>

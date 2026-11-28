@@ -1,62 +1,127 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it } from 'vitest'
-import type { Application } from '../types'
+import { catalogQueryOptions } from '../api'
+import type { Application, Catalog } from '../types'
 import { ProductDetails, type ImeiState } from './product-details'
 
-const app = {
+const plan = {
+  tenure: 9,
+  mrpPaisa: 18_749_900,
+  downPaymentPaisa: 3_750_000,
+  loanPaisa: 14_999_900,
+  emiPaisa: 1_666_700,
+  lastEmiPaisa: 1_666_300,
+  financeBps: 8000,
+}
+const phone = {
   product: { id: 'ip-16', name: 'Apple iPhone 16 (128 GB)' },
   bank: { id: 'BANK001', code: 'SIDDNPKA', name: 'Siddhartha Bank' },
-  plan: {
-    tenure: 9,
-    mrpPaisa: 18_749_900,
-    downPaymentPaisa: 3_750_000,
-    loanPaisa: 14_999_900,
-    emiPaisa: 1_666_700,
-    lastEmiPaisa: 1_666_300,
-    financeBps: 8000,
-  },
+  plan,
+} as unknown as Application
+const tv = {
+  ...phone,
+  product: { id: 'lg-55uhd', name: 'LG 55" UHD Smart TV' },
 } as unknown as Application
 
-function Harness() {
-  const [imei, setImei] = useState<ImeiState>({ value: '', verified: false })
+// Only what the component reads: each product's category
+const catalog = {
+  products: [
+    { id: 'ip-16', categorySlug: 'mobiles' },
+    { id: 'lg-55uhd', categorySlug: 'tv' },
+  ],
+} as unknown as Catalog
+
+function Harness({ app }: { app: Application }) {
+  // As the down payment step starts it: a phone's IMEI is required (on), a serial number off
+  const [imei, setImei] = useState<ImeiState>({
+    value: '',
+    verified: false,
+    enabled: app.product.id === 'ip-16',
+  })
   return (
     <>
       <ProductDetails app={app} imei={imei} onImeiChange={setImei} />
-      <output data-testid="verified">{String(imei.verified)}</output>
+      <output data-testid="state">
+        {JSON.stringify({ verified: imei.verified, enabled: imei.enabled, label: imei.label })}
+      </output>
     </>
   )
 }
 
-describe('ProductDetails', () => {
-  it('shows the product and verifies a 15-digit IMEI', async () => {
-    const user = userEvent.setup()
-    render(<Harness />)
-    expect(screen.getByText('Apple iPhone 16 (128 GB)')).toBeInTheDocument()
-    expect(screen.getByText('Siddhartha Bank')).toBeInTheDocument()
+function renderWith(app: Application) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(catalogQueryOptions.queryKey, catalog)
+  return render(
+    <QueryClientProvider client={client}>
+      <Harness app={app} />
+    </QueryClientProvider>,
+  )
+}
 
+const state = () => JSON.parse(screen.getByTestId('state').textContent ?? '{}') as ImeiState
+
+describe('ProductDetails', () => {
+  it('asks for the IMEI straight away for a phone: it is required, with no checkbox', () => {
+    renderWith(phone)
+    expect(screen.getByText('Apple iPhone 16 (128 GB)')).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.getByLabelText('IMEI Number')).toBeInTheDocument()
+    expect(screen.getByText(/Required/)).toBeInTheDocument()
+  })
+
+  it('verifies a 15-digit IMEI, and lets the store change it afterwards', async () => {
+    const user = userEvent.setup()
+    renderWith(phone)
     const verify = screen.getByRole('button', { name: 'Verify' })
-    await user.type(screen.getByLabelText('IMEI number'), '35-20990')
-    expect(screen.getByLabelText('IMEI number')).toHaveValue('3520990') // digits only
+    await user.type(screen.getByLabelText('IMEI Number'), '35-20990')
+    expect(screen.getByLabelText('IMEI Number')).toHaveValue('3520990') // digits only
     expect(verify).toBeDisabled()
 
-    await user.type(screen.getByLabelText('IMEI number'), '12345678')
+    await user.type(screen.getByLabelText('IMEI Number'), '12345678')
     expect(verify).toBeEnabled()
     await user.click(verify)
     expect(await screen.findByText('Verified')).toBeInTheDocument()
-    expect(screen.getByTestId('verified')).toHaveTextContent('true')
+    expect(state()).toMatchObject({ verified: true, label: 'IMEI Number' })
+
+    await user.click(screen.getByRole('button', { name: 'Change' }))
+    expect(state()).toMatchObject({ verified: false })
+    expect(screen.getByRole('button', { name: 'Verify' })).toBeEnabled()
   })
 
-  it('asks for a new check when the IMEI changes after verifying', async () => {
+  it('keeps a serial number optional: the box shows only once ticked', async () => {
     const user = userEvent.setup()
-    render(<Harness />)
-    await user.type(screen.getByLabelText('IMEI number'), '352099012345678')
+    renderWith(tv)
+    expect(screen.queryByLabelText('Serial Number')).toBeNull()
+    const box = screen.getByRole('checkbox', { name: /Enter the Serial Number/ })
+    await user.click(box)
+    await user.type(screen.getByLabelText('Serial Number'), 'AB123456')
     await user.click(screen.getByRole('button', { name: 'Verify' }))
     await screen.findByText('Verified')
 
-    await user.type(screen.getByLabelText('IMEI number'), '{Backspace}9')
-    expect(screen.getByTestId('verified')).toHaveTextContent('false')
-    expect(screen.getByRole('button', { name: 'Verify' })).toBeEnabled()
+    await user.click(box)
+    expect(screen.queryByLabelText('Serial Number')).toBeNull()
+    expect(state()).toMatchObject({ enabled: false, verified: false })
+  })
+
+  it('asks for a serial number for anything but a phone', async () => {
+    const user = userEvent.setup()
+    renderWith(tv)
+    await user.click(screen.getByRole('checkbox', { name: /Enter the Serial Number/ }))
+    const field = screen.getByLabelText('Serial Number')
+
+    await user.type(field, 'ab1')
+    expect(field).toHaveValue('AB1')
+    await user.click(screen.getByRole('button', { name: 'Verify' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Enter the serial number from the product label.',
+    )
+
+    await user.type(field, '23456')
+    await user.click(screen.getByRole('button', { name: 'Verify' }))
+    expect(await screen.findByText('Verified')).toBeInTheDocument()
+    expect(state()).toMatchObject({ verified: true, label: 'Serial Number' })
   })
 })

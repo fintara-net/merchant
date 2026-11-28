@@ -49,13 +49,13 @@ export function CashStep(props: StepProps) {
           ? 'Account verified. Please collect the down payment in cash from the customer.'
           : 'Please collect the balance of the down payment in cash from the customer.'}
       </p>
-      <p className="rounded-md bg-brand-gradient px-4 py-2 text-2xl font-semibold text-white tabular-nums">
+      <p className="rounded-md bg-highlight px-4 py-2 text-2xl font-bold text-highlight-ink tabular-nums">
         {rs(dp.cashPaisa)} in cash
       </p>
 
       <div className="flex w-full max-w-md flex-col gap-3 text-left">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="cash-receipt">Cash receipt no.</Label>
+          <Label htmlFor="cash-receipt">Cash Receipt No.</Label>
           <Input
             id="cash-receipt"
             value={receipt}

@@ -26,8 +26,8 @@ export function WaitStep(props: StepProps) {
           />
           <h2 className="text-2xl font-semibold">
             {booking
-              ? `Confirming the down payment with ${app.bank.name}`
-              : `Sending the application to ${app.bank.name}`}
+              ? `Confirming the Down Payment with ${app.bank.name}`
+              : `Sending the Application to ${app.bank.name}`}
           </h2>
           <p className="text-sm text-muted">
             This usually takes a few seconds. Please keep this page open.
