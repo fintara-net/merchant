@@ -13,21 +13,40 @@ import {
   canSeeNavItem,
   isNavGroup,
   NAV_ENTRIES,
+  pageLabel,
   type NavEntry,
   type NavGroup,
   type NavItem,
 } from './nav-items'
 
+const MENU_ITEMS = NAV_ENTRIES.flatMap((entry) => (isNavGroup(entry) ? entry.children : [entry]))
+
+/**
+ * A page no menu item leads to, that the breadcrumb still files under this item: an open loan
+ * application belongs to Loans.
+ */
+function belongsTo(pathname: string, item: NavItem) {
+  const path = pathname.replace(/\/+$/, '') || '/'
+  const inMenu = MENU_ITEMS.some((i) =>
+    i.to === '/' ? path === '/' : path === i.to || path.startsWith(`${i.to}/`),
+  )
+  return !inMenu && pageLabel(path) === item.label
+}
+
 function SidebarLink({ item, nested = false }: { item: NavItem; nested?: boolean }) {
   const collapsed = useUiStore((s) => s.sidebarCollapsed)
   const setMobileOpen = useUiStore((s) => s.setMobileNavOpen)
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { to, label, icon: Icon } = item
   return (
     <Link
       to={to}
       title={collapsed ? label : undefined}
       onClick={() => setMobileOpen(false)}
-      activeOptions={{ exact: to === '/' }}
+      // Overview, and items marked exact, light up only on their own page
+      activeOptions={{ exact: to === '/' || item.exact === true }}
+      // Also lit on the pages it owns that aren't in the menu
+      inactiveProps={belongsTo(pathname, item) ? { 'data-status': 'active' } : undefined}
       className={cn(
         'group flex h-10 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted transition-colors',
         'hover:bg-accent hover:text-foreground',
@@ -46,7 +65,9 @@ function SidebarLink({ item, nested = false }: { item: NavItem; nested?: boolean
 function SidebarGroup({ group }: { group: NavGroup }) {
   const collapsed = useUiStore((s) => s.sidebarCollapsed)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const hasCurrentPage = group.children.some((child) => pathname.startsWith(child.to))
+  const hasCurrentPage = group.children.some(
+    (child) => pathname.startsWith(child.to) || belongsTo(pathname, child),
+  )
   // Stays open on the current page until the user folds it themselves
   const [toggled, setToggled] = useState<boolean | null>(null)
   const open = toggled ?? hasCurrentPage

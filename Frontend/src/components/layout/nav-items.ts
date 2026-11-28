@@ -4,6 +4,7 @@ import {
   Banknote,
   Briefcase,
   Building2,
+  ChartColumn,
   HandCoins,
   Landmark,
   LayoutDashboard,
@@ -24,6 +25,11 @@ export interface NavItem {
   permission: Permission
   /** Shown only to these kinds of user, on top of the permission */
   userTypes?: readonly UserType[]
+  /**
+   * Highlighted only on its own address, not on the pages under it. For an item whose address
+   * is the start of another item's.
+   */
+  exact?: boolean
 }
 
 /** Menu items that fold under one heading */
@@ -65,10 +71,18 @@ export const NAV_ENTRIES: NavEntry[] = [
     icon: HandCoins,
     alwaysFold: true,
     children: [
+      // Loans opens a new loan application straight away
       {
-        to: '/digital-lending/loans',
+        to: '/digital-lending/loans/apply',
         label: 'Loans',
         icon: Banknote,
+        permission: PERMISSIONS.LENDING_READ,
+      },
+      // Today, the last 30 days and every application
+      {
+        to: '/digital-lending/reports',
+        label: 'Reports',
+        icon: ChartColumn,
         permission: PERMISSIONS.LENDING_READ,
       },
       {
@@ -125,10 +139,17 @@ const OTHER_PAGES: Record<string, string> = {
   '/forbidden': 'No access',
 }
 
+/** Sections whose pages aren't all in the menu: an open loan application belongs to Loans */
+const SECTIONS: { prefix: string; label: string }[] = [
+  { prefix: '/digital-lending/loans', label: 'Loans' },
+]
+
 /** Breadcrumb label for a path, e.g. /merchants → "Merchants". */
 export function pageLabel(pathname: string) {
   const path = pathname.replace(/\/+$/, '') || '/'
   if (OTHER_PAGES[path]) return OTHER_PAGES[path]
+  const section = SECTIONS.find((s) => path === s.prefix || path.startsWith(`${s.prefix}/`))
+  if (section) return section.label
   const item = NAV_ITEMS.find((i) =>
     i.to === '/' ? path === '/' : path === i.to || path.startsWith(`${i.to}/`),
   )
