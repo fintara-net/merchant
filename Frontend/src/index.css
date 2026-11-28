@@ -38,6 +38,9 @@
 
   /* "You are here" marker */
   --gold: #b58a1f; /* 3.3:1 on white: icons and rules only, never body text */
+  /* The amount to collect (Minimum Down Payment), as in the OneBNPL LOS demo: navy on yellow */
+  --highlight: #edce3d;
+  --highlight-ink: #0d1b5c;
 
   /* States */
   --success: #1f7046;
@@ -68,6 +71,8 @@
   --color-rule: var(--rule);
   --color-accent: var(--accent);
   --color-gold: var(--gold);
+  --color-highlight: var(--highlight);
+  --color-highlight-ink: var(--highlight-ink);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-active: var(--primary-active);
