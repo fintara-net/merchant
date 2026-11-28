@@ -154,8 +154,8 @@ describe('the loan process', () => {
   it('collects cash after the verification payment', async () => {
     const app = await approved()
     const chosen = await los.chooseDownPayment(app.id, 'CASH')
-    expect(chosen.downPayment?.qrPaisa).toBe(100) // Rs 1 by QR, the rest in cash
-    expect(chosen.downPayment?.cashPaisa).toBe(app.plan.downPaymentPaisa - 100)
+    expect(chosen.downPayment?.qrPaisa).toBe(10_000) // Rs 100 by QR, the rest in cash
+    expect(chosen.downPayment?.cashPaisa).toBe(app.plan.downPaymentPaisa - 10_000)
     const paid = await los.simulatePayment(app.id, 'PAID')
     expect(paid.stage).toBe('CASH_PENDING')
     await expect(los.confirmCash(app.id, ' ')).rejects.toThrow(/receipt/)
@@ -167,9 +167,49 @@ describe('the loan process', () => {
   it('lets a split payment be any amount, with at least Rs 1 by QR, and keeps the IMEI', async () => {
     const app = await approved()
     const dp = app.plan.downPaymentPaisa
-    const split = await los.chooseDownPayment(app.id, 'CASH_AND_QR', dp - 100, '352099012345678')
+    const split = await los.chooseDownPayment(app.id, 'CASH_AND_QR', dp - 100, {
+      label: 'IMEI Number',
+      value: '352099012345678',
+    })
     expect(split.downPayment).toMatchObject({ cashPaisa: dp - 100, qrPaisa: 100 })
-    expect(split.device).toEqual({ imei: '352099012345678' })
+    expect(split.device).toEqual({ imei: '352099012345678', label: 'IMEI Number' })
+  })
+
+  it('records no device when the store skips it', async () => {
+    const app = await approved()
+    const chosen = await los.chooseDownPayment(app.id, 'QR', undefined, null)
+    expect(chosen.device).toBeNull()
+  })
+
+  it('gives each stage its number: application, eligibility, pre-approval, invoice', async () => {
+    const created = await los.createApplication(NEW)
+    expect(created.reference).toMatch(/^AP-\d{6}-\d{4}$/)
+    expect(created.eligibilityNo).toBeNull()
+    expect(created.status).toBe('DRAFT')
+
+    const verified = await los.verifyOtp(created.id, created.otp?.demoCode ?? '')
+    expect(verified.eligibilityNo).toMatch(/^LA-\d+$/)
+    later(BANK_DELAY_MS)
+    const pre = await los.getApplication(created.id)
+    expect(pre.status).toBe('PRE_APPROVED')
+    expect(pre.offer?.preApprovalNo).toMatch(/^PA-\d{6}-\d{4}$/)
+
+    await los.chooseDownPayment(created.id, 'QR')
+    await los.simulatePayment(created.id, 'PAID')
+    later(BANK_DELAY_MS)
+    const booked = await los.getApplication(created.id)
+    expect(booked.status).toBe('APPROVED')
+    expect(booked.booking?.deliveryInvoiceNo).toMatch(/^DOI-\d{6}-\d{4}$/)
+  })
+
+  it('works the plan out on the price after a discount', async () => {
+    const app = await los.createApplication({ ...NEW, discountPaisa: 1_000_000 })
+    const price = app.plan.mrpPaisa - 1_000_000
+    expect(app.plan.discountPaisa).toBe(1_000_000)
+    expect(app.plan.loanPaisa + app.plan.downPaymentPaisa).toBe(price)
+    await expect(
+      los.createApplication({ ...NEW, discountPaisa: app.plan.mrpPaisa }),
+    ).rejects.toThrow(/less than the MRP/)
   })
 
   it('limits the cash part of a split payment', async () => {
@@ -211,31 +251,70 @@ describe('the loan process', () => {
 describe('reports', () => {
   it('lists newest first, with search, status and pages', async () => {
     const all = await los.listApplications({ pageSize: 5 })
-    // Not eligible and cancelled applications aren't listed: 12 seeded, 3 of them closed
-    expect(all.total).toBe(9)
-    expect(all.items.every((i) => i.status === 'DRAFT' || i.status === 'APPROVED')).toBe(true)
+    // 14 seeded: not eligible, cancelled (3) and settled (5) applications aren't listed
+    expect(all.total).toBe(6)
+    expect(all.counts).toEqual({ ALL: 6, DRAFT: 1, PRE_APPROVED: 2, APPROVED: 3 })
+    expect(all.items.some((i) => i.status === 'SETTLED')).toBe(false)
     expect(all.items).toHaveLength(5)
     const times = all.items.map((i) => i.createdAt)
     expect([...times].sort().reverse()).toEqual(times)
 
-    const page3 = await los.listApplications({ pageSize: 4, page: 3 })
-    expect(page3.items).toHaveLength(1)
+    const page2 = await los.listApplications({ pageSize: 4, page: 2 })
+    expect(page2.items).toHaveLength(2)
 
     const drafts = await los.listApplications({ status: 'DRAFT' })
-    // Waiting for the code, and approved by the bank with no down payment yet
-    expect(drafts.total).toBe(2)
-    expect(drafts.items.every((i) => i.status === 'DRAFT')).toBe(true)
+    // Waiting for the customer's code
+    expect(drafts.total).toBe(1)
+    expect(drafts.items[0]?.ref).toEqual({
+      label: 'Application No.',
+      value: drafts.items[0]?.reference,
+    })
+
+    const pre = await los.listApplications({ status: 'PRE_APPROVED' })
+    expect(pre.items.every((i) => i.ref.label === 'Pre-Approval No.')).toBe(true)
+    const approvedRows = await los.listApplications({ status: 'APPROVED' })
+    expect(approvedRows.items.every((i) => i.ref.label === 'DOI No.')).toBe(true)
 
     const found = await los.listApplications({ q: 'anita' })
     expect(found.items.map((i) => i.accountName)).toEqual(['Anita Gurung'])
+    // Any stage's number finds the application
+    const byInvoice = await los.listApplications({
+      q: approvedRows.items[0]?.deliveryInvoiceNo ?? '',
+    })
+    expect(byInvoice.total).toBe(1)
+  })
+
+  it('filters by category, brand, product, number of EMIs and bank', async () => {
+    const tvs = await los.listApplications({ category: 'tv' })
+    expect(tvs.total).toBeGreaterThan(0)
+    expect(tvs.items.every((i) => i.categoryName === 'Televisions')).toBe(true)
+    const lg = await los.listApplications({ brand: 'LG' })
+    expect(lg.items.every((i) => i.brand === 'LG')).toBe(true)
+    const product = await los.listApplications({ productId: 'wp-265' })
+    expect(product.items.every((i) => i.productId === 'wp-265')).toBe(true)
+    const twelve = await los.listApplications({ tenure: 12 })
+    expect(twelve.items.every((i) => i.tenure === 12)).toBe(true)
+    const bank = await los.listApplications({ bankId: 'BANK001' })
+    expect(bank.items.every((i) => i.bank.code === 'SIDDNPKA')).toBe(true)
+    // The status counts follow the other filters
+    expect(twelve.counts.ALL).toBe(twelve.total)
   })
 
   it('lists only approved loans as settlements, by period and bank', async () => {
     const month = await los.listSettlements({ range: '30d' })
-    // 7 seeded applications are booked within the last 30 days
-    expect(month.total).toBe(7)
-    expect(month.items.every((s) => s.status === 'APPROVED' && s.stage === 'BOOKED')).toBe(true)
+    // 8 seeded applications are booked within the last 30 days
+    expect(month.total).toBe(8)
+    expect(month.items.every((s) => s.stage === 'BOOKED')).toBe(true)
     expect(month.totalLoanPaisa).toBe(month.items.reduce((sum, s) => sum + s.loanPaisa, 0))
+    // Settlement: loan + QR down payment − 2% service fee − 13% VAT on the fee
+    for (const s of month.items) {
+      expect(s.serviceFeePaisa).toBe(Math.round(s.loanPaisa * 0.02))
+      expect(s.vatPaisa).toBe(Math.round(s.serviceFeePaisa * 0.13))
+      expect(s.settlementPaisa).toBe(s.loanPaisa + s.qrPaisa - s.serviceFeePaisa - s.vatPaisa)
+    }
+    expect(month.totalSettlementPaisa).toBe(
+      month.items.reduce((sum, s) => sum + s.settlementPaisa, 0),
+    )
     const times = month.items.map((s) => s.approvedAt)
     expect([...times].sort().reverse()).toEqual(times)
 
@@ -250,32 +329,53 @@ describe('reports', () => {
     expect(sid.items.every((s) => s.bank.code === 'SIDDNPKA')).toBe(true)
 
     const paged = await los.listSettlements({ range: '30d', pageSize: 3, page: 3 })
-    expect(paged.items).toHaveLength(1)
-    expect(paged.total).toBe(7)
+    expect(paged.items).toHaveLength(2)
+    expect(paged.total).toBe(8)
+
+    const fortnight = await los.listSettlements({ range: '15d' })
+    expect(fortnight.total).toBeGreaterThan(week.total)
+    expect(fortnight.total).toBeLessThan(month.total)
 
     // The last few days' loans wait for their VAT bill; older ones are settled
     const toSettle = await los.listSettlements({ range: '30d', state: 'PENDING' })
     const settled = await los.listSettlements({ range: '30d', state: 'SETTLED' })
     expect(toSettle.total).toBe(3)
-    expect(settled.total).toBe(4)
-    expect(settled.items.every((s) => s.settledAt && s.billFileName)).toBe(true)
+    expect(settled.total).toBe(5)
+    expect(settled.items.every((s) => s.settledAt && s.billFileName && s.doiFileName)).toBe(true)
+    expect(settled.items.every((s) => s.status === 'SETTLED')).toBe(true)
+    expect(toSettle.items.every((s) => s.status === 'APPROVED')).toBe(true)
 
     const booked = await los.getApplication(toSettle.items[0]?.id ?? '')
     expect(booked.device?.imei).toMatch(/^35\d{13}$/)
   })
 
-  it('settles a booked loan once with its VAT bill', async () => {
+  it('settles a booked loan once, with the signed invoice and the VAT bill', async () => {
     const [pending] = (await los.listSettlements({ range: '30d', state: 'PENDING' })).items
     if (!pending) throw new Error('no loan to settle')
-    await expect(los.settle(pending.id, '  ')).rejects.toThrow(/VAT bill/)
-    const app = await los.settle(pending.id, 'bill-001.pdf')
-    expect(app.settlement?.billFileName).toBe('bill-001.pdf')
-    await expect(los.settle(pending.id, 'again.pdf')).rejects.toThrow(/already settled/)
+    const files = { doiFileName: 'doi-001.pdf', billFileName: 'bill-001.pdf' }
+    await expect(los.settle(pending.id, { ...files, doiFileName: ' ' })).rejects.toThrow(
+      /delivery order invoice/,
+    )
+    await expect(los.settle(pending.id, { ...files, billFileName: ' ' })).rejects.toThrow(
+      /VAT bill/,
+    )
+    const app = await los.settle(pending.id, files)
+    expect(app.settlement).toMatchObject(files)
+    expect(app.status).toBe('SETTLED')
+    await expect(los.settle(pending.id, files)).rejects.toThrow(/already settled/)
     const settled = await los.listSettlements({ range: '30d', state: 'SETTLED' })
     expect(settled.items.some((s) => s.id === pending.id)).toBe(true)
 
     const draft = await los.createApplication(NEW)
-    await expect(los.settle(draft.id, 'bill.pdf')).rejects.toThrow(/moved on/)
+    await expect(los.settle(draft.id, files)).rejects.toThrow(/moved on/)
+  })
+
+  it('adds up EMI sales for each period', async () => {
+    const sales = await los.emiSales(['today', '7d', '30d'])
+    expect(sales.map((s) => s.range)).toEqual(['today', '7d', '30d'])
+    const month = await los.listSettlements({ range: '30d' })
+    expect(sales[2]?.count).toBe(month.total)
+    expect(sales[0]?.count ?? 0).toBeLessThanOrEqual(sales[1]?.count ?? 0)
   })
 
   it('adds a loan to the settlements once it is booked', async () => {

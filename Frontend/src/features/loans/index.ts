@@ -2,24 +2,16 @@ export * from './types'
 export * from './labels'
 export * from './format'
 export * from './validation'
-export {
-  applicationDraft,
-  loanRequestSent,
-  type ApplyEntry,
-  type ConfirmedLoan,
-  type SentLoanRequest,
-} from './draft'
+export { applicationDraft, type ApplyEntry } from './draft'
+export * from './merchant'
 export {
   applicationQueryOptions,
   applicationsQueryOptions,
+  emiSalesQueryOptions,
   catalogQueryOptions,
   lendingBanksQueryOptions,
-  confirmLoan,
   IMEI_PATTERN,
-  newRequestKey,
-  requestLoan,
   verifyImei,
-  LOANS_USE_REAL_LOS,
   LOANS_USE_SAMPLE_DATA,
   loanKeys,
   loansApi,
@@ -30,12 +22,10 @@ export {
   type ApplicationSearch,
   type LoanSettlementSearch,
   type LendingBank,
-  type LoanConfirmation,
-  type LoanRequestInput,
 } from './api'
-export { LosError } from './sample-los'
+export { LosError, planFor, type ApplicationFilters } from './sample-los'
 export { LoanSettlementsTable } from './components/loan-settlements-table'
-export { VatBillField } from './components/vat-bill-field'
+export { DocumentField } from './components/document-field'
 export { LoanStatusBadge } from './components/loan-status-badge'
 export { ApplicationSteps } from './components/application-steps'
 export { Notice, NumberedHeading, Receipt, StepCard, StepIcon } from './components/step-ui'
@@ -44,3 +34,6 @@ export { BankBadge } from './components/bank-badge'
 export { BankSelect, type BankOption } from './components/bank-select'
 export { AuthorizationNote } from './components/authorization-note'
 export { bankLogo } from './bank-logos'
+export { SearchSelect, type SearchOption } from './components/search-select'
+export { ProductThumb } from './components/product-thumb'
+export { ApplicationDetailsSheet } from './components/application-details-sheet'

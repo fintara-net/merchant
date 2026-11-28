@@ -1,28 +1,95 @@
 import type { ComponentProps } from 'react'
 import type { Badge } from '@/components/ui/badge'
-import type { DownPaymentMode, LoanStatus, SettlementState, Stage } from './types'
+import type {
+  DownPaymentMode,
+  ListedStatus,
+  LoanStatus,
+  SettlementRange,
+  SettlementState,
+  Stage,
+  StageRef,
+} from './types'
 
 export const LOAN_STATUS_LABELS: Record<LoanStatus, string> = {
   DRAFT: 'Draft',
-  // Shown as Draft: the lists only tell apart booked loans and the rest
-  APPLIED: 'Draft',
+  PRE_APPROVED: 'Pre-Approved',
   APPROVED: 'Approved',
-  REJECTED: 'Not eligible',
+  SETTLED: 'Settled',
+  REJECTED: 'Not Eligible',
   CANCELLED: 'Cancelled',
 }
 
 export const LOAN_STATUS_TONES: Record<LoanStatus, ComponentProps<typeof Badge>['tone']> = {
   DRAFT: 'neutral',
-  APPLIED: 'neutral',
+  PRE_APPROVED: 'warning',
   APPROVED: 'success',
+  SETTLED: 'brand',
   REJECTED: 'neutral',
   CANCELLED: 'neutral',
 }
 
-/** The statuses the application lists show and filter by */
-export const LISTED_LOAN_STATUSES = ['DRAFT', 'APPROVED'] as const satisfies readonly LoanStatus[]
+/**
+ * The statuses Reports shows and filters by. Settled loans are left out: they're on Settlements.
+ * Not eligible and cancelled applications aren't listed either.
+ */
+export const LISTED_LOAN_STATUSES = [
+  'DRAFT',
+  'PRE_APPROVED',
+  'APPROVED',
+] as const satisfies readonly ListedStatus[]
 const LISTED: readonly LoanStatus[] = LISTED_LOAN_STATUSES
-export const isListedStatus = (status: LoanStatus) => LISTED.includes(status)
+export const isListedStatus = (status: LoanStatus): status is ListedStatus =>
+  LISTED.includes(status)
+
+/** Stages before the bank's answer (Draft), and from pre-approval until booked (Pre-Approved) */
+const DRAFT_STAGES: readonly Stage[] = ['OTP_SENT', 'BANK_REVIEW']
+const PRE_APPROVED_STAGES: readonly Stage[] = [
+  'PRE_APPROVED',
+  'DOWN_PAYMENT_PENDING',
+  'CASH_PENDING',
+  'BOOKING',
+]
+
+/** The status the lists show for an application, as in the demo */
+export function statusOf(app: { stage: Stage; settlement?: unknown }): LoanStatus {
+  if (app.stage === 'BOOKED') return app.settlement ? 'SETTLED' : 'APPROVED'
+  if (DRAFT_STAGES.includes(app.stage)) return 'DRAFT'
+  if (PRE_APPROVED_STAGES.includes(app.stage)) return 'PRE_APPROVED'
+  return app.stage === 'REJECTED' ? 'REJECTED' : 'CANCELLED'
+}
+
+/**
+ * The number an application is known by at its stage, as in the demo: the Delivery Order
+ * Invoice No. once booked, the Pre-Approval No. from pre-approval, the Loan Eligibility No. while
+ * with the bank (or not eligible), and the Application No. before that.
+ */
+export function stageRef(app: {
+  stage: Stage
+  reference: string
+  eligibilityNo?: string | null
+  preApprovalNo?: string | null
+  deliveryInvoiceNo?: string | null
+}): StageRef {
+  if (app.stage === 'BOOKED' && app.deliveryInvoiceNo) {
+    return { label: 'DOI No.', value: app.deliveryInvoiceNo }
+  }
+  if (PRE_APPROVED_STAGES.includes(app.stage) && app.preApprovalNo) {
+    return { label: 'Pre-Approval No.', value: app.preApprovalNo }
+  }
+  if ((app.stage === 'BANK_REVIEW' || app.stage === 'REJECTED') && app.eligibilityNo) {
+    return { label: 'Loan Eligibility No.', value: app.eligibilityNo }
+  }
+  return { label: 'Application No.', value: app.reference }
+}
+
+/** The Digital Lending settlement periods, as in the demo */
+export const LENDING_SETTLEMENT_RANGES = [
+  { value: 'today', label: 'Today' },
+  { value: 'yesterday', label: 'Yesterday' },
+  { value: '7d', label: 'Last 7 Days' },
+  { value: '15d', label: 'Last 15 Days' },
+  { value: '30d', label: 'Last 30 Days' },
+] as const satisfies readonly { value: SettlementRange; label: string }[]
 
 export const SETTLEMENT_STATE_LABELS: Record<SettlementState, string> = {
   PENDING: 'To settle',
@@ -33,7 +100,7 @@ export const SETTLEMENT_STATE_LABELS: Record<SettlementState, string> = {
 export const STAGE_LABELS: Record<Stage, string> = {
   OTP_SENT: 'Waiting for the customer’s code',
   BANK_REVIEW: 'With the bank',
-  PRE_APPROVED: 'Approved, down payment not chosen',
+  PRE_APPROVED: 'Pre-approved, down payment not chosen',
   DOWN_PAYMENT_PENDING: 'Waiting for the QR payment',
   CASH_PENDING: 'Waiting for cash',
   BOOKING: 'Bank is booking the loan',
@@ -42,38 +109,22 @@ export const STAGE_LABELS: Record<Stage, string> = {
   CANCELLED: 'Cancelled',
 }
 
-/**
- * The status the lists show: approved once the loan is booked, draft until then. Not eligible
- * and cancelled applications are left out of the lists.
- */
-export const STAGE_STATUS: Record<Stage, LoanStatus> = {
-  OTP_SENT: 'DRAFT',
-  BANK_REVIEW: 'DRAFT',
-  PRE_APPROVED: 'DRAFT',
-  DOWN_PAYMENT_PENDING: 'DRAFT',
-  CASH_PENDING: 'DRAFT',
-  BOOKING: 'DRAFT',
-  BOOKED: 'APPROVED',
-  REJECTED: 'REJECTED',
-  CANCELLED: 'CANCELLED',
-}
-
 /** The page heading for each stage */
 export const STAGE_HEADINGS: Record<Stage, { title: string }> = {
-  OTP_SENT: { title: 'Verify customer' },
-  BANK_REVIEW: { title: 'Bank approval' },
-  PRE_APPROVED: { title: 'Down payment' },
-  DOWN_PAYMENT_PENDING: { title: 'Down payment' },
-  CASH_PENDING: { title: 'Down payment' },
-  BOOKING: { title: 'Bank approval' },
-  BOOKED: { title: 'Purchase complete' },
-  REJECTED: { title: 'Not eligible right now' },
-  CANCELLED: { title: 'Application closed' },
+  OTP_SENT: { title: 'Verify Customer' },
+  BANK_REVIEW: { title: 'Bank Approval' },
+  PRE_APPROVED: { title: 'Down Payment' },
+  DOWN_PAYMENT_PENDING: { title: 'Down Payment' },
+  CASH_PENDING: { title: 'Down Payment' },
+  BOOKING: { title: 'Bank Approval' },
+  BOOKED: { title: 'Delivery Order' },
+  REJECTED: { title: 'Not Eligible Right Now' },
+  CANCELLED: { title: 'Application Closed' },
 }
 
 /** How the down payment was paid, as the receipt says it */
 export const DOWN_PAYMENT_MODE_LABELS: Record<DownPaymentMode, string> = {
-  QR: 'Mobile banking (QR)',
-  CASH_AND_QR: 'Cash + mobile banking',
-  CASH: 'Cash (Rs 1 by mobile banking to verify)',
+  QR: 'Mobile Banking (QR)',
+  CASH_AND_QR: 'Cash + Mobile Banking',
+  CASH: 'Cash',
 }

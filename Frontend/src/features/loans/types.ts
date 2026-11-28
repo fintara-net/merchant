@@ -14,14 +14,35 @@ export type Stage =
   | 'REJECTED'
   | 'CANCELLED'
 
-export const LOAN_STATUSES = ['DRAFT', 'APPLIED', 'APPROVED', 'REJECTED', 'CANCELLED'] as const
+/**
+ * Where an application is, as the lists show it (as in the demo): Draft until the bank answers,
+ * Pre-Approved until the loan is booked, Approved once booked, Settled once the store has
+ * settled it. Not eligible and cancelled applications are kept but not listed.
+ */
+export const LOAN_STATUSES = [
+  'DRAFT',
+  'PRE_APPROVED',
+  'APPROVED',
+  'SETTLED',
+  'REJECTED',
+  'CANCELLED',
+] as const
 export type LoanStatus = (typeof LOAN_STATUSES)[number]
+
+/** The number an application is known by at its stage, e.g. "Pre-Approval No." PA-… */
+export interface StageRef {
+  label: string
+  value: string
+}
 
 export type DownPaymentMode = 'QR' | 'CASH_AND_QR' | 'CASH'
 export type QrStatus = 'WAITING' | 'SCANNED' | 'PAID' | 'FAILED' | 'EXPIRED' | 'CANCELLED'
 export type CloseReason =
   'BANK_REJECTED' | 'CANCELLED_BY_STORE' | 'EDITED_BY_STORE' | 'OTP_ATTEMPTS' | 'BOOKING_FAILED'
 export type PaymentOutcome = 'SCANNED' | 'PAID' | 'PAID_OTHER_ACCOUNT' | 'FAILED'
+
+/** What identifies the item sold: phones have an IMEI, everything else a serial number */
+export type DeviceLabel = 'IMEI Number' | 'Serial Number'
 
 export interface Plan {
   tenure: number
@@ -65,6 +86,12 @@ export interface Product {
   /** Share financed by the bank, in basis points (8000 = 80%) */
   financeBps: number
   plans: Plan[]
+  /** The maker's model number, e.g. "SM-A566E" (sample data; not in the LOS API yet) */
+  model?: string
+  /** Key specifications, shown on the new application page (sample data) */
+  specs?: string[]
+  /** What the store records at the down payment for this product */
+  deviceLabel?: DeviceLabel
 }
 
 export interface Catalog {
@@ -102,8 +129,10 @@ export interface Application {
   createdAt: string
   updatedAt: string
   serverTime: string
+  /** Loan Eligibility No. (LA-…), given once the customer verifies the OTP; a draft has none */
+  eligibilityNo?: string | null
   store: { id: string; code: string; name: string }
-  product: { id: string; name: string }
+  product: { id: string; name: string; deviceLabel?: DeviceLabel }
   bank: Bank
   customer: { accountName: string; accountNoMasked: string; mobileMasked: string }
   plan: Plan & { mrpPaisa: number; financeBps: number }
@@ -120,6 +149,8 @@ export interface Application {
   consent: { text: string; givenAt: string | null }
   offer: null | {
     loanOfferRef: string
+    /** Pre-Approval No. (PA-…), given when the bank pre-approves */
+    preApprovalNo?: string | null
     expiresAt: string | null
     decidedAt: string | null
     /**
@@ -149,11 +180,22 @@ export interface Application {
     failureReason: string | null
     failureText: string | null
   }
-  booking: null | { loanAccountNo: string | null; bookedAt: string | null }
-  /** The handset, recorded with the down payment (IMEI verified by the store) */
-  device: null | { imei: string }
-  /** The store settled the booked loan with its VAT bill (demo only: not in the LOS API yet) */
-  settlement: null | { settledAt: string; billFileName: string }
+  booking: null | {
+    loanAccountNo: string | null
+    bookedAt: string | null
+    /** Delivery Order Invoice No., given when the loan is booked */
+    deliveryInvoiceNo?: string | null
+  }
+  /**
+   * The item sold, recorded with the down payment. `imei` holds the IMEI or serial number;
+   * `label` says which (absent: IMEI). Optional in the demo: the store may skip it.
+   */
+  device: null | { imei: string; label?: DeviceLabel }
+  /**
+   * The store settled the booked loan with its VAT bill and the signed Delivery Order Invoice
+   * (demo only: not in the LOS API yet)
+   */
+  settlement: null | { settledAt: string; billFileName: string; doiFileName: string | null }
   rules: Rules
   /** The bank is a demo bank: the screens offer buttons that act as the customer */
   mockTools: boolean
@@ -176,17 +218,31 @@ export interface ApplicationListItem {
   loanPaisa: number
   mrpPaisa: number
   loanOfferRef: string | null
+  productId: string
+  categoryName: string
+  brand: string
+  eligibilityNo: string | null
+  preApprovalNo: string | null
+  deliveryInvoiceNo: string | null
+  settledAt: string | null
+  /** The number for the stage reached: the Reference No. in Reports */
+  ref: StageRef
 }
+
+/** The statuses Reports lists (settled loans are on Settlements instead) */
+export type ListedStatus = 'DRAFT' | 'PRE_APPROVED' | 'APPROVED'
 
 export interface ApplicationList {
   items: ApplicationListItem[]
   total: number
+  /** How many match the other filters, in total and per status (for the status filter) */
+  counts: Record<'ALL' | ListedStatus, number>
   page: number
   pageSize: number
 }
 
-/** Settlement periods, as on Payments > Settlements */
-export type SettlementRange = 'today' | 'yesterday' | '7d' | '30d' | 'month'
+/** Settlement periods (Digital Lending uses all but "month", as in the demo) */
+export type SettlementRange = 'today' | 'yesterday' | '7d' | '15d' | '30d' | 'month'
 
 /** A booked loan is "to settle" until the store uploads its VAT bill, then "settled" */
 export const SETTLEMENT_STATES = ['PENDING', 'SETTLED'] as const
@@ -199,17 +255,33 @@ export interface LoanSettlement extends ApplicationListItem {
   loanAccountNo: string | null
   downPaymentPaisa: number
   settlementState: SettlementState
-  settledAt: string | null
   billFileName: string | null
+  doiFileName: string | null
+  /** The down payment paid by QR, which the bank also passes on */
+  qrPaisa: number
+  /** OneBNPL's service fee on the loan, and the VAT on that fee */
+  serviceFeePaisa: number
+  vatPaisa: number
+  /** What the store receives: loan + QR down payment − service fee − VAT */
+  settlementPaisa: number
 }
 
 export interface LoanSettlementList {
   items: LoanSettlement[]
   total: number
-  /** Sum of the loan amounts of every settlement that matches, not just this page */
+  /** Sums over every settlement that matches, not just this page */
   totalLoanPaisa: number
+  totalSettlementPaisa: number
   page: number
   pageSize: number
+}
+
+/** EMI sales (booked loans) in one period */
+export interface EmiSales {
+  range: SettlementRange
+  count: number
+  /** What the customers paid for the items (MRP less any discount) */
+  salesPaisa: number
 }
 
 export interface LoanStats {
@@ -237,4 +309,6 @@ export interface NewApplication {
   accountNumber: string
   accountName: string
   mobile: string
+  /** Off the MRP for this sale; the plan is worked out on what's left */
+  discountPaisa?: number
 }
