@@ -10,29 +10,45 @@ import { Segmented } from '@/components/ui/segmented'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/ui/table'
 import {
-  catalogQueryOptions,
+  emiSalesQueryOptions,
+  LENDING_SETTLEMENT_RANGES,
+  lendingBanksQueryOptions,
   LoanSettlementsTable,
   loanSettlementsQueryOptions,
   rs,
   SETTLEMENT_STATE_LABELS,
   SETTLEMENT_STATES,
-  type LoanSettlementSearch,
   type SettlementState,
 } from '@/features/loans'
 import { PERMISSIONS, usePermissions } from '@/features/permissions'
-import {
-  DATE_RANGE_LABELS,
-  DATE_RANGES,
-  DEFAULT_PAGE_SIZE,
-  PAGE_SIZES,
-  type DateRange,
-} from '@/features/transactions'
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from '@/features/transactions'
+
+const RANGES = LENDING_SETTLEMENT_RANGES.map((r) => r.value)
+type LendingRange = (typeof RANGES)[number]
 
 /** Few loans are approved in a day, so the page opens on the last 30 days */
-const DEFAULT_RANGE: DateRange = '30d'
+const DEFAULT_RANGE: LendingRange = '30d'
+
+/** "in the Last 7 Days", for the empty message */
+const IN_RANGE: Record<LendingRange, string> = {
+  today: 'Today',
+  yesterday: 'Yesterday',
+  '7d': 'in the Last 7 Days',
+  '15d': 'in the Last 15 Days',
+  '30d': 'in the Last 30 Days',
+}
+
+/** The EMI sales figure for each period */
+const SALES_LABEL: Record<LendingRange, string> = {
+  today: 'EMI Sales Today',
+  yesterday: 'EMI Sales Yesterday',
+  '7d': 'EMI Sales, Last 7 Days',
+  '15d': 'EMI Sales, Last 15 Days',
+  '30d': 'EMI Sales, Last 30 Days',
+}
 
 const searchSchema = z.object({
-  range: z.enum(DATE_RANGES).optional().catch(undefined),
+  range: z.enum(RANGES).optional().catch(undefined),
   /** A bank's LOS code */
   bank: z.string().optional().catch(undefined),
   state: z.enum(SETTLEMENT_STATES).optional().catch(undefined),
@@ -45,10 +61,10 @@ export const Route = createFileRoute('/_app/digital-lending/settlements/')({
   component: LoanSettlementsPage,
 })
 
-const RANGE_OPTIONS = DATE_RANGES.map((r) => ({ value: r, label: DATE_RANGE_LABELS[r] }))
+const RANGE_OPTIONS = LENDING_SETTLEMENT_RANGES.map((r) => ({ value: r.value, label: r.label }))
 const COUNT = new Intl.NumberFormat('en-IN')
 
-/** Approved loan applications: what each bank pays out to the store (layout as Payments > Settlements) */
+/** Approved loans: what each bank pays out to the store, and EMI sales by period (as in the demo) */
 function LoanSettlementsPage() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
@@ -58,15 +74,17 @@ function LoanSettlementsPage() {
   const { data, isPending, isError, refetch } = useQuery(
     loanSettlementsQueryOptions({ range, bank: search.bank, state: search.state, page, pageSize }),
   )
-  const { data: catalog } = useQuery(catalogQueryOptions)
-  const banks = catalog?.banks ?? []
+  const { data: sales } = useQuery(emiSalesQueryOptions)
+  // The bank filter lists the real banks, A–Z
+  const { data: bankList } = useQuery(lendingBanksQueryOptions)
+  const banks = [...(bankList ?? [])].sort((a, b) => a.name.localeCompare(b.name))
   const canSettle = usePermissions().can(PERMISSIONS.LENDING_CREATE)
 
   const settlements = data?.items ?? []
   const total = data?.total ?? 0
 
   const update = useCallback(
-    (patch: Partial<LoanSettlementSearch>) =>
+    (patch: Partial<z.infer<typeof searchSchema>>) =>
       void navigate({ search: (prev) => ({ ...prev, page: undefined, ...patch }), replace: true }),
     [navigate],
   )
@@ -77,8 +95,8 @@ function LoanSettlementsPage() {
     search.bank || search.state ? (
       <EmptyState
         icon={<SearchX />}
-        title="No settlements match these filters"
-        description="Try another status, bank or a longer period."
+        title={`No Approved Loans ${IN_RANGE[range]}`}
+        description="Try another status or bank."
         action={
           <Button variant="outline" onClick={clearFilters}>
             Clear filters
@@ -88,33 +106,37 @@ function LoanSettlementsPage() {
     ) : (
       <EmptyState
         icon={<Landmark />}
-        title={`No settlements ${DATE_RANGE_LABELS[range].toLowerCase()}`}
-        description="A settlement appears when a loan application is approved. Try a longer period if you expected some."
+        title={`No Approved Loans ${IN_RANGE[range]}`}
+        description="Loans appear here once the bank books them. Try a longer period if you expected some."
       />
     )
 
   return (
     <Page
       title="Settlements"
-      figures={
-        data
-          ? [
-              { label: 'Settlements', value: COUNT.format(total), note: 'Approved loans' },
-              {
-                label: 'Loan amount',
-                value: rs(data.totalLoanPaisa),
-                note: 'Paid by the banks',
-              },
-            ]
-          : undefined
-      }
+      sixFigures
+      figures={[
+        {
+          label: 'Settlements',
+          value: data ? COUNT.format(total) : '–',
+          note: 'Approved loans in this period',
+        },
+        ...RANGES.map((r) => {
+          const s = sales?.find((x) => x.range === r)
+          return {
+            label: SALES_LABEL[r],
+            value: s ? rs(s.salesPaisa) : '–',
+            note: s ? `${s.count} ${s.count === 1 ? 'sale' : 'sales'}` : '',
+          }
+        }),
+      ]}
       bandAside={
         <>
           <div className="w-full sm:hidden">
             <Select
               aria-label="Period"
               value={range}
-              onChange={(e) => update({ range: e.target.value as DateRange })}
+              onChange={(e) => update({ range: e.target.value as LendingRange })}
             >
               {RANGE_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>

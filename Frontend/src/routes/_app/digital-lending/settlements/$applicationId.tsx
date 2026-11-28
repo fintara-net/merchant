@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { CircleAlert, CircleCheck, FileText } from 'lucide-react'
+import { ArrowLeft, CircleAlert, CircleCheck, FileText } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Page } from '@/components/layout/page'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -9,14 +9,18 @@ import { EmptyState } from '@/components/ui/table'
 import { toast } from '@/components/ui/toast'
 import {
   applicationQueryOptions,
-  approxRs,
   BankBadge,
+  DEMO_MERCHANT,
+  DocumentField,
+  DOWN_PAYMENT_MODE_LABELS,
   loansApi,
   Notice,
-  Receipt,
+  pct,
   rs,
+  SERVICE_FEE_BPS,
+  settlementOf,
   useLoanAction,
-  VatBillField,
+  VAT_BPS,
   type Application,
 } from '@/features/loans'
 import { PERMISSIONS, requirePermission } from '@/features/permissions'
@@ -30,14 +34,17 @@ export const Route = createFileRoute('/_app/digital-lending/settlements/$applica
 
 const BACK = '/digital-lending/settlements'
 
-/** Settle a booked loan: the loan's key details, and the store uploads its VAT bill */
+/**
+ * Settlement Details, as in the demo: the loan's numbers, product, service fee, down payment and
+ * the amount the store is settled, then the signed Delivery Order Invoice and the VAT bill.
+ */
 function SettlePage() {
   const { applicationId } = Route.useParams()
   const { data: app, error, isPending } = useQuery(applicationQueryOptions(applicationId))
 
   if (isPending) {
     return (
-      <Page title="Settle loan" panel={false}>
+      <Page title="Settlement Details" panel={false}>
         <Skeleton className="h-96 w-full" />
       </Page>
     )
@@ -45,10 +52,10 @@ function SettlePage() {
 
   if (!app) {
     return (
-      <Page title="Settle loan">
+      <Page title="Settlement Details">
         <EmptyState
           icon={<CircleAlert />}
-          title="Couldn't open this loan"
+          title="This Loan Doesn’t Exist"
           description={
             error instanceof Error ? error.message : 'Check your connection, then try again.'
           }
@@ -62,99 +69,196 @@ function SettlePage() {
     )
   }
 
+  if (app.stage !== 'BOOKED' || !app.booking) {
+    return (
+      <Page title="Settlement Details">
+        <EmptyState
+          icon={<CircleAlert />}
+          title="This Loan Isn’t Booked Yet"
+          description="A loan can be settled once the bank has booked it."
+          action={
+            <Link
+              to="/digital-lending/loans/applications/$applicationId"
+              params={{ applicationId: app.id }}
+              className={buttonVariants({ variant: 'outline' })}
+            >
+              Open the application
+            </Link>
+          }
+        />
+      </Page>
+    )
+  }
+
+  const money = settlementOf(app.plan.loanPaisa, app.downPayment?.qrPaisa ?? 0)
+
   return (
-    <Page
-      title={app.settlement ? 'Loan settled' : 'Settle loan'}
-      bandAside={
-        <div className="rounded-xl bg-white/15 px-4 py-2 ring-1 ring-white/30 backdrop-blur-sm">
-          <span className="block text-left leading-tight">
-            <span className="block text-xs font-medium text-white">Loan eligibility no.</span>
-            <span className="block text-xl font-bold tracking-wider text-white tabular-nums">
-              {app.reference}
-            </span>
-          </span>
-        </div>
-      }
-      panel={false}
-    >
-      {app.stage !== 'BOOKED' ? (
-        <section className="rounded-lg border border-border bg-surface">
-          <EmptyState
-            icon={<CircleAlert />}
-            title="This loan can't be settled yet"
-            description="A loan is settled once the bank has booked it."
-            action={
-              <Link to={BACK} className={buttonVariants({ variant: 'outline' })}>
-                Back to settlements
-              </Link>
-            }
-          />
-        </section>
-      ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
-          <LoanDetails app={app} />
-          {app.settlement ? <Settled app={app} /> : <SettleForm app={app} />}
-        </div>
-      )}
+    <Page title="Settlement Details" panel={false}>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+        <SettlementDetails app={app} money={money} />
+        {app.settlement ? (
+          <Settled app={app} />
+        ) : (
+          <SettleForm app={app} settlementPaisa={money.settlementPaisa} />
+        )}
+      </div>
     </Page>
   )
 }
 
-/** The loan's key details, as on the "Thank you for your purchase" receipt */
-function LoanDetails({ app }: { app: Application }) {
+interface Row {
+  label: string
+  value: ReactNode
+  /** Indented, under the row above */
+  sub?: boolean
+}
+
+/** A titled group of label–value rows */
+function DetailGroup({ title, rows }: { title: string; rows: Row[] }) {
+  return (
+    <div>
+      <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-muted uppercase">{title}</h3>
+      <dl className="divide-y divide-rule rounded-md border border-border text-sm">
+        {rows.map((row) => (
+          <div
+            key={row.label}
+            className={`flex items-baseline justify-between gap-4 px-4 py-2 ${row.sub ? 'pl-8 text-muted' : ''}`}
+          >
+            <dt className={row.sub ? '' : 'text-muted'}>{row.label}</dt>
+            <dd className="text-right font-medium tabular-nums">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
+function SettlementDetails({
+  app,
+  money,
+}: {
+  app: Application
+  money: ReturnType<typeof settlementOf>
+}) {
   const { plan } = app
-  const rows: { label: string; value: ReactNode }[] = []
-  if (app.booking?.loanAccountNo)
-    rows.push({ label: 'Loan account', value: app.booking.loanAccountNo })
-  rows.push({ label: 'Customer', value: app.customer.accountName })
-  rows.push({ label: 'Product', value: app.product.name })
-  rows.push({
-    label: 'IMEI number',
-    value: app.device?.imei ?? <span className="font-normal text-muted">Not recorded</span>,
-  })
-  rows.push({
-    label: 'Bank',
-    value: (
-      <span className="inline-flex items-center gap-2">
-        <BankBadge bank={app.bank} className="h-8 w-[72px] border border-border" />
-        {app.bank.name}
-      </span>
-    ),
-  })
-  rows.push({ label: 'MRP', value: rs(plan.mrpPaisa) })
-  rows.push({ label: 'Down payment paid', value: rs(plan.downPaymentPaisa) })
-  rows.push({ label: 'Loan amount', value: rs(plan.loanPaisa) })
-  rows.push({ label: 'Installments', value: `${plan.tenure} × ${approxRs(plan.emiPaisa)}` })
-  if (app.booking?.bookedAt) {
-    rows.push({ label: 'Approved at', value: formatTransactionDate(app.booking.bookedAt) })
-  }
+  const dp = app.downPayment
+  const discount = plan.discountPaisa ?? 0
+  const deviceLabel = app.device?.label ?? app.product.deviceLabel ?? 'IMEI Number'
+  const account = DEMO_MERCHANT.settlementAccount
+  const notRecorded = <span className="font-normal text-muted">Not recorded</span>
 
   return (
-    <section className="rounded-lg border border-border bg-surface p-5">
-      <h2 className="mb-3 text-lg font-semibold">Loan details</h2>
-      <div className="mb-4 flex items-center justify-between gap-4 rounded-md bg-brand-gradient px-4 py-3 text-white">
-        <span className="font-medium">Settlement amount</span>
-        <span className="text-2xl font-bold tabular-nums">{rs(plan.loanPaisa)}</span>
+    <section className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-5">
+      <DetailGroup
+        title="References"
+        rows={[
+          { label: 'Application No.', value: app.reference },
+          { label: 'Loan Eligibility No.', value: app.eligibilityNo ?? '–' },
+          { label: 'Pre-Approval No.', value: app.offer?.preApprovalNo ?? '–' },
+          { label: 'Delivery Order Invoice No.', value: app.booking?.deliveryInvoiceNo ?? '–' },
+          ...(dp?.cashReceiptNo ? [{ label: 'Cash Receipt No.', value: dp.cashReceiptNo }] : []),
+        ]}
+      />
+      <DetailGroup
+        title="Product"
+        rows={[
+          { label: 'Product', value: app.product.name },
+          { label: deviceLabel, value: app.device?.imei ?? notRecorded },
+          { label: 'MRP', value: rs(plan.mrpPaisa) },
+          ...(discount > 0 ? [{ label: 'Discount', value: rs(discount) }] : []),
+        ]}
+      />
+      <DetailGroup
+        title="Service Fee"
+        rows={[
+          {
+            label: `Service Fee (${pct(SERVICE_FEE_BPS)} of the EMI Loan Amount)`,
+            value: rs(money.serviceFeePaisa),
+          },
+          { label: `VAT on Service Fee (${pct(VAT_BPS)})`, value: rs(money.vatPaisa) },
+        ]}
+      />
+      <DetailGroup
+        title="Down Payment"
+        rows={[
+          {
+            label: `Down Payment Amount (${pct(10_000 - plan.financeBps)})`,
+            value: rs(plan.downPaymentPaisa),
+          },
+          { label: 'Paid By', value: dp ? DOWN_PAYMENT_MODE_LABELS[dp.mode] : '–', sub: true },
+          ...(dp && dp.cashPaisa > 0
+            ? [{ label: 'Cash at the Counter', value: rs(dp.cashPaisa), sub: true }]
+            : []),
+          ...(dp && dp.qrPaisa > 0
+            ? [{ label: 'Mobile Banking (QR)', value: rs(dp.qrPaisa), sub: true }]
+            : []),
+        ]}
+      />
+      <DetailGroup
+        title="Loan"
+        rows={[
+          {
+            label: `EMI Loan Amount (${pct(plan.financeBps)} Financed)`,
+            value: rs(plan.loanPaisa),
+          },
+        ]}
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-highlight px-4 py-3 text-highlight-ink">
+        <div className="min-w-0">
+          <p className="font-medium">Settlement Amount</p>
+          <p className="text-xs opacity-85">
+            {rs(money.loanPaisa)} loan + {rs(money.qrPaisa)} paid by mobile banking −{' '}
+            {rs(money.serviceFeePaisa)} service fee − {rs(money.vatPaisa)} VAT
+          </p>
+        </div>
+        <span className="text-2xl font-bold tabular-nums">{rs(money.settlementPaisa)}</span>
       </div>
-      <Receipt rows={rows} />
+
+      <DetailGroup
+        title="Merchant Settlement Account"
+        rows={[
+          {
+            label: 'Bank',
+            value: (
+              <span className="inline-flex items-center gap-2">
+                <BankBadge
+                  bank={{ code: account.bankCode, name: account.bankName }}
+                  className="h-8 w-[72px] border border-border"
+                />
+                {account.bankName}
+              </span>
+            ),
+          },
+          { label: 'Account Name', value: account.accountName },
+          { label: 'Account Number', value: account.accountNumber },
+          { label: 'Branch', value: account.branch },
+        ]}
+      />
     </section>
   )
 }
 
-function SettleForm({ app }: { app: Application }) {
+/** Upload the signed Delivery Order Invoice and the VAT bill, then settle */
+function SettleForm({ app, settlementPaisa }: { app: Application; settlementPaisa: number }) {
   const run = useLoanAction()
   const navigate = useNavigate()
-  const [file, setFile] = useState<File | null>(null)
+  const [doi, setDoi] = useState<File | null>(null)
+  const [bill, setBill] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const settle = async () => {
-    if (!file || saving) return
+    if (saving) return
+    if (!doi || !bill) {
+      setError(!doi ? 'Upload the signed delivery order invoice.' : 'Upload the VAT bill.')
+      return
+    }
     setSaving(true)
     setError(null)
     try {
-      await run(() => loansApi.settle(app.id, file.name))
-      toast.success(`Loan ${app.reference} settled`)
+      await run(() => loansApi.settle(app.id, { doiFileName: doi.name, billFileName: bill.name }))
+      toast.success(`${app.booking?.deliveryInvoiceNo ?? app.reference} settled`)
       void navigate({ to: BACK })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The loan couldn’t be settled. Try again.')
@@ -163,26 +267,40 @@ function SettleForm({ app }: { app: Application }) {
   }
 
   return (
-    <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
+    <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 lg:sticky lg:top-[72px]">
       <div>
-        <h2 className="text-lg font-semibold">VAT bill</h2>
+        <h2 className="text-lg font-semibold">Documents</h2>
         <p className="mt-1 text-sm text-muted">
-          Upload the VAT bill for this sale to settle the loan.
+          Upload the signed delivery order invoice and the VAT bill for this sale, then settle.
         </p>
       </div>
-      <VatBillField file={file} onChange={setFile} disabled={saving} />
+      <DocumentField
+        title="Delivery Order Invoice (Signed)"
+        what="the signed delivery order invoice"
+        file={doi}
+        onChange={(f) => {
+          setDoi(f)
+          setError(null)
+        }}
+        disabled={saving}
+      />
+      <DocumentField
+        title="VAT Bill"
+        what="the VAT bill"
+        file={bill}
+        onChange={(f) => {
+          setBill(f)
+          setError(null)
+        }}
+        disabled={saving}
+      />
       {error && <Notice tone="danger">{error}</Notice>}
       <div className="flex gap-2">
         <Link to={BACK} className={buttonVariants({ variant: 'outline', className: 'flex-[35]' })}>
           Cancel
         </Link>
-        <Button
-          className="flex-[65]"
-          disabled={!file}
-          loading={saving}
-          onClick={() => void settle()}
-        >
-          Settle
+        <Button className="flex-[65]" loading={saving} onClick={() => void settle()}>
+          {saving ? 'Settling…' : `Settle ${rs(settlementPaisa)}`}
         </Button>
       </div>
     </section>
@@ -199,11 +317,17 @@ function Settled({ app }: { app: Application }) {
       </span>
       <h2 className="text-lg font-semibold">Settled</h2>
       <p className="text-sm text-muted">Settled {formatTransactionDate(s.settledAt)}</p>
-      <p className="flex max-w-full items-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-medium">
-        <FileText aria-hidden className="size-4 shrink-0 text-primary" />
-        <span className="truncate">{s.billFileName}</span>
-      </p>
+      {[s.doiFileName, s.billFileName].filter(Boolean).map((name) => (
+        <p
+          key={name}
+          className="flex max-w-full items-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-medium"
+        >
+          <FileText aria-hidden className="size-4 shrink-0 text-primary" />
+          <span className="truncate">{name}</span>
+        </p>
+      ))}
       <Link to={BACK} className={buttonVariants({ variant: 'outline' })}>
+        <ArrowLeft aria-hidden />
         Back to settlements
       </Link>
     </section>

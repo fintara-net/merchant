@@ -9,7 +9,10 @@ import { SETTLEMENT_STATE_LABELS } from '../labels'
 import type { LoanSettlement } from '../types'
 import { BankBadge } from './bank-badge'
 
-/** Settled, or a Settle button that opens the VAT bill page (a "To settle" badge without "Add") */
+/**
+ * Settled (opens the settlement's details), or a Settle button that opens the settle page, as in
+ * the demo. Without "Add" on Digital Lending, a "To settle" badge.
+ */
 function SettlementStatus({
   settlement: s,
   canSettle,
@@ -19,12 +22,14 @@ function SettlementStatus({
 }) {
   if (s.settlementState === 'SETTLED') {
     return (
-      <Badge
-        tone="success"
+      <Link
+        to="/digital-lending/settlements/$applicationId"
+        params={{ applicationId: s.id }}
         title={s.settledAt ? `Settled ${formatTransactionDate(s.settledAt)}` : undefined}
+        className="rounded-full"
       >
-        {SETTLEMENT_STATE_LABELS.SETTLED}
-      </Badge>
+        <Badge tone="success">{SETTLEMENT_STATE_LABELS.SETTLED}</Badge>
+      </Link>
     )
   }
   if (!canSettle) return <Badge tone="warning">{SETTLEMENT_STATE_LABELS.PENDING}</Badge>
@@ -39,7 +44,7 @@ function SettlementStatus({
   )
 }
 
-/** One row per approved loan: when it was approved, for whom, and what the bank pays the store */
+/** One row per approved loan: when it was approved, for whom, and what the store is settled */
 export function LoanSettlementsTable({
   settlements,
   loading = false,
@@ -64,14 +69,14 @@ export function LoanSettlementsTable({
           <THead>
             <tr>
               <Th className="w-12">S.N</Th>
-              <Th>Approved at</Th>
+              <Th>Approved At</Th>
               <Th>Store Name</Th>
               <Th>Reference</Th>
               <Th>Customer</Th>
               <Th>Product</Th>
               <Th>Bank</Th>
               <Th className="text-right">Tenure</Th>
-              <Th className="text-right">Loan amount (NPR)</Th>
+              <Th className="text-right">Settlement Amount (NPR)</Th>
               <Th>Status</Th>
             </tr>
           </THead>
@@ -89,13 +94,15 @@ export function LoanSettlementsTable({
                     </span>
                   </Td>
                   <Td>
+                    {/* The Delivery Order Invoice No., with the Application No. under it */}
                     <Link
-                      to="/digital-lending/loans/applications/$applicationId"
+                      to="/digital-lending/settlements/$applicationId"
                       params={{ applicationId: s.id }}
-                      className="font-medium text-primary hover:underline"
+                      className="block font-medium text-primary hover:underline"
                     >
-                      {s.reference}
+                      {s.deliveryInvoiceNo ?? s.reference}
                     </Link>
+                    <span className="block text-xs text-muted">{s.reference}</span>
                   </Td>
                   <Td className="max-w-44">
                     <span className="block truncate" title={s.accountName}>
@@ -114,7 +121,7 @@ export function LoanSettlementsTable({
                     </span>
                   </Td>
                   <Td className="text-right">{s.tenure} months</Td>
-                  <Td className="text-right font-semibold">{formatMoney(s.loanPaisa)}</Td>
+                  <Td className="text-right font-semibold">{formatMoney(s.settlementPaisa)}</Td>
                   <Td>
                     <SettlementStatus settlement={s} canSettle={canSettle} />
                   </Td>
@@ -135,9 +142,12 @@ export function LoanSettlementsTable({
               <span className="mt-0.5 block truncate text-xs text-muted">
                 {formatTransactionDate(s.approvedAt)}, {s.productName}
               </span>
+              <span className="mt-0.5 block truncate text-xs text-muted">
+                {s.deliveryInvoiceNo ?? s.reference}
+              </span>
             </span>
             <span className="flex flex-col items-end gap-1.5">
-              <span className="font-semibold">{formatMoney(s.loanPaisa)}</span>
+              <span className="font-semibold">{formatMoney(s.settlementPaisa)}</span>
               <SettlementStatus settlement={s} canSettle={canSettle} />
             </span>
           </li>
