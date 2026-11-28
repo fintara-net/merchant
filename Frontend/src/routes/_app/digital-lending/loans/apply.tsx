@@ -1,31 +1,31 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { CircleAlert, CircleCheck, ShieldCheck, Smartphone } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check, CircleAlert, Landmark, ShieldCheck, Smartphone } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Page } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input, Label } from '@/components/ui/input'
-import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/table'
+import { toast } from '@/components/ui/toast'
 import {
   applicationDraft,
-  approxRs,
   bankMismatch,
   BankBadge,
   BankSelect,
   catalogQueryOptions,
   FIELD_NAMES,
   lendingBanksQueryOptions,
-  LOANS_USE_REAL_LOS,
-  loanRequestSent,
   loansApi,
   LosError,
-  newRequestKey,
   NumberedHeading,
+  ProductThumb,
+  SearchSelect,
   pct,
+  planFor,
   // quoteQueryOptions (hidden for now, with "First installment due")
-  requestLoan,
   rs,
   useLoanAction,
   validateCustomer,
@@ -33,9 +33,6 @@ import {
   type Catalog,
   type CustomerFields,
 } from '@/features/loans'
-import { ApiError } from '@/lib/api-client'
-import { formErrorsFrom } from '@/lib/form-errors'
-import fintaraLogo from '@/assets/brand/fintara-logo.png'
 import onebnplLogo from '@/assets/brand/onebnpl-logo.png'
 import { cn } from '@/lib/utils'
 import { PERMISSIONS, requirePermission } from '@/features/permissions'
@@ -61,11 +58,13 @@ const SAMPLE = {
 function ApplyPage() {
   const { data: catalog, isPending, isError, refetch } = useQuery(catalogQueryOptions)
   // "Edit details" or "Try another bank" may have sent us here; a later visit starts empty
-  const [entry] = useState<ApplyEntry | null>(() => applicationDraft.peek())
+  const [entry, setEntry] = useState<ApplyEntry | null>(() => applicationDraft.peek())
+  // Cancelling the application starts a fresh, empty form
+  const [formKey, setFormKey] = useState(0)
   useEffect(() => applicationDraft.consumed(), [])
 
   return (
-    <Page title="New loan application" panel={false}>
+    <Page title="New Loan Application" panel={false}>
       {isError ? (
         <section className="rounded-lg border border-border bg-surface">
           <EmptyState
@@ -93,22 +92,47 @@ function ApplyPage() {
           />
         </section>
       ) : (
-        <ApplyForm catalog={catalog} entry={entry} />
+        <ApplyForm
+          key={formKey}
+          catalog={catalog}
+          entry={entry}
+          onCancel={() => {
+            setEntry(null)
+            setFormKey((k) => k + 1)
+            toast.success('Application cancelled')
+          }}
+        />
       )}
     </Page>
   )
 }
 
-function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | null }) {
+function ApplyForm({
+  catalog,
+  entry,
+  onCancel,
+}: {
+  catalog: Catalog
+  entry: ApplyEntry | null
+  /** Clears the page after the user confirms */
+  onCancel: () => void
+}) {
   const navigate = useNavigate()
-  // The key for the current attempt at a loan request, and the details it was made for
-  const attempt = useRef<{ fingerprint: string; key: string } | null>(null)
   const run = useLoanAction()
 
   const start = entry?.kind === 'restore' ? entry.draft : entry
+  // Every list on the page is in A–Z order
+  const sorted = useMemo(
+    () => ({
+      categories: [...catalog.categories].sort((a, b) => byName(a.name, b.name)),
+      brands: [...catalog.brands].sort(byName),
+      products: [...catalog.products].sort((a, b) => byName(a.name, b.name)),
+    }),
+    [catalog],
+  )
   const startProduct = catalog.products.some((p) => p.id === start?.productId)
     ? start?.productId
-    : catalog.products[0]?.id
+    : sorted.products[0]?.id
 
   const [category, setCategory] = useState('')
   const [brand, setBrand] = useState('')
@@ -131,22 +155,44 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [confirmingCancel, setConfirmingCancel] = useState(false)
+  // The discount box shows only once the store says there's a discount
+  const startDiscount = entry?.kind === 'restore' ? (entry.draft.discountPaisa ?? 0) : 0
+  const [hasDiscount, setHasDiscount] = useState(startDiscount > 0)
+  // Rupees as typed, e.g. "1500" or "1500.50"
+  const [discountText, setDiscountText] = useState(
+    startDiscount > 0 ? String(startDiscount / 100) : '',
+  )
 
   const products = useMemo(
     () =>
-      catalog.products.filter(
+      sorted.products.filter(
         (p) => (!category || p.categorySlug === category) && (!brand || p.brand === brand),
       ),
-    [catalog, category, brand],
+    [sorted, category, brand],
   )
   const product = products.find((p) => p.id === productId) ?? products[0]
-  const plan =
-    product?.plans.find((p) => p.tenure === tenure) ??
-    product?.plans.find((p) => p.tenure === DEFAULT_TENURE) ??
-    product?.plans[0]
   const banksQuery = useQuery(lendingBanksQueryOptions)
-  const liveBanks = banksQuery.data ?? []
+  const liveBanks = useMemo(
+    () => [...(banksQuery.data ?? [])].sort((a, b) => byName(a.name, b.name)),
+    [banksQuery.data],
+  )
   const bank = liveBanks.find((b) => b.id === fields.bankId)
+  // The EMIs the chosen bank offers (as in the demo); a bank the demo doesn't list keeps the
+  // product's own plans
+  const bankTenures = bank ? tenuresFor(bank.code) : null
+  // On screen only for now: the plans are worked out on the MRP less the discount, but the
+  // application is still made at the full MRP
+  const discount = readDiscount(hasDiscount ? discountText : '', product?.mrpPaisa ?? 0)
+  const discountPaisa = discount.error ? 0 : discount.paisa
+  const tenures = bankTenures?.tenures ?? product?.plans.map((p) => p.tenure) ?? []
+  const plans = product
+    ? tenures.map((t) => planFor(product.mrpPaisa - discountPaisa, product.financeBps, t))
+    : []
+  const plan =
+    plans.find((p) => p.tenure === tenure) ??
+    plans.find((p) => p.tenure === DEFAULT_TENURE) ??
+    plans[0]
   // Demo banks carry lending rules (tenures, loan limits); real LOS banks don't yet
   const unfitFor = (id: string) => {
     const rules = catalog.banks.find((b) => b.id === id)
@@ -191,7 +237,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
 
   const submit = async () => {
     setTouched({ bankId: true, accountNumber: true, accountName: true, mobile: true })
-    if (!product || !plan || missing.length || bankProblem) return
+    if (!product || !plan || missing.length || bankProblem || discount.error) return
     const input = {
       productId: product.id,
       tenure: plan.tenure,
@@ -200,81 +246,23 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
       accountNumber: fields.accountNumber,
       accountName: fields.accountName.trim(),
       mobile: fields.mobile,
+      ...(discountPaisa > 0 ? { discountPaisa } : {}),
     }
     if (!bank) return
 
-    if (!LOANS_USE_REAL_LOS) {
-      // Demo: the whole journey runs on the sample LOS, from the code to the receipt
-      setSubmitting(true)
-      setSubmitError(null)
-      try {
-        applicationDraft.save(input)
-        const app = await run(() => loansApi.createApplication(input))
-        void navigate({
-          to: '/digital-lending/loans/applications/$applicationId',
-          params: { applicationId: app.id },
-        })
-      } catch (err) {
-        if (err instanceof LosError) setServerErrors(err.fields)
-        setSubmitError(
-          err instanceof Error ? err.message : 'Something went wrong. Please try again.',
-        )
-        setSubmitting(false)
-      }
-      return
-    }
-
-    // Real LOS: LOS takes rupees; our plans are in paisa and already add up (down payment + loan = MRP)
-    const details = {
-      bankId: bank.id,
-      accountNumber: input.accountNumber,
-      accountName: input.accountName,
-      mobile: input.mobile,
-      productName: product.name,
-      tenure: plan.tenure,
-      mrp: product.mrpPaisa / 100,
-      downPayment: plan.downPaymentPaisa / 100,
-      loanAmount: plan.loanPaisa / 100,
-    }
-    // One key per attempt: clicking again with the same details can't send a second SMS
-    const fingerprint = JSON.stringify(details)
-    if (attempt.current?.fingerprint !== fingerprint) {
-      attempt.current = { fingerprint, key: newRequestKey() }
-    }
-
+    // The whole journey runs on the sample LOS, from the code to the delivery order
     setSubmitting(true)
     setSubmitError(null)
     try {
       applicationDraft.save(input)
-      const { referenceNumber } = await requestLoan({ ...details, requestKey: attempt.current.key })
-      loanRequestSent.set({
-        referenceNumber,
-        mobileEnd: input.mobile.slice(-4),
-        accountName: input.accountName,
-        bankName: bank.name,
-        bankCode: bank.code,
-        productName: product.name,
-        tenure: plan.tenure,
-        downPaymentPaisa: plan.downPaymentPaisa,
-        loanPaisa: plan.loanPaisa,
-        emiPaisa: plan.emiPaisa,
+      const app = await run(() => loansApi.createApplication(input))
+      void navigate({
+        to: '/digital-lending/loans/applications/$applicationId',
+        params: { applicationId: app.id },
       })
-      void navigate({ to: '/digital-lending/loans/code-sent' })
     } catch (err) {
-      const { fields: fieldErrors, root } = formErrorsFrom(err)
-      const onForm = Object.fromEntries(
-        Object.entries(fieldErrors).filter(([k]) => k in EMPTY),
-      ) as Record<string, string>
-      setServerErrors(onForm)
-      const others = Object.entries(fieldErrors)
-        .filter(([k]) => !(k in EMPTY))
-        .map(([, m]) => m)
-      const wait = retryAfterSeconds(err)
-      setSubmitError(
-        [root, ...others, wait ? `Try again in ${wait} seconds.` : null]
-          .filter(Boolean)
-          .join(' ') || (Object.keys(onForm).length ? 'Check the highlighted details.' : null),
-      )
+      if (err instanceof LosError) setServerErrors(err.fields)
+      setSubmitError(err instanceof Error ? err.message : 'Something went wrong. Please try again.')
       setSubmitting(false)
     }
   }
@@ -287,35 +275,42 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
           customer&apos;s account at that bank.
         </p>
       )}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      {/* As in the demo: the form on the left, the chosen product on the right (wide screens) */}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="flex min-w-0 flex-col gap-4">
           {/* 1. Product */}
           <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
-            <NumberedHeading n={1}>Choose a product</NumberedHeading>
+            <NumberedHeading n={1}>Choose a Product</NumberedHeading>
             <div className="grid gap-4 sm:grid-cols-2">
               <FormField id="loan-category" label="Category">
-                <Select
+                <SearchSelect
                   id="loan-category"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                >
-                  <option value="">All categories</option>
-                  {catalog.categories.map((c) => (
-                    <option key={c.slug} value={c.slug}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
+                  onChange={(v) => {
+                    setCategory(v)
+                    setProductId('')
+                  }}
+                  searchPlaceholder="Search categories"
+                  options={[
+                    { value: '', label: 'All Categories' },
+                    ...sorted.categories.map((c) => ({ value: c.slug, label: c.name })),
+                  ]}
+                />
               </FormField>
               <FormField id="loan-brand" label="Brand">
-                <Select id="loan-brand" value={brand} onChange={(e) => setBrand(e.target.value)}>
-                  <option value="">All brands</option>
-                  {catalog.brands.map((b) => (
-                    <option key={b} value={b}>
-                      {b}
-                    </option>
-                  ))}
-                </Select>
+                <SearchSelect
+                  id="loan-brand"
+                  value={brand}
+                  onChange={(v) => {
+                    setBrand(v)
+                    setProductId('')
+                  }}
+                  searchPlaceholder="Search brands"
+                  options={[
+                    { value: '', label: 'All Brands' },
+                    ...sorted.brands.map((b) => ({ value: b, label: b })),
+                  ]}
+                />
               </FormField>
             </div>
             <div className="mt-4">
@@ -324,95 +319,59 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
                 label="Product"
                 error={products.length ? undefined : 'No products match these filters.'}
               >
-                <Select
+                <SearchSelect
                   id="loan-product"
                   value={product?.id ?? ''}
-                  onChange={(e) => setProductId(e.target.value)}
-                >
-                  {products.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}: {rs(p.mrpPaisa)}
-                    </option>
-                  ))}
-                </Select>
+                  onChange={setProductId}
+                  placeholder="Choose a product"
+                  searchPlaceholder="Search products, brands or models"
+                  emptyText="No products match."
+                  options={products.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                    sub: `${p.categoryName} · ${p.brand}`,
+                    aside: rs(p.mrpPaisa),
+                    search: `${p.name} ${p.brand} ${p.sku} ${p.categoryName}`,
+                    thumb: <ProductThumb categorySlug={p.categorySlug} />,
+                  }))}
+                />
               </FormField>
             </div>
 
-            {product && plan && (
-              <>
-                <div className="mt-4 flex items-center gap-4 rounded-md bg-surface-sunken p-4">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-md bg-brand-gradient text-white">
-                    <Smartphone className="size-5" aria-hidden />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{product.name}</p>
+            {/* The chosen product: name, model, MRP and its key specs (the panel on the right
+              shows the specs on wide screens) */}
+            {product && (
+              <div className="mt-4 flex flex-col gap-2.5 rounded-md bg-surface-sunken p-4">
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                  <div className="min-w-0 flex-[1_1_12rem]">
+                    <p className="font-semibold">{product.name}</p>
+                    {product.model && <p className="text-xs text-muted">Model {product.model}</p>}
                   </div>
-                  <div className="text-right">
+                  <div className="flex items-baseline gap-1.5 sm:block sm:text-right">
                     <p className="text-xs text-muted">MRP</p>
                     <p className="font-semibold tabular-nums">{rs(product.mrpPaisa)}</p>
                   </div>
                 </div>
-
-                <p className="mt-5 mb-2 text-sm font-medium">Installment plan</p>
-                <div
-                  className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-                  role="radiogroup"
-                  aria-label="Installment plan"
-                >
-                  {product.plans.map((p) => {
-                    const on = p.tenure === plan.tenure
-                    return (
-                      <button
-                        type="button"
-                        key={p.tenure}
-                        role="radio"
-                        aria-checked={on}
-                        onClick={() => setTenure(p.tenure)}
-                        className={cn(
-                          'relative flex flex-col items-start gap-0.5 rounded-md border p-3 text-left transition-colors',
-                          on
-                            ? 'border-primary bg-surface ring-1 ring-primary'
-                            : 'border-border hover:border-primary/60',
-                        )}
+                {product.specs && product.specs.length > 0 && (
+                  <ul aria-label="Key specs" className="flex flex-wrap gap-1.5 lg:hidden">
+                    {product.specs.map((spec) => (
+                      <li
+                        key={spec}
+                        className="rounded-sm border border-border bg-surface px-2 py-0.5 text-xs"
                       >
-                        {on && (
-                          <CircleCheck
-                            aria-hidden
-                            className="absolute top-2 right-2 size-4 text-primary"
-                          />
-                        )}
-                        <span className="text-xl font-semibold">
-                          {p.tenure}
-                          <span className="ml-1 text-xs font-normal text-muted">months</span>
-                        </span>
-                        <span className="text-sm tabular-nums">
-                          <span className="text-xs text-muted">approx. </span>
-                          {rs(p.emiPaisa)}
-                          <span className="text-xs text-muted"> / month</span>
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-                <p className="mt-3 text-sm text-muted">
-                  Total payable{' '}
-                  <span className="font-semibold text-foreground">{rs(product.mrpPaisa)}</span> =
-                  down payment {rs(plan.downPaymentPaisa)} + {plan.tenure} installments.
-                </p>
-              </>
+                        {spec}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
           </section>
 
           {/* 2. Customer */}
           <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
             <div className="flex items-start justify-between gap-3">
-              <NumberedHeading n={2}>Customer bank details</NumberedHeading>
-              {/* Hidden for now. Demo only: with the real LOS the request texts a real mobile.
-              {!LOANS_USE_REAL_LOS && (
-                <Button variant="ghost" size="sm" onClick={fillSample}>
-                  Fill sample customer
-                </Button>
-              )} */}
+              <NumberedHeading n={2}>Customer Bank Details</NumberedHeading>
             </div>
 
             <FormField
@@ -500,7 +459,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
             )}
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <FormField id="loan-account" label="Account number" error={errorFor('accountNumber')}>
+              <FormField id="loan-account" label="Account Number" error={errorFor('accountNumber')}>
                 <Input
                   id="loan-account"
                   value={fields.accountNumber}
@@ -515,7 +474,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
               </FormField>
               <FormField
                 id="loan-account-name"
-                label="Account name"
+                label="Account Name"
                 error={errorFor('accountName')}
               >
                 <Input
@@ -533,7 +492,7 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
             <div className="mt-4 max-w-sm">
               <FormField
                 id="loan-mobile"
-                label="Mobile number (registered with the bank)"
+                label="Mobile Number (Registered with the Bank)"
                 error={errorFor('mobile')}
               >
                 <Input
@@ -552,32 +511,210 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
             </div>
           </section>
 
-          {/* 3. Plan */}
+          {/* 3. Installment plan: the plans the chosen bank offers for this product */}
+          <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
+            <NumberedHeading n={3}>Installment Plan</NumberedHeading>
+            {!bank || !product || !plan ? (
+              <p className="flex items-center gap-3 rounded-md bg-surface-sunken p-4 text-sm text-muted">
+                <Landmark aria-hidden className="size-5 shrink-0 text-primary" />
+                Choose the customer&apos;s bank in step 2 to see the installment plans it offers.
+              </p>
+            ) : (
+              <>
+                <div className="flex items-center gap-3 rounded-md border border-border p-3">
+                  <BankBadge bank={bank} className="h-9 w-20 border border-border px-1.5" />
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{bank.name}</p>
+                    {bankTenures && (
+                      <p className="text-xs text-muted">EMI Tenure: {bankTenures.text}</p>
+                    )}
+                  </div>
+                </div>
+                <label className="mt-4 flex w-fit cursor-pointer items-center gap-2 text-sm font-medium">
+                  <Checkbox
+                    checked={hasDiscount}
+                    onChange={(e) => {
+                      setHasDiscount(e.target.checked)
+                      // Unticking drops the discount
+                      if (!e.target.checked) setDiscountText('')
+                    }}
+                  />
+                  Add a discount
+                </label>
+                {hasDiscount && (
+                  <div className="mt-3 max-w-xs">
+                    <FormField
+                      id="loan-discount"
+                      label="Discount (Rs.)"
+                      error={discount.error ?? undefined}
+                      hint="Any discount on the MRP for this sale."
+                    >
+                      <Input
+                        id="loan-discount"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        autoComplete="off"
+                        autoFocus
+                        value={discountText}
+                        aria-invalid={discount.error ? true : undefined}
+                        // Rupees with up to 2 decimals
+                        onChange={(e) => {
+                          const v = e.target.value.replace(/[^\d.]/g, '')
+                          if (/^\d*(\.\d{0,2})?$/.test(v)) setDiscountText(v)
+                        }}
+                      />
+                    </FormField>
+                  </div>
+                )}
+                <p className="mt-2 text-xs text-muted">
+                  Down payment {pct(10_000 - product.financeBps)}, {pct(product.financeBps)}{' '}
+                  financed.
+                </p>
+
+                {/* Phones: a card per plan */}
+                <div
+                  role="radiogroup"
+                  aria-label="Installment plan"
+                  className="mt-3 grid grid-cols-2 gap-3 sm:hidden"
+                >
+                  {plans.map((p) => {
+                    const on = p.tenure === plan.tenure
+                    return (
+                      <label
+                        key={p.tenure}
+                        className={cn(
+                          'flex cursor-pointer flex-col gap-1 rounded-md border p-3 text-sm transition-colors',
+                          on ? 'border-primary ring-1 ring-primary' : 'border-border',
+                        )}
+                      >
+                        <span className="flex items-center gap-2">
+                          <input
+                            type="radio"
+                            name="tenure-m"
+                            checked={on}
+                            onChange={() => setTenure(p.tenure)}
+                            className="accent-primary"
+                          />
+                          <span className="font-semibold">{p.tenure} EMIs</span>
+                        </span>
+                        <span className="tabular-nums">
+                          {rs(p.emiPaisa)}
+                          <span className="text-xs text-muted"> / month</span>
+                        </span>
+                        <span className="text-xs text-muted tabular-nums">
+                          Down {rs(p.downPaymentPaisa)}
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+
+                {/* Wider screens: the plans as a table */}
+                <div className="mt-3 hidden overflow-x-auto rounded-md border border-border sm:block">
+                  <table className="w-full text-sm" aria-label="Installment plan">
+                    <thead className="bg-surface-sunken text-xs text-muted">
+                      <tr>
+                        <th className="px-3 py-2 text-left font-medium">Number of EMIs</th>
+                        <th className="px-3 py-2 text-right font-medium">MRP</th>
+                        {hasDiscount && (
+                          <th className="px-3 py-2 text-right font-medium">Discount</th>
+                        )}
+                        <th className="px-3 py-2 text-right font-medium">
+                          Down Payment ({pct(10_000 - product.financeBps)})
+                        </th>
+                        <th className="px-3 py-2 text-right font-medium">
+                          EMI Loan Amount ({pct(product.financeBps)})
+                        </th>
+                        <th className="px-3 py-2 text-right font-medium">Monthly Installment</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-rule">
+                      {plans.map((p) => {
+                        const on = p.tenure === plan.tenure
+                        return (
+                          <tr
+                            key={p.tenure}
+                            onClick={() => setTenure(p.tenure)}
+                            className={cn(
+                              'cursor-pointer tabular-nums transition-colors',
+                              on ? 'bg-primary/5 font-semibold' : 'hover:bg-accent',
+                            )}
+                          >
+                            <td className="px-3 py-2.5">
+                              <label className="flex cursor-pointer items-center gap-2">
+                                <input
+                                  type="radio"
+                                  name="tenure"
+                                  checked={on}
+                                  onChange={() => setTenure(p.tenure)}
+                                  aria-label={`${p.tenure} EMIs`}
+                                  className="accent-primary"
+                                />
+                                {p.tenure}
+                              </label>
+                            </td>
+                            <td className="px-3 py-2.5 text-right">{rs(product.mrpPaisa)}</td>
+                            {hasDiscount && (
+                              <td className="px-3 py-2.5 text-right">{rs(discountPaisa)}</td>
+                            )}
+                            <td className="px-3 py-2.5 text-right">{rs(p.downPaymentPaisa)}</td>
+                            <td className="px-3 py-2.5 text-right">{rs(p.loanPaisa)}</td>
+                            <td className="px-3 py-2.5 text-right">{rs(p.emiPaisa)}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <p className="mt-3 text-sm text-muted">
+                  The customer pays{' '}
+                  <span className="font-semibold text-foreground">{rs(plan.downPaymentPaisa)}</span>{' '}
+                  now and <span className="font-semibold text-foreground">{rs(plan.emiPaisa)}</span>{' '}
+                  a month for {plan.tenure} months.
+                </p>
+              </>
+            )}
+          </section>
+
+          {/* 4. Payment plan: the card and the summary, then send */}
           <section className="overflow-hidden rounded-lg border border-border bg-surface">
             <div className="p-5 sm:p-6">
-              <NumberedHeading n={3}>Payment plan</NumberedHeading>
-              {product && plan && (
-                <>
-                  <div className="grid items-center gap-5 md:grid-cols-[21rem_minmax(0,1fr)]">
-                    <PlanCard loanAmount={rs(plan.loanPaisa)} bank={bank ?? null} />
-                    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
-                      <PlanRow label="MRP" value={rs(product.mrpPaisa)} />
-                      <PlanRow
-                        label="Minimum down payment"
-                        value={`${rs(plan.downPaymentPaisa)} (${pct(10_000 - product.financeBps, 2)})`}
-                      />
-                      <PlanRow label="Tenure" value={`${plan.tenure} months`} />
-                      <PlanRow label="Monthly installment" value={approxRs(plan.emiPaisa)} />
-                      <PlanRow label="Total payable" value={rs(product.mrpPaisa)} />
-                      {/* Hidden for now
-                      <PlanRow
-                        label="First installment due"
-                        value={schedule?.[0]?.dueDate ?? '…'}
-                      /> */}
-                    </dl>
-                  </div>
-                </>
-              )}
+              <NumberedHeading n={4}>Payment Plan</NumberedHeading>
+              <div className="grid gap-5 md:grid-cols-[22rem_minmax(0,1fr)] md:items-stretch">
+                <PlanCard
+                  loanAmount={plan ? rs(plan.loanPaisa) : '–'}
+                  bank={bank ?? null}
+                  accountName={fields.accountName.trim()}
+                  accountNumber={fields.accountNumber}
+                />
+                <div aria-label="Application summary">
+                  <h3 className="mb-2 text-sm font-semibold">Application Summary</h3>
+                  <dl className="divide-y divide-rule overflow-hidden rounded-lg border border-border text-sm">
+                    <PlanRow label="Product" value={product?.name ?? '–'} />
+                    <PlanRow label="MRP" value={product ? rs(product.mrpPaisa) : '–'} />
+                    {hasDiscount && (
+                      <PlanRow label="Discount" value={product ? rs(discountPaisa) : '–'} />
+                    )}
+                    <PlanRow
+                      label={`Minimum Down Payment (${product ? pct(10_000 - product.financeBps) : '–'})`}
+                      value={plan ? rs(plan.downPaymentPaisa) : '–'}
+                      highlight
+                    />
+                    <PlanRow
+                      label={`EMI Loan Amount (${product ? pct(product.financeBps) : '–'} Financed)`}
+                      value={plan ? rs(plan.loanPaisa) : '–'}
+                    />
+                    <PlanRow label="Number of EMIs" value={plan ? String(plan.tenure) : '–'} />
+                    <PlanRow label="Monthly Installment" value={plan ? rs(plan.emiPaisa) : '–'} />
+                    {/* Hidden for now
+                    <PlanRow
+                      label="First installment due"
+                      value={schedule?.[0]?.dueDate ?? '…'}
+                    /> */}
+                  </dl>
+                </div>
+              </div>
               {submitError && (
                 <p
                   role="alert"
@@ -588,56 +725,85 @@ function ApplyForm({ catalog, entry }: { catalog: Catalog; entry: ApplyEntry | n
               )}
             </div>
             <div className="flex flex-wrap items-center gap-3 border-t border-border bg-surface-sunken px-5 py-3 sm:px-6">
-              <p className="min-w-56 flex-1 text-sm">
-                {missing.length > 0 && <>Complete the {missing.join(', ')} to continue.</>}
-              </p>
               <Button
                 onClick={() => void submit()}
-                disabled={missing.length > 0 || !plan || Boolean(bankProblem)}
+                disabled={
+                  missing.length > 0 || !plan || Boolean(bankProblem) || Boolean(discount.error)
+                }
                 loading={submitting}
+                className="h-11 px-6 text-[15px] [&_svg]:size-[18px]"
               >
                 <ShieldCheck aria-hidden />
                 {submitting ? 'Sending…' : 'Verify details'}
+              </Button>
+              <p className="min-w-56 flex-1 text-sm text-muted">
+                {missing.length > 0 ? (
+                  <>Complete the {missing.join(', ')} to continue.</>
+                ) : discount.error ? (
+                  'Check the discount to continue.'
+                ) : (
+                  <span className="text-muted">
+                    A verification code will be sent to the customer&apos;s mobile number.
+                  </span>
+                )}
+              </p>
+              <Button
+                variant="danger"
+                disabled={submitting}
+                onClick={() => setConfirmingCancel(true)}
+              >
+                Cancel application
               </Button>
             </div>
           </section>
         </div>
 
-        {/* Summary */}
-        <aside
-          aria-label="Application summary"
-          className="overflow-hidden rounded-lg border border-border bg-surface lg:sticky lg:top-4"
-        >
-          <div className="bg-brand-gradient px-5 py-4 text-white">
-            <p className="text-xs">Application summary</p>
-            <p className="font-semibold">{product?.name ?? '–'}</p>
-          </div>
-          <dl className="divide-y divide-rule text-sm">
-            <SummaryRow label="MRP" value={product ? rs(product.mrpPaisa) : '–'} />
-            <SummaryRow
-              label="Minimum down payment"
-              value={plan ? rs(plan.downPaymentPaisa) : '–'}
-              highlight
-            />
-            <SummaryRow label="Loan amount" value={plan ? rs(plan.loanPaisa) : '–'} />
-            <SummaryRow
-              label="Plan"
-              value={plan ? `${plan.tenure} × ${approxRs(plan.emiPaisa)}` : '–'}
-            />
-            <SummaryRow label="Bank" value={bank?.name ?? '–'} />
-            <SummaryRow label="Customer" value={fields.accountName.trim() || '–'} />
-          </dl>
-        </aside>
+        {product && (
+          <aside
+            aria-label="Product"
+            className="sticky top-[72px] hidden overflow-hidden rounded-lg border border-border bg-surface lg:block"
+          >
+            <div className="px-5 pt-4 pb-5">
+              <p className="text-xs text-muted">
+                {product.brand} · {product.categoryName}
+              </p>
+              <h2 className="mt-1 text-lg font-semibold text-balance">{product.name}</h2>
+              {product.model && <p className="text-xs text-muted">Model {product.model}</p>}
+              <p className="mt-2.5 text-xl font-bold text-primary tabular-nums">
+                <span className="text-xs font-normal text-muted">MRP</span> {rs(product.mrpPaisa)}
+              </p>
+              {product.specs && product.specs.length > 0 && (
+                <>
+                  <h3 className="mt-4 text-[13px] font-semibold text-muted">Specifications</h3>
+                  <ul className="mt-2 flex flex-col gap-2 text-sm">
+                    {product.specs.map((spec) => (
+                      <li key={spec} className="flex items-start gap-2">
+                        <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+                        {spec}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          </aside>
+        )}
       </div>
+
+      <ConfirmDialog
+        open={confirmingCancel}
+        onClose={() => setConfirmingCancel(false)}
+        onConfirm={() => {
+          setConfirmingCancel(false)
+          onCancel()
+        }}
+        tone="danger"
+        title="Cancel This Application?"
+        description="The details entered on this page will be cleared."
+        confirmLabel="Yes, cancel"
+      />
     </>
   )
-}
-
-/** How long LOS asked us to wait before sending another code, if it said */
-function retryAfterSeconds(err: unknown) {
-  if (!(err instanceof ApiError) || err.status !== 429) return null
-  const body = err.body as { retryAfterSeconds?: unknown } | undefined
-  return typeof body?.retryAfterSeconds === 'number' ? body.retryAfterSeconds : null
 }
 
 function FormField({
@@ -666,16 +832,8 @@ function FormField({
   )
 }
 
-function PlanRow({ label, value }: { label: string; value: string }) {
-  return (
-    <>
-      <dt className="text-muted">{label}</dt>
-      <dd className="text-right font-medium tabular-nums">{value}</dd>
-    </>
-  )
-}
-
-function SummaryRow({
+/** One line of the Application Summary; the down payment to collect is highlighted, as in the demo */
+function PlanRow({
   label,
   value,
   highlight = false,
@@ -687,63 +845,147 @@ function SummaryRow({
   return (
     <div
       className={cn(
-        'flex items-baseline justify-between gap-4 px-5 py-2.5',
-        highlight && 'font-semibold text-primary',
+        'flex items-baseline justify-between gap-4 px-3.5 py-2',
+        highlight && 'bg-highlight font-bold text-highlight-ink',
       )}
     >
       <dt className={cn(!highlight && 'text-muted')}>{label}</dt>
-      <dd className="text-right tabular-nums">{value}</dd>
+      <dd className={cn('text-right tabular-nums', !highlight && 'font-medium')}>{value}</dd>
     </div>
   )
 }
 
+/** The EMI counts the demo offers; each bank offers those within its range */
+const TENURE_STEPS = [3, 6, 9, 12, 18]
+
+/** Each bank's EMI range, by bank code, from the OneBNPL LOS demo */
+const BANK_TENURE_RANGES: Record<string, [min: number, max: number]> = {
+  GLBBNPKA: [3, 18],
+  SIDDNPKA: [3, 12],
+  NMBBNPKA: [3, 12],
+  LXBLNPKA: [3, 18],
+  PRVUNPKA: [3, 12],
+  KMBLNPKA: [3, 12],
+  SNMANPKA: [3, 12],
+  MBLNNPKA: [3, 9],
+  CTZNNPKA: [3, 18],
+  MALANPKA: [3, 18],
+  HIMANPKA: [3, 18],
+  NABILNPKA: [3, 12],
+  SCBLNPKA: [6, 18],
+  NEBLNPKA: [3, 18],
+}
+
+/** The EMIs a bank offers and how to say it ("3-18 Months"), or null for a bank the demo doesn't list */
+function tenuresFor(code: string) {
+  const range = BANK_TENURE_RANGES[code.toUpperCase()]
+  if (!range) return null
+  const [min, max] = range
+  return { tenures: TENURE_STEPS.filter((t) => t >= min && t <= max), text: `${min}-${max} Months` }
+}
+
+/** The discount as typed, in paisa, or why it can't be used (it must be less than the MRP) */
+function readDiscount(text: string, mrpPaisa: number): { paisa: number; error: string | null } {
+  if (!text.trim()) return { paisa: 0, error: null }
+  const paisa = Math.round(Number(text) * 100)
+  if (!Number.isFinite(paisa)) return { paisa: 0, error: 'Enter the discount in rupees.' }
+  if (paisa >= mrpPaisa) return { paisa, error: 'Enter a discount less than the MRP.' }
+  return { paisa, error: null }
+}
+
+/** A–Z, ignoring case and accents */
+const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' })
+
+/** The account number as on a card: all but the last 4 digits hidden, in groups of 4 from the end */
+function cardNumber(accountNumber: string) {
+  const digits = accountNumber.replace(/\D/g, '')
+  if (!digits) return 'XXXX XXXX XXXX'
+  const masked = digits.length > 4 ? 'X'.repeat(digits.length - 4) + digits.slice(-4) : digits
+  const groups: string[] = []
+  for (let end = masked.length; end > 0; end -= 4)
+    groups.unshift(masked.slice(Math.max(0, end - 4), end))
+  return groups.join(' ')
+}
+
 /**
- * The payment plan as a card in the brand violet: Fintara (top left, in white), OneBNPL (top
- * right, in its own colours on a white pill), the loan amount, and the bank that finances it. Credit-card
+ * The payment plan as a bank card, as in the demo: the customer's bank (top left) and OneBNPL
+ * (top right) on white, the account number, the customer's name, and the loan. Credit-card
  * proportions (85.6 × 54 mm).
  */
 function PlanCard({
   loanAmount,
   bank,
+  accountName,
+  accountNumber,
 }: {
   loanAmount: string
   bank: { code: string; name: string } | null
+  accountName: string
+  accountNumber: string
 }) {
+  const name = accountName.toUpperCase()
   return (
-    <div className="relative flex aspect-[1.586] w-full max-w-[21rem] flex-col justify-between overflow-hidden rounded-2xl bg-brand-gradient p-6 text-white shadow-[var(--primary-glow)]">
-      {/* Soft circles, as on a card */}
-      <span aria-hidden className="absolute -top-12 -right-10 size-40 rounded-full bg-white/10" />
-      <span aria-hidden className="absolute -bottom-16 -left-8 size-36 rounded-full bg-white/5" />
+    // Card proportions on phones; beside the summary it takes the summary's height
+    <div
+      aria-label="Payment plan card"
+      className="@container relative flex aspect-[1.586] w-full max-w-[22rem] flex-col justify-between overflow-hidden rounded-2xl bg-brand-gradient px-5 py-[18px] text-white shadow-[var(--primary-glow)] md:aspect-auto md:h-full"
+    >
+      {/* A soft glow and ring, as on a card */}
+      <span
+        aria-hidden
+        className="absolute -top-[70px] -right-[60px] size-[220px] rounded-full bg-white/10"
+      />
+      <span
+        aria-hidden
+        className="absolute -bottom-[110px] -left-[50px] size-[250px] rounded-full border-[30px] border-white/5"
+      />
 
       <div className="relative flex items-center justify-between gap-3">
-        <img
-          src={fintaraLogo}
-          alt="Fintara"
-          width={323}
-          height={96}
-          className="h-6 w-auto brightness-0 invert"
-        />
-        <span className="rounded-full bg-white px-2 py-1 shadow-[0_2px_8px_rgb(15_23_42/0.15)]">
-          <img src={onebnplLogo} alt="OneBNPL" width={906} height={96} className="h-2.5 w-auto" />
+        {bank ? (
+          <BankBadge
+            bank={bank}
+            className="h-9 max-w-[58%] min-w-[76px] shadow-[0_2px_8px_rgb(15_23_42/0.18)]"
+          />
+        ) : (
+          <span className="grid h-9 min-w-[76px] place-items-center rounded-lg border border-dashed border-white/60 bg-white/10 px-2.5 text-[11px] font-semibold text-white/90">
+            Customer&apos;s Bank
+          </span>
+        )}
+        <span className="rounded-full bg-white px-2.5 py-1.5 shadow-[0_2px_8px_rgb(15_23_42/0.18)]">
+          <img src={onebnplLogo} alt="OneBNPL" width={906} height={96} className="h-3 w-auto" />
         </span>
       </div>
 
-      <div className="relative">
-        <p className="text-xs opacity-90">Loan amount</p>
-        <p className="text-2xl leading-tight font-bold tabular-nums">{loanAmount}</p>
-      </div>
+      <p
+        aria-label="Account number"
+        className={cn(
+          'relative text-[clamp(12px,4.6cqi,17px)] leading-[22px] font-semibold tracking-[0.14em] whitespace-nowrap tabular-nums [text-shadow:0_1px_1px_rgb(0_0_0/0.2)]',
+          !accountNumber && 'text-white/60',
+        )}
+      >
+        {cardNumber(accountNumber)}
+      </p>
 
-      {bank ? (
-        <div className="relative flex items-center gap-2.5 rounded-xl bg-white/15 px-2.5 py-2">
-          <BankBadge bank={bank} />
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-bold">{bank.name}</span>
-            <span className="block text-[11.5px] opacity-80">Subject to sanction</span>
-          </span>
+      <div className="relative flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] leading-[14px] tracking-[0.02em] opacity-80">Customer</p>
+          <p
+            className={cn(
+              'truncate text-[13px] leading-[18px] font-semibold tracking-[0.06em]',
+              !name && 'text-white/60',
+            )}
+          >
+            {name || 'CUSTOMER NAME'}
+          </p>
+          <p className="mt-0.5 text-[10.5px] leading-[14px] opacity-85">*Subject to approval</p>
         </div>
-      ) : (
-        <p className="relative text-xs opacity-90">Select the bank to see who finances the loan</p>
-      )}
+        <div className="shrink-0 text-right">
+          <p className="text-[11px] leading-[14px] tracking-[0.02em] opacity-80">Loan Amount*</p>
+          <p className="text-[clamp(14px,5.2cqi,19px)] leading-6 font-bold whitespace-nowrap tabular-nums">
+            {loanAmount}
+          </p>
+        </div>
+      </div>
     </div>
   )
 }
