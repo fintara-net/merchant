@@ -968,7 +968,6 @@ function PlanCard({
 
       <div className="relative flex items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] leading-[14px] tracking-[0.02em] opacity-80">Customer</p>
           <p
             className={cn(
               'truncate text-[13px] leading-[18px] font-semibold tracking-[0.06em]',

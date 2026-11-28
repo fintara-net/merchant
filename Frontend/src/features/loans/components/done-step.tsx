@@ -179,9 +179,7 @@ export function DoneStep({ app }: StepProps) {
           { label: 'Number of EMIs', value: String(plan.tenure) },
           {
             label: 'Monthly Installment',
-            value: `${rs(plan.emiPaisa)}${
-              plan.lastEmiPaisa !== plan.emiPaisa ? ` (last ${rs(plan.lastEmiPaisa)})` : ''
-            }`,
+            value: rs(plan.emiPaisa),
           },
           { label: 'First Installment Due', value: first?.dueDate ?? '–' },
           { label: 'Last Installment Due', value: last?.dueDate ?? '–' },

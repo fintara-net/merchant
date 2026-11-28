@@ -12,6 +12,7 @@ import {
   BankBadge,
   DEMO_MERCHANT,
   DocumentField,
+  lendingBanksQueryOptions,
   DOWN_PAYMENT_MODE_LABELS,
   loansApi,
   Notice,
@@ -145,6 +146,12 @@ function SettlementDetails({
   const discount = plan.discountPaisa ?? 0
   const deviceLabel = app.device?.label ?? app.product.deviceLabel ?? 'IMEI Number'
   const account = DEMO_MERCHANT.settlementAccount
+  // The settlement account's bank comes from the banks fetched from LOS: the merchant's own
+  // when it's in that list, otherwise the first one A–Z
+  const { data: bankList } = useQuery(lendingBanksQueryOptions)
+  const fetched = [...(bankList ?? [])].sort((x, y) => x.name.localeCompare(y.name))
+  const accountBank =
+    fetched.find((b) => b.code.toUpperCase() === account.bankCode) ?? fetched[0] ?? null
   const notRecorded = <span className="font-normal text-muted">Not recorded</span>
 
   return (
@@ -220,14 +227,13 @@ function SettlementDetails({
         rows={[
           {
             label: 'Bank',
-            value: (
+            value: accountBank ? (
               <span className="inline-flex items-center gap-2">
-                <BankBadge
-                  bank={{ code: account.bankCode, name: account.bankName }}
-                  className="h-8 w-[72px] border border-border"
-                />
-                {account.bankName}
+                <BankBadge bank={accountBank} className="h-8 w-[72px] border border-border" />
+                {accountBank.name}
               </span>
+            ) : (
+              <span className="font-normal text-muted">Loading…</span>
             ),
           },
           { label: 'Account Name', value: account.accountName },

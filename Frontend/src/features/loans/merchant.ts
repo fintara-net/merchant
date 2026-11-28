@@ -10,9 +10,10 @@ export const DEMO_MERCHANT = {
   address: 'New Road, Kathmandu',
   phone: '9801234567',
   tpin: '609812345',
+  /** The bank is one of the banks fetched from LOS (the settle page shows it from that list) */
   settlementAccount: {
-    bankCode: 'GLBBNPKA',
-    bankName: 'Global IME Bank',
+    bankCode: 'SIDDNPKA',
+    bankName: 'Siddhartha Bank',
     accountName: 'Example Electronics',
     accountNumber: '0101017501234',
     branch: 'New Road',
