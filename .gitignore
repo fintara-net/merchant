@@ -44,3 +44,6 @@ $RECYCLE.BIN/
 
 # ── Local AI assistant settings ───────────────
 .claude/settings.local.json
+
+# Design reference from the client (the OneBNPL LOS demo page); not versioned
+/OneBNPL_LOS_Demo*.html
