@@ -29,6 +29,8 @@ public static class DashboardPermissions
     public const string RolesDelete = "roles:delete";
     public const string LendingRead = "lending:read";
     public const string LendingCreate = "lending:create";
+    public const string RewardsRead = "rewards:read";
+    public const string RewardsCreate = "rewards:create";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -52,7 +54,9 @@ public static class DashboardPermissions
         RolesUpdate,
         RolesDelete,
         LendingRead,
-        LendingCreate
+        LendingCreate,
+        RewardsRead,
+        RewardsCreate
     ];
 
     private const PermissionAction AnyChange = PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete
@@ -89,6 +93,8 @@ public static class DashboardPermissions
         if (Has(DashboardResources.Roles, PermissionAction.Delete)) names.Add(RolesDelete);
         if (Has(DashboardResources.Lending, PermissionAction.Read)) names.Add(LendingRead);
         if (Has(DashboardResources.Lending, PermissionAction.Create)) names.Add(LendingCreate);
+        if (Has(DashboardResources.Rewards, PermissionAction.Read)) names.Add(RewardsRead);
+        if (Has(DashboardResources.Rewards, PermissionAction.Create)) names.Add(RewardsCreate);
         return names;
     }
 }

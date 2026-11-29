@@ -15,11 +15,13 @@ using PermissionApp.Application.Features.Roles;
 using PermissionApp.Application.Features.Tenants;
 using PermissionApp.Application.Features.Users;
 using PermissionApp.Application.Features.Lending;
+using PermissionApp.Application.Features.Rewards;
 using PermissionApp.Infrastructure.Authentication;
 using PermissionApp.Infrastructure.Lending;
 using PermissionApp.Infrastructure.Persistence;
 using PermissionApp.Infrastructure.Persistence.Interceptors;
 using PermissionApp.Infrastructure.Reports;
+using PermissionApp.Infrastructure.Rewards;
 
 namespace PermissionApp.Infrastructure;
 
@@ -77,6 +79,21 @@ public static class DependencyInjection
                 client.BaseAddress = baseUri;
             }
             client.Timeout = TimeSpan.FromSeconds(los.TimeoutSeconds);
+            client.DefaultRequestHeaders.Accept.Add(new("application/json"));
+        });
+
+        // Rewards through the redemption engine. Each bank's HMAC secret is read from
+        // configuration (RewardEngine:Secrets:<reference>), never from the database.
+        services.AddScoped<IRewardStore, EfRewardStore>();
+        services.AddSingleton<IRewardSecretStore, ConfigurationRewardSecretStore>();
+        var rewardEngine = configuration.GetSection(RewardEngineOptions.Section).Get<RewardEngineOptions>() ?? new RewardEngineOptions();
+        services.AddHttpClient<IRewardEngineClient, RewardEngineClient>(client =>
+        {
+            if (Uri.TryCreate(rewardEngine.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute, out var baseUri))
+            {
+                client.BaseAddress = baseUri;
+            }
+            client.Timeout = TimeSpan.FromSeconds(rewardEngine.TimeoutSeconds);
             client.DefaultRequestHeaders.Accept.Add(new("application/json"));
         });
 
