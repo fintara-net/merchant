@@ -168,7 +168,6 @@ export function DoneStep({ app }: StepProps) {
           ...(discount > 0 ? [{ label: 'Discount', value: rs(discount) }] : []),
         ]}
       />
-      <InvoiceGroup title="Down Payment" rows={downPaymentRows} />
       <InvoiceGroup
         title="EMI"
         rows={[
@@ -185,6 +184,7 @@ export function DoneStep({ app }: StepProps) {
           { label: 'Last Installment Due', value: last?.dueDate ?? '–' },
         ]}
       />
+      <InvoiceGroup title="Down Payment" rows={downPaymentRows} />
 
       {/* The customer's agreement, as in the demo but without a tick box: signing confirms it */}
       <p className="w-full rounded-lg border border-border bg-surface-sunken px-3.5 py-3 text-left text-sm print:bg-transparent print:px-2.5 print:py-1.5 print:text-[9.5pt] print:leading-snug">

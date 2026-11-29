@@ -176,6 +176,15 @@ function SettlementDetails({
         ]}
       />
       <DetailGroup
+        title="Loan"
+        rows={[
+          {
+            label: `EMI Loan Amount (${pct(plan.financeBps)} Financed)`,
+            value: rs(plan.loanPaisa),
+          },
+        ]}
+      />
+      <DetailGroup
         title="Service Fee"
         rows={[
           {
@@ -201,25 +210,32 @@ function SettlementDetails({
             : []),
         ]}
       />
-      <DetailGroup
-        title="Loan"
-        rows={[
-          {
-            label: `EMI Loan Amount (${pct(plan.financeBps)} Financed)`,
-            value: rs(plan.loanPaisa),
-          },
-        ]}
-      />
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-highlight px-4 py-3 text-highlight-ink">
-        <div className="min-w-0">
-          <p className="font-medium">Settlement Amount</p>
-          <p className="text-xs opacity-85">
-            {rs(money.loanPaisa)} loan + {rs(money.qrPaisa)} paid by mobile banking −{' '}
-            {rs(money.serviceFeePaisa)} service fee − {rs(money.vatPaisa)} VAT
-          </p>
+      <div className="rounded-md bg-highlight text-sm text-highlight-ink">
+        <dl className="pt-3">
+          {[
+            { label: 'EMI Loan Amount', value: rs(money.loanPaisa) },
+            ...(money.qrPaisa > 0
+              ? [{ label: 'Down Payment by Mobile Banking (QR)', value: `+ ${rs(money.qrPaisa)}` }]
+              : []),
+            {
+              label: `Service Fee (${pct(SERVICE_FEE_BPS)})`,
+              value: `− ${rs(money.serviceFeePaisa)}`,
+            },
+            { label: `VAT on Service Fee (${pct(VAT_BPS)})`, value: `− ${rs(money.vatPaisa)}` },
+          ].map((row) => (
+            <div
+              key={row.label}
+              className="flex items-baseline justify-between gap-4 px-4 py-1 opacity-85"
+            >
+              <dt>{row.label}</dt>
+              <dd className="text-right font-medium tabular-nums">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex items-baseline justify-between gap-4 px-4 pt-2 pb-3">
+          <span className="font-semibold">Settlement Amount</span>
+          <span className="text-xl font-bold tabular-nums">{rs(money.settlementPaisa)}</span>
         </div>
-        <span className="text-2xl font-bold tabular-nums">{rs(money.settlementPaisa)}</span>
       </div>
 
       <DetailGroup

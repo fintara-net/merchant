@@ -20,8 +20,8 @@ export const DEMO_MERCHANT = {
   },
 } as const
 
-/** OneBNPL's service fee, in basis points of the loan (200 = 2%) */
-export const SERVICE_FEE_BPS = 200
+/** OneBNPL's service fee, in basis points of the EMI loan amount (1000 = 10%) */
+export const SERVICE_FEE_BPS = 1000
 /** VAT on the service fee, in basis points (1300 = 13%) */
 export const VAT_BPS = 1300
 

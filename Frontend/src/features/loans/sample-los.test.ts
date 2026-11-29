@@ -306,9 +306,9 @@ describe('reports', () => {
     expect(month.total).toBe(8)
     expect(month.items.every((s) => s.stage === 'BOOKED')).toBe(true)
     expect(month.totalLoanPaisa).toBe(month.items.reduce((sum, s) => sum + s.loanPaisa, 0))
-    // Settlement: loan + QR down payment − 2% service fee − 13% VAT on the fee
+    // Settlement: loan + QR down payment − 10% service fee − 13% VAT on the fee
     for (const s of month.items) {
-      expect(s.serviceFeePaisa).toBe(Math.round(s.loanPaisa * 0.02))
+      expect(s.serviceFeePaisa).toBe(Math.round(s.loanPaisa * 0.1))
       expect(s.vatPaisa).toBe(Math.round(s.serviceFeePaisa * 0.13))
       expect(s.settlementPaisa).toBe(s.loanPaisa + s.qrPaisa - s.serviceFeePaisa - s.vatPaisa)
     }
