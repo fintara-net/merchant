@@ -23,6 +23,9 @@ public sealed class AppDbContext : DbContext
     public DbSet<RecoveryCode> RecoveryCodes => Set<RecoveryCode>();
     public DbSet<LogLevelSetting> LogLevelSettings => Set<LogLevelSetting>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<RewardIntegration> RewardIntegrations => Set<RewardIntegration>();
+    public DbSet<RewardProduct> RewardProducts => Set<RewardProduct>();
+    public DbSet<RewardIssuance> RewardIssuances => Set<RewardIssuance>();
     public DbSet<MerchantShareholder> MerchantShareholders => Set<MerchantShareholder>();
     public DbSet<MerchantContact> MerchantContacts => Set<MerchantContact>();
     public DbSet<MerchantDocument> MerchantDocuments => Set<MerchantDocument>();
