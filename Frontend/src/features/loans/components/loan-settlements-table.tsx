@@ -70,7 +70,7 @@ export function LoanSettlementsTable({
             <tr>
               <Th className="w-12">S.N</Th>
               <Th>Approved At</Th>
-              <Th>Store Name</Th>
+              {/* <Th>Store Name</Th> */}
               <Th>Reference</Th>
               <Th>Customer</Th>
               <Th>Product</Th>
@@ -88,11 +88,11 @@ export function LoanSettlementsTable({
                 <tr key={s.id}>
                   <Td className="text-muted">{firstNumber + i}</Td>
                   <Td>{formatTransactionDate(s.approvedAt)}</Td>
-                  <Td className="max-w-48">
+                  {/* <Td className="max-w-48">
                     <span className="block truncate font-medium" title={s.storeName}>
                       {s.storeName}
                     </span>
-                  </Td>
+                  </Td> */}
                   <Td>
                     {/* The Delivery Order Invoice No., with the Application No. under it */}
                     <Link
