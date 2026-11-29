@@ -76,7 +76,7 @@ export function LoanSettlementsTable({
               <Th>Product</Th>
               <Th>Bank</Th>
               <Th className="text-right">Tenure</Th>
-              <Th className="text-right">Settlement Amount (NPR)</Th>
+              <Th className="text-right">Settlement</Th>
               <Th>Status</Th>
             </tr>
           </THead>
