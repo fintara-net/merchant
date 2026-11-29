@@ -17,6 +17,8 @@ import {
   type IssuingBankFormValues,
 } from '@/features/issuing-banks'
 import { PERMISSIONS, requirePermission, usePermissions } from '@/features/permissions'
+import { RewardIntegrationPanel } from '@/features/rewards'
+import { sessionQueryOptions } from '@/features/auth/api'
 import { formErrorsFrom } from '@/lib/form-errors'
 
 export const Route = createFileRoute('/_app/issuing-banks/')({
@@ -41,6 +43,10 @@ function IssuingBanksPage() {
   const { can } = usePermissions()
   const canManage = can(PERMISSIONS.ISSUING_BANKS_MANAGE)
   const [dialog, setDialog] = useState<DialogState>(null)
+  // Rewards set-up handles engine credentials: super admin only (the server checks too)
+  const { data: me } = useSuspenseQuery(sessionQueryOptions)
+  const canSetUpRewards = canManage && me.userType === 'super-admin'
+  const [rewardsBank, setRewardsBank] = useState<IssuingBank | null>(null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
   const deferredQuery = useDeferredValue(query)
@@ -108,6 +114,7 @@ function IssuingBanksPage() {
       <IssuingBanksTable
         banks={visible}
         onEdit={canManage ? (bank) => setDialog({ mode: 'edit', bank }) : undefined}
+        onRewards={canSetUpRewards ? setRewardsBank : undefined}
         emptyAction={addButton}
         onClearFilters={
           filtered
@@ -134,6 +141,8 @@ function IssuingBanksPage() {
           onCancel={close}
         />
       </Dialog>
+
+      <RewardIntegrationPanel bank={rewardsBank} onClose={() => setRewardsBank(null)} />
     </Page>
   )
 }

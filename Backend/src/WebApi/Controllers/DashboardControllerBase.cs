@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Lending;
+using PermissionApp.Application.Features.Rewards;
 using PermissionApp.WebApi.Extensions;
 
 namespace PermissionApp.WebApi.Controllers;
@@ -61,6 +62,8 @@ public sealed class DashboardErrorsAttribute : ExceptionFilterAttribute
             ForbiddenAccessException e => new ObjectResult(new { message = e.Message }) { StatusCode = StatusCodes.Status403Forbidden },
             LosRejectedException e => new ObjectResult(new { message = e.Message, retryAfterSeconds = e.RetryAfterSeconds }) { StatusCode = e.StatusCode },
             LosUnavailableException e => new ObjectResult(new { message = e.Message }) { StatusCode = StatusCodes.Status502BadGateway },
+            // Not set up, turned off, or the secret is missing: nothing was sent to the engine
+            RewardsUnavailableException e => new ObjectResult(new { message = e.Message, code = "rewards_unavailable" }) { StatusCode = StatusCodes.Status503ServiceUnavailable },
             _ => null
         };
 

@@ -1,4 +1,4 @@
-import { Building2, SearchX, SquarePen } from 'lucide-react'
+import { Building2, Gift, SearchX, SquarePen } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { RowMenu } from '@/components/ui/row-menu'
@@ -13,6 +13,8 @@ interface IssuingBanksTableProps {
   banks: IssuingBank[]
   /** Omit to hide the actions column (e.g. user can't manage banks) */
   onEdit?: (bank: IssuingBank) => void
+  /** Super admin: opens the bank's rewards set-up (engine client, secret reference, rewards) */
+  onRewards?: (bank: IssuingBank) => void
   /** Shown when there are no banks at all */
   emptyAction?: ReactNode
   /** Set when a search or filter hides every bank */
@@ -22,6 +24,7 @@ interface IssuingBanksTableProps {
 export function IssuingBanksTable({
   banks,
   onEdit,
+  onRewards,
   emptyAction,
   onClearFilters,
 }: IssuingBanksTableProps) {
@@ -57,7 +60,12 @@ export function IssuingBanksTable({
     onEdit && (
       <RowMenu
         label={`Actions for ${bank.name}`}
-        items={[{ label: 'Edit details', icon: SquarePen, onSelect: () => onEdit(bank) }]}
+        items={[
+          { label: 'Edit details', icon: SquarePen, onSelect: () => onEdit(bank) },
+          ...(onRewards
+            ? [{ label: 'Rewards set-up', icon: Gift, onSelect: () => onRewards(bank) }]
+            : []),
+        ]}
       />
     )
 

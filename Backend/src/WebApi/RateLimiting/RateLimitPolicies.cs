@@ -21,6 +21,12 @@ public static class RateLimitPolicies
     /// <summary>Code checks: 20 per address per 10 minutes, to slow down guessing.</summary>
     public const string LoanConfirmation = "loan-confirmation";
 
+    /// <summary>
+    /// Reward issuing: each can pay a customer, so 30 per address per minute. Idempotency keys
+    /// stop repeats; this only slows a runaway script.
+    /// </summary>
+    public const string RewardIssue = "reward-issue";
+
     // Accounts also lock for 15 minutes after 5 wrong passwords (see User.RecordFailedLogin),
     // so guessing is limited per address here and per account there.
     public static IServiceCollection AddAuthRateLimiting(this IServiceCollection services)
@@ -63,6 +69,15 @@ public static class RateLimitPolicies
                 {
                     PermitLimit = 20,
                     Window = TimeSpan.FromMinutes(10),
+                    QueueLimit = 0
+                }));
+
+            options.AddPolicy(RewardIssue, context => RateLimitPartition.GetFixedWindowLimiter(
+                ClientAddress(context),
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 30,
+                    Window = TimeSpan.FromMinutes(1),
                     QueueLimit = 0
                 }));
 

@@ -16,12 +16,15 @@ import { Route as Setup2faRouteImport } from './routes/setup-2fa'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppDigitalLendingRouteRouteImport } from './routes/_app/digital-lending/route'
 import { Route as AppForbiddenRouteImport } from './routes/_app/forbidden'
+import { Route as AppRewardsRouteRouteImport } from './routes/_app/rewards/route'
 import { Route as AppTwoFactorRouteImport } from './routes/_app/two-factor'
 import { Route as AppDigitalLendingIndexRouteImport } from './routes/_app/digital-lending/index'
 import { Route as AppDigitalLendingReportsRouteImport } from './routes/_app/digital-lending/reports'
 import { Route as AppIssuingBanksIndexRouteImport } from './routes/_app/issuing-banks/index'
 import { Route as AppMerchantsIndexRouteImport } from './routes/_app/merchants/index'
 import { Route as AppMerchantsOnboardingRouteImport } from './routes/_app/merchants/onboarding'
+import { Route as AppRewardsIndexRouteImport } from './routes/_app/rewards/index'
+import { Route as AppRewardsIssueRouteImport } from './routes/_app/rewards/issue'
 import { Route as AppRolesIndexRouteImport } from './routes/_app/roles/index'
 import { Route as AppSettlementsIndexRouteImport } from './routes/_app/settlements/index'
 import { Route as AppTransactionsIndexRouteImport } from './routes/_app/transactions/index'
@@ -68,6 +71,11 @@ const AppForbiddenRoute = AppForbiddenRouteImport.update({
   path: '/forbidden',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRewardsRouteRoute = AppRewardsRouteRouteImport.update({
+  id: '/rewards',
+  path: '/rewards',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTwoFactorRoute = AppTwoFactorRouteImport.update({
   id: '/two-factor',
   path: '/two-factor',
@@ -98,6 +106,16 @@ const AppMerchantsOnboardingRoute = AppMerchantsOnboardingRouteImport.update({
   id: '/merchants/onboarding',
   path: '/merchants/onboarding',
   getParentRoute: () => AppRoute,
+} as any)
+const AppRewardsIndexRoute = AppRewardsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRewardsRouteRoute,
+} as any)
+const AppRewardsIssueRoute = AppRewardsIssueRouteImport.update({
+  id: '/issue',
+  path: '/issue',
+  getParentRoute: () => AppRewardsRouteRoute,
 } as any)
 const AppRolesIndexRoute = AppRolesIndexRouteImport.update({
   id: '/roles/',
@@ -168,13 +186,16 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/setup-2fa': typeof Setup2faRoute
   '/digital-lending': typeof AppDigitalLendingRouteRouteWithChildren
+  '/rewards': typeof AppRewardsRouteRouteWithChildren
   '/forbidden': typeof AppForbiddenRoute
   '/two-factor': typeof AppTwoFactorRoute
   '/digital-lending/reports': typeof AppDigitalLendingReportsRoute
   '/merchants/onboarding': typeof AppMerchantsOnboardingRoute
+  '/rewards/issue': typeof AppRewardsIssueRoute
   '/digital-lending/': typeof AppDigitalLendingIndexRoute
   '/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/merchants/': typeof AppMerchantsIndexRoute
+  '/rewards/': typeof AppRewardsIndexRoute
   '/roles/': typeof AppRolesIndexRoute
   '/settlements/': typeof AppSettlementsIndexRoute
   '/transactions/': typeof AppTransactionsIndexRoute
@@ -196,9 +217,11 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/digital-lending/reports': typeof AppDigitalLendingReportsRoute
   '/merchants/onboarding': typeof AppMerchantsOnboardingRoute
+  '/rewards/issue': typeof AppRewardsIssueRoute
   '/digital-lending': typeof AppDigitalLendingIndexRoute
   '/issuing-banks': typeof AppIssuingBanksIndexRoute
   '/merchants': typeof AppMerchantsIndexRoute
+  '/rewards': typeof AppRewardsIndexRoute
   '/roles': typeof AppRolesIndexRoute
   '/settlements': typeof AppSettlementsIndexRoute
   '/transactions': typeof AppTransactionsIndexRoute
@@ -218,14 +241,17 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/setup-2fa': typeof Setup2faRoute
   '/_app/digital-lending': typeof AppDigitalLendingRouteRouteWithChildren
+  '/_app/rewards': typeof AppRewardsRouteRouteWithChildren
   '/_app/forbidden': typeof AppForbiddenRoute
   '/_app/two-factor': typeof AppTwoFactorRoute
   '/_app/': typeof AppIndexRoute
   '/_app/digital-lending/reports': typeof AppDigitalLendingReportsRoute
   '/_app/merchants/onboarding': typeof AppMerchantsOnboardingRoute
+  '/_app/rewards/issue': typeof AppRewardsIssueRoute
   '/_app/digital-lending/': typeof AppDigitalLendingIndexRoute
   '/_app/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/_app/merchants/': typeof AppMerchantsIndexRoute
+  '/_app/rewards/': typeof AppRewardsIndexRoute
   '/_app/roles/': typeof AppRolesIndexRoute
   '/_app/settlements/': typeof AppSettlementsIndexRoute
   '/_app/transactions/': typeof AppTransactionsIndexRoute
@@ -246,13 +272,16 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup-2fa'
     | '/digital-lending'
+    | '/rewards'
     | '/forbidden'
     | '/two-factor'
     | '/digital-lending/reports'
     | '/merchants/onboarding'
+    | '/rewards/issue'
     | '/digital-lending/'
     | '/issuing-banks/'
     | '/merchants/'
+    | '/rewards/'
     | '/roles/'
     | '/settlements/'
     | '/transactions/'
@@ -274,9 +303,11 @@ export interface FileRouteTypes {
     | '/'
     | '/digital-lending/reports'
     | '/merchants/onboarding'
+    | '/rewards/issue'
     | '/digital-lending'
     | '/issuing-banks'
     | '/merchants'
+    | '/rewards'
     | '/roles'
     | '/settlements'
     | '/transactions'
@@ -295,14 +326,17 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup-2fa'
     | '/_app/digital-lending'
+    | '/_app/rewards'
     | '/_app/forbidden'
     | '/_app/two-factor'
     | '/_app/'
     | '/_app/digital-lending/reports'
     | '/_app/merchants/onboarding'
+    | '/_app/rewards/issue'
     | '/_app/digital-lending/'
     | '/_app/issuing-banks/'
     | '/_app/merchants/'
+    | '/_app/rewards/'
     | '/_app/roles/'
     | '/_app/settlements/'
     | '/_app/transactions/'
@@ -374,6 +408,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppForbiddenRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/rewards': {
+      id: '/_app/rewards'
+      path: '/rewards'
+      fullPath: '/rewards'
+      preLoaderRoute: typeof AppRewardsRouteRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/two-factor': {
       id: '/_app/two-factor'
       path: '/two-factor'
@@ -415,6 +456,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/merchants/onboarding'
       preLoaderRoute: typeof AppMerchantsOnboardingRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/_app/rewards/': {
+      id: '/_app/rewards/'
+      path: '/'
+      fullPath: '/rewards/'
+      preLoaderRoute: typeof AppRewardsIndexRouteImport
+      parentRoute: typeof AppRewardsRouteRoute
+    }
+    '/_app/rewards/issue': {
+      id: '/_app/rewards/issue'
+      path: '/issue'
+      fullPath: '/rewards/issue'
+      preLoaderRoute: typeof AppRewardsIssueRouteImport
+      parentRoute: typeof AppRewardsRouteRoute
     }
     '/_app/roles/': {
       id: '/_app/roles/'
@@ -528,8 +583,23 @@ const AppDigitalLendingRouteRouteWithChildren =
     AppDigitalLendingRouteRouteChildren,
   )
 
+interface AppRewardsRouteRouteChildren {
+  AppRewardsIssueRoute: typeof AppRewardsIssueRoute
+  AppRewardsIndexRoute: typeof AppRewardsIndexRoute
+}
+
+const AppRewardsRouteRouteChildren: AppRewardsRouteRouteChildren = {
+  AppRewardsIssueRoute: AppRewardsIssueRoute,
+  AppRewardsIndexRoute: AppRewardsIndexRoute,
+}
+
+const AppRewardsRouteRouteWithChildren = AppRewardsRouteRoute._addFileChildren(
+  AppRewardsRouteRouteChildren,
+)
+
 interface AppRouteChildren {
   AppDigitalLendingRouteRoute: typeof AppDigitalLendingRouteRouteWithChildren
+  AppRewardsRouteRoute: typeof AppRewardsRouteRouteWithChildren
   AppForbiddenRoute: typeof AppForbiddenRoute
   AppTwoFactorRoute: typeof AppTwoFactorRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -545,6 +615,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppDigitalLendingRouteRoute: AppDigitalLendingRouteRouteWithChildren,
+  AppRewardsRouteRoute: AppRewardsRouteRouteWithChildren,
   AppForbiddenRoute: AppForbiddenRoute,
   AppTwoFactorRoute: AppTwoFactorRoute,
   AppIndexRoute: AppIndexRoute,

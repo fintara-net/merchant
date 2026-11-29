@@ -102,7 +102,7 @@ public static class SeedData
             await GrantAsync(superAdminRole, resource, PermissionAction.All);
         }
 
-        var bankRole = await EnsureRoleAsync(DashboardRoles.Bank, "Bank", "Bank staff: their own bank's transactions and users, read-only.");
+        var bankRole = await EnsureRoleAsync(DashboardRoles.Bank, "Bank", "Bank staff: their own bank's transactions and users, and issuing their bank's rewards.");
         foreach (var (resource, actions) in DashboardRoles.OrganisationGrants)
         {
             await GrantAsync(bankRole, resource, actions);

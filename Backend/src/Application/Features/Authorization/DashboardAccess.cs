@@ -12,6 +12,8 @@ public static class DashboardResources
     public const string Users = "users";
     public const string Roles = "role";
     public const string Lending = "lending";
+    /// <summary>Issuing rewards through the redemption engine, and their history.</summary>
+    public const string Rewards = "rewards";
 
     public static readonly (string Code, string Name)[] All =
     [
@@ -20,7 +22,8 @@ public static class DashboardResources
         (IssuingBanks, "Issuing banks"),
         (Merchants, "Merchants"),
         (Users, "Users"),
-        (Lending, "Digital Lending")
+        (Lending, "Digital Lending"),
+        (Rewards, "Rewards")
     ];
 }
 
@@ -50,6 +53,8 @@ public static class PermissionCatalogue
         new(DashboardResources.Transactions, "Transactions", true,
             [View, new("export", "Export", PermissionAction.Export)]),
         new(DashboardResources.Lending, "Digital Lending", true, [View, Add]),
+        // Banks only: rewards are issued with a bank's engine credentials, so never a merchant role
+        new(DashboardResources.Rewards, "Rewards", false, [View, new("create", "Issue", PermissionAction.Create)]),
         new(DashboardResources.Users, "Users", true,
         [
             View, Add, Edit,
@@ -104,14 +109,16 @@ public static class DashboardRoles
     };
 
     /// <summary>
-    /// What bank users may do: see their own transactions (and export them), and see their own
-    /// organisation's users. Only the super admin can change anything.
+    /// What bank users may do: see their own transactions (and export them), see their own
+    /// organisation's users, and issue their own bank's rewards and see their history. Only the
+    /// super admin can change anything else.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, PermissionAction> OrganisationGrants =
         new Dictionary<string, PermissionAction>
         {
             [DashboardResources.Transactions] = PermissionAction.Read | PermissionAction.Export,
-            [DashboardResources.Users] = PermissionAction.Read
+            [DashboardResources.Users] = PermissionAction.Read,
+            [DashboardResources.Rewards] = PermissionAction.Read | PermissionAction.Create
         };
 
     /// <summary>

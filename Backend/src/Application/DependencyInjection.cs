@@ -13,6 +13,7 @@ using PermissionApp.Application.Features.Lending;
 using PermissionApp.Application.Features.Permissions;
 using PermissionApp.Application.Features.Roles;
 using PermissionApp.Application.Features.Organisations;
+using PermissionApp.Application.Features.Rewards;
 using PermissionApp.Application.Features.Transactions;
 using PermissionApp.Application.Features.Users;
 using PermissionApp.Application.Logging;
@@ -58,6 +59,10 @@ public static class DependencyInjection
         services.AddSingleton<LoanSessions>();
         services.AddScoped<IValidator<LoanConfirmationRequest>, LoanConfirmationValidator>();
         services.AddScoped<IValidator<LoanRequest>, LoanRequestValidator>();
+        services.AddScoped<RewardService>();
+        services.AddScoped<RewardIntegrationService>();
+        services.AddScoped<IValidator<IssueRewardRequest>, IssueRewardRequestValidator>();
+        services.AddScoped<IValidator<SaveRewardIntegrationRequest>, SaveRewardIntegrationRequestValidator>();
         services.AddScoped<IValidator<IssuingBankRequest>, IssuingBankRequestValidator>();
         services.AddScoped<IValidator<MerchantCompanyRequest>, MerchantCompanyRequestValidator>();
         services.AddScoped<IValidator<ShareholdersRequest>, ShareholdersRequestValidator>();
