@@ -26,6 +26,10 @@ export const PERMISSIONS = {
   LENDING_READ: 'lending:read',
   /** Digital Lending: start applications and take them through to the down payment */
   LENDING_CREATE: 'lending:create',
+  /** Rewards: see the reward history (bank users: their own bank's) */
+  REWARDS_READ: 'rewards:read',
+  /** Rewards: issue rewards with the bank's engine credentials (bank users only) */
+  REWARDS_CREATE: 'rewards:create',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

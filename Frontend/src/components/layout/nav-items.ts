@@ -5,6 +5,8 @@ import {
   Briefcase,
   Building2,
   ChartColumn,
+  Gift,
+  History,
   HandCoins,
   Landmark,
   LayoutDashboard,
@@ -90,6 +92,27 @@ export const NAV_ENTRIES: NavEntry[] = [
         label: 'Settlements',
         icon: Landmark,
         permission: PERMISSIONS.LENDING_READ,
+      },
+    ],
+  },
+  {
+    label: 'Rewards',
+    icon: Gift,
+    children: [
+      // Issuing uses the bank's own engine credentials, so only bank users get it
+      {
+        to: '/rewards/issue',
+        label: 'Issue reward',
+        icon: Gift,
+        permission: PERMISSIONS.REWARDS_CREATE,
+        userTypes: ['bank'],
+      },
+      {
+        to: '/rewards',
+        label: 'Reward history',
+        icon: History,
+        permission: PERMISSIONS.REWARDS_READ,
+        exact: true,
       },
     ],
   },
