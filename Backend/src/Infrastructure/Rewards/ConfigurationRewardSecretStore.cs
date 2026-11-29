@@ -8,8 +8,8 @@ namespace PermissionApp.Infrastructure.Rewards;
 /// Engine secrets from protected deployment configuration: <c>RewardEngine:Secrets:&lt;reference&gt;</c>,
 /// normally set as the environment variable <c>RewardEngine__Secrets__&lt;reference&gt;</c> or by a
 /// secret manager that feeds configuration (Key Vault, AWS Secrets Manager, Vault agent). Never
-/// put a value in appsettings*.json or in the database. Read on every call, so a reloaded
-/// configuration source takes effect without a restart.
+/// put a value in appsettings*.json or in the database. Read on every call: a reloadable source
+/// (e.g. a secret manager provider) takes effect at once; environment variables need a restart.
 /// </summary>
 public sealed class ConfigurationRewardSecretStore(IConfiguration configuration) : IRewardSecretStore
 {
