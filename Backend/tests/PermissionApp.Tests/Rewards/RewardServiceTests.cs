@@ -417,6 +417,107 @@ public sealed class RewardServiceTests
         Assert.Equal("rs-bank-a", _w.IntegrationA.SecretReference);
     }
 
+    // ── Rewards checked with the engine on save ────────────────────────
+
+    [Fact]
+    public async Task Whether_a_reward_needs_a_mobile_number_comes_from_the_engine_not_the_form()
+    {
+        // The admin gets both flags wrong, as in the reported "recipient_number is required" case
+        var view = await _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id, new SaveRewardIntegrationRequest(
+            "bank-a-client", null, true,
+            [new("TOPUP-A", "Top-up", RequiresMobileNumber: false, true), new("VOUCHER-A", "Voucher", RequiresMobileNumber: true, true)]), default);
+
+        Assert.True(view.Products.Single(p => p.Code == "TOPUP-A").RequiresMobileNumber);
+        Assert.False(view.Products.Single(p => p.Code == "VOUCHER-A").RequiresMobileNumber);
+
+        // So the issue form asks for the number, and the service insists on it
+        var error = await Assert.ThrowsAsync<FieldErrorsException>(
+            () => _w.Rewards.IssueAsync(_w.BankAUser.Id, Issue("TOPUP-A", null), null, default));
+        Assert.True(error.FieldErrors.ContainsKey("mobileNumber"));
+        Assert.Empty(_w.Engine.Calls);
+    }
+
+    [Fact]
+    public async Task The_check_uses_the_client_and_secret_being_saved()
+    {
+        await _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id, new SaveRewardIntegrationRequest(
+            "bank-a-client-2", NewSecret, true, [new("TOPUP-A", "Top-up", true, true)]), default);
+        await _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id, new SaveRewardIntegrationRequest(
+            "bank-a-client-2", null, true, [new("TOPUP-A", "Top-up", true, true)]), default);
+
+        Assert.All(_w.Engine.Resolves, r => Assert.Equal("bank-a-client-2", r.Credentials.ClientId));
+        // The second save, without a new secret, used the stored one
+        Assert.All(_w.Engine.Resolves, r => Assert.Equal(NewSecret, r.Credentials.Secret));
+    }
+
+    [Fact]
+    public async Task A_code_the_engine_doesnt_know_for_this_client_is_refused_and_nothing_is_stored()
+    {
+        var old = _w.IntegrationA.SecretReference;
+
+        // OTHER-BANK-TOPUP stands for another bank's code: a bound client sees it as "none"
+        var error = await Assert.ThrowsAsync<FieldErrorsException>(() => _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id,
+            new SaveRewardIntegrationRequest("bank-a-client", NewSecret, true,
+                [new("TOPUP-A", "Top-up", true, true), new("OTHER-BANK-TOPUP", "Other", true, true)]), default));
+
+        Assert.Equal(["products.1.code"], error.FieldErrors.Keys);
+        Assert.Equal(old, _w.IntegrationA.SecretReference);
+        Assert.DoesNotContain(NewSecret, _w.Secrets.Values.Values);
+        Assert.DoesNotContain(_w.Store.Products, p => p.Code == "OTHER-BANK-TOPUP");
+    }
+
+    [Fact]
+    public async Task A_client_id_or_secret_the_engine_rejects_is_refused_before_anything_is_stored()
+    {
+        _w.Engine.Resolve = (_, _) => throw new RewardEngineRejectedException(401, "INVALID_SIGNATURE", "invalid signature");
+
+        var error = await Assert.ThrowsAsync<FieldErrorsException>(() => _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id,
+            new SaveRewardIntegrationRequest("bank-a-client", NewSecret, true, [new("TOPUP-A", "Top-up", true, true)]), default));
+
+        Assert.Contains("secret", error.FieldErrors.Keys);
+        Assert.Contains("engineClientId", error.FieldErrors.Keys);
+        Assert.All(error.FieldErrors.Values, m => Assert.DoesNotContain(NewSecret, m));
+        Assert.DoesNotContain(NewSecret, _w.Secrets.Values.Values);
+        Assert.Equal("rs-bank-a", _w.IntegrationA.SecretReference);
+    }
+
+    [Fact]
+    public async Task A_reward_switched_off_in_the_engine_is_refused()
+    {
+        _w.Engine.Resolve = (_, _) => new EngineProductInfo(EngineProductInfo.Kinds.Product, IsActive: false, RequiresPayout: true, null);
+
+        var error = await Assert.ThrowsAsync<FieldErrorsException>(() => _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id,
+            new SaveRewardIntegrationRequest("bank-a-client", null, true, [new("TOPUP-A", "Top-up", true, true)]), default));
+
+        Assert.True(error.FieldErrors.ContainsKey("products.0.code"));
+    }
+
+    [Fact]
+    public async Task An_unreachable_engine_blocks_saving_with_issuing_on_but_not_with_issuing_off()
+    {
+        _w.Engine.Resolve = (_, _) => throw new RewardEngineNoAnswerException("timeout");
+        var request = new SaveRewardIntegrationRequest("bank-a-client", null, true, [new("TOPUP-A", "Renamed", true, true)]);
+
+        await Assert.ThrowsAsync<RewardsUnavailableException>(() => _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id, request, default));
+        Assert.Equal("Khalti top-up Rs 100", _w.Store.Products.Single(p => p.Code == "TOPUP-A").Name);
+
+        _w.Engine.Resolves.Clear();
+        var view = await _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id, request with { IsActive = false }, default);
+
+        Assert.False(view.IsActive);
+        Assert.Empty(_w.Engine.Resolves);
+        Assert.Equal("Renamed", _w.Store.Products.Single(p => p.Code == "TOPUP-A").Name);
+    }
+
+    [Fact]
+    public async Task Rewards_marked_unavailable_are_not_checked()
+    {
+        await _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id, new SaveRewardIntegrationRequest(
+            "bank-a-client", null, true, [new("TOPUP-A", "Top-up", true, true), new("RETIRED-1", "Old", false, IsActive: false)]), default);
+
+        Assert.Equal(["TOPUP-A"], _w.Engine.Resolves.Select(r => r.Code));
+    }
+
     [Fact]
     public async Task Secrets_never_appear_in_audit_entries_logs_or_responses()
     {
@@ -498,7 +599,7 @@ public sealed class RewardServiceTests
             var tenants = new FakeTenants(_tenants);
             var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-11-29T10:00:00Z"));
             Rewards = new RewardService(users, tenants, Store, Secrets, Engine, Audit, clock, RewardLog);
-            Integrations = new RewardIntegrationService(users, tenants, Store, Secrets, Audit, clock, IntegrationLog);
+            Integrations = new RewardIntegrationService(users, tenants, Store, Secrets, Engine, Audit, clock, IntegrationLog);
         }
 
         /// <summary>A bank added in the dashboard: no configuration, no restart.</summary>
@@ -527,6 +628,23 @@ public sealed class RewardServiceTests
         {
             Calls.Add((credentials, request));
             return Task.FromResult(Next());
+        }
+
+        public List<(EngineCredentials Credentials, string Code)> Resolves { get; } = [];
+
+        /// <summary>
+        /// What the engine says each code is. Default: TOPUP-* are payouts, VOUCHER-* are pools,
+        /// anything else is unknown to this client.
+        /// </summary>
+        public Func<EngineCredentials, string, EngineProductInfo> Resolve { get; set; } = (_, code) =>
+            code.StartsWith("TOPUP-", StringComparison.Ordinal) ? new EngineProductInfo(EngineProductInfo.Kinds.Product, true, true, null)
+            : code.StartsWith("VOUCHER-", StringComparison.Ordinal) ? new EngineProductInfo(EngineProductInfo.Kinds.Pool, false, false, 5)
+            : new EngineProductInfo(EngineProductInfo.Kinds.None, false, false, null);
+
+        public Task<EngineProductInfo> ResolveAsync(EngineCredentials credentials, string productCode, CancellationToken cancellationToken)
+        {
+            Resolves.Add((credentials, productCode));
+            return Task.FromResult(Resolve(credentials, productCode));
         }
     }
 

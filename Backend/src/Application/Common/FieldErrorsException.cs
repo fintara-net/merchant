@@ -12,5 +12,11 @@ public sealed class FieldErrorsException : Exception
         FieldErrors = new Dictionary<string, string> { [field] = message };
     }
 
+    public FieldErrorsException(IReadOnlyDictionary<string, string> fieldErrors)
+        : base("Some fields are not valid.")
+    {
+        FieldErrors = fieldErrors;
+    }
+
     public IReadOnlyDictionary<string, string> FieldErrors { get; }
 }

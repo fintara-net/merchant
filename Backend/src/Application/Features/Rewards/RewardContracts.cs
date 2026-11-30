@@ -124,9 +124,41 @@ public sealed record EngineRedeemResult(
     string? Reason,
     string? Warning);
 
+/// <summary>
+/// What a product code is in the engine, as the calling client sees it
+/// (GET /api/v1/redeem/resolve/:code). A client bound to one bank sees other banks' codes as
+/// <see cref="Kinds.None"/>.
+/// </summary>
+public sealed record EngineProductInfo(string Kind, bool IsActive, bool RequiresPayout, int? AvailableCount)
+{
+    public static class Kinds
+    {
+        /// <summary>A single product: a payout (Khalti top-up) when RequiresPayout, otherwise a single voucher.</summary>
+        public const string Product = "product";
+
+        /// <summary>A voucher pool head: hands out one pooled voucher per redemption.</summary>
+        public const string Pool = "pool";
+
+        /// <summary>No product with this code for this client.</summary>
+        public const string None = "none";
+    }
+
+    /// <summary>The engine needs recipient_number to redeem it (a payout).</summary>
+    public bool NeedsMobileNumber => Kind == Kinds.Product && RequiresPayout;
+}
+
 /// <summary>Calls the redemption engine's partner (HMAC) API.</summary>
 public interface IRewardEngineClient
 {
+    /// <summary>
+    /// GET /api/v1/redeem/resolve/:code, signed with <paramref name="credentials"/>. Read-only:
+    /// nothing is redeemed. Throws <see cref="RewardEngineRejectedException"/> when the engine
+    /// refuses the request (e.g. 401 for a wrong client id or secret),
+    /// <see cref="RewardEngineNoAnswerException"/> when it can't be reached, and
+    /// <see cref="RewardsUnavailableException"/> when no engine is configured.
+    /// </summary>
+    Task<EngineProductInfo> ResolveAsync(EngineCredentials credentials, string productCode, CancellationToken cancellationToken);
+
     /// <summary>
     /// POST /api/v1/redeem, signed with <paramref name="credentials"/>. Not cancellable once
     /// sent. Throws <see cref="RewardEngineRejectedException"/> when the engine refuses the

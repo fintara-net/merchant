@@ -26,6 +26,7 @@ public sealed class RewardEngineOptions
 public sealed class RewardEngineClient(HttpClient http, TimeProvider clock, ILogger<RewardEngineClient> logger) : IRewardEngineClient
 {
     private const string RedeemPath = "api/v1/redeem";
+    private const string ResolvePath = "api/v1/redeem/resolve/";
     private const string SuccessStatus = "STAT0000";
 
     private static readonly JsonSerializerOptions Json = new()
@@ -35,27 +36,10 @@ public sealed class RewardEngineClient(HttpClient http, TimeProvider clock, ILog
 
     public async Task<EngineRedeemResult> RedeemAsync(EngineCredentials credentials, EngineRedeemRequest request)
     {
-        if (http.BaseAddress is null)
-        {
-            throw new RewardsUnavailableException("Rewards aren't set up on this server yet (RewardEngine:BaseUrl).");
-        }
-
-        var url = new Uri(http.BaseAddress, RedeemPath);
         // The exact bytes sent are the bytes signed
         var body = JsonSerializer.SerializeToUtf8Bytes(new EngineBody(
             request.ProductCode, request.DeliveryChannel, request.CustomerRef, request.RecipientNumber), Json);
-        var headers = EngineSignature.Create(
-            credentials.ClientId, credentials.Secret, "POST", url.AbsolutePath, body, clock.GetUtcNow(), Guid.NewGuid().ToString("N"));
-
-        using var message = new HttpRequestMessage(HttpMethod.Post, url)
-        {
-            Content = new ByteArrayContent(body)
-        };
-        message.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-        message.Headers.Add("X-Client-ID", headers.ClientId);
-        message.Headers.Add("X-Timestamp", headers.Timestamp);
-        message.Headers.Add("X-Nonce", headers.Nonce);
-        message.Headers.Add("X-Signature", headers.Signature);
+        using var message = Signed(credentials, HttpMethod.Post, RedeemPath, body);
 
         HttpResponseMessage response;
         try
@@ -114,6 +98,73 @@ public sealed class RewardEngineClient(HttpClient http, TimeProvider clock, ILog
         }
     }
 
+    public async Task<EngineProductInfo> ResolveAsync(EngineCredentials credentials, string productCode, CancellationToken cancellationToken)
+    {
+        // The engine signs the decoded path it sees (Go's URL.Path), so sign the code as-is and
+        // send it escaped
+        using var message = Signed(credentials, HttpMethod.Get, ResolvePath + productCode, [],
+            ResolvePath + Uri.EscapeDataString(productCode));
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await http.SendAsync(message, cancellationToken);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            logger.LogWarning(e, "Engine resolve as client {ClientId} for {ProductCode} got no answer", credentials.ClientId, productCode);
+            throw new RewardEngineNoAnswerException("The redemption engine didn't answer.", e);
+        }
+
+        using (response)
+        {
+            var status = (int)response.StatusCode;
+            if (response.StatusCode == HttpStatusCode.OK && await ReadAsync<EngineResolve>(response) is { Kind: { Length: > 0 } kind } reply)
+            {
+                return new EngineProductInfo(kind, reply.IsActive, reply.RequiresPayout, reply.AvailableCount);
+            }
+
+            var error = response.StatusCode == HttpStatusCode.OK ? null : await ReadAsync<EngineError>(response);
+            logger.LogWarning("Engine resolve as client {ClientId} for {ProductCode}: HTTP {Status} {EngineCode}",
+                credentials.ClientId, productCode, status, error?.Code);
+            if (status is >= 400 and < 500)
+            {
+                throw new RewardEngineRejectedException(status, error?.Code, error?.Message ?? $"Engine answered {status}.");
+            }
+
+            throw new RewardEngineNoAnswerException($"The redemption engine answered {status}.");
+        }
+    }
+
+    /// <summary>
+    /// A request carrying the engine's four auth headers. <paramref name="signedPath"/> (relative,
+    /// unescaped) is what is signed; <paramref name="sentPath"/> is what is sent, if different.
+    /// </summary>
+    private HttpRequestMessage Signed(EngineCredentials credentials, HttpMethod method, string signedPath, byte[] body, string? sentPath = null)
+    {
+        if (http.BaseAddress is null)
+        {
+            throw new RewardsUnavailableException("Rewards aren't set up on this server yet (RewardEngine:BaseUrl).");
+        }
+
+        var url = new Uri(http.BaseAddress, sentPath ?? signedPath);
+        var path = new Uri(http.BaseAddress, signedPath).AbsolutePath;
+        var headers = EngineSignature.Create(
+            credentials.ClientId, credentials.Secret, method.Method, Uri.UnescapeDataString(path), body, clock.GetUtcNow(), Guid.NewGuid().ToString("N"));
+
+        var message = new HttpRequestMessage(method, url);
+        if (method != HttpMethod.Get)
+        {
+            message.Content = new ByteArrayContent(body);
+            message.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        }
+        message.Headers.Add("X-Client-ID", headers.ClientId);
+        message.Headers.Add("X-Timestamp", headers.Timestamp);
+        message.Headers.Add("X-Nonce", headers.Nonce);
+        message.Headers.Add("X-Signature", headers.Signature);
+        return message;
+    }
+
     private static async Task<T?> ReadAsync<T>(HttpResponseMessage response) where T : class
     {
         try
@@ -149,6 +200,12 @@ public sealed class RewardEngineClient(HttpClient http, TimeProvider clock, ILog
     private sealed record EngineTransaction(
         [property: JsonPropertyName("id")] string? Id,
         [property: JsonPropertyName("amount")] decimal? Amount);
+
+    private sealed record EngineResolve(
+        [property: JsonPropertyName("kind")] string? Kind,
+        [property: JsonPropertyName("is_active")] bool IsActive,
+        [property: JsonPropertyName("requires_payout")] bool RequiresPayout,
+        [property: JsonPropertyName("available_count")] int? AvailableCount);
 
     private sealed record EngineError(
         [property: JsonPropertyName("code")] string? Code,

@@ -2,7 +2,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { CircleAlert, CircleCheck, Plus, Trash2 } from 'lucide-react'
 import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Field } from '@/components/ui/field'
 import { FormActions } from '@/components/ui/form-actions'
 import { FormError } from '@/components/ui/form-error'
@@ -48,6 +47,10 @@ export function RewardIntegrationForm({
   const rows = useFieldArray({ control: form.control, name: 'products' })
   const listError = errors.products?.root?.message ?? errors.products?.message
   const replaceSecret = useWatch({ control: form.control, name: 'replaceSecret' })
+  const productRows = useWatch({ control: form.control, name: 'products' })
+  // What the engine said about each saved code, the last time the set-up was saved
+  const savedKind = (code: string | undefined) =>
+    integration.products.find((p) => p.code === code?.trim())
 
   return (
     <form
@@ -186,10 +189,7 @@ export function RewardIntegrationForm({
                 </Field>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox {...form.register(`products.${i}.requiresMobileNumber`)} />
-                  Payout to a mobile number (Khalti top-up)
-                </label>
+                <RewardKind saved={savedKind(productRows?.[i]?.code)} />
                 <div className="flex items-center gap-3">
                   <Controller
                     control={form.control}
@@ -220,7 +220,9 @@ export function RewardIntegrationForm({
           </Button>
         </div>
         <p className="text-xs text-muted">
-          Removing a reward switches it off; past issuances keep it.
+          With issuing on, each available reward is checked with the redemption engine when you
+          save, using this bank&apos;s client. The engine decides whether it needs the
+          customer&apos;s mobile number. Removing a reward switches it off; past issuances keep it.
         </p>
       </fieldset>
 
@@ -270,5 +272,19 @@ function SecretStatus({ integration }: { integration: RewardIntegration }) {
         </p>
       )}
     </div>
+  )
+}
+
+/** Payout or voucher, as the engine reported it on the last save. Not editable here. */
+function RewardKind({ saved }: { saved: { requiresMobileNumber: boolean } | undefined }) {
+  if (!saved) {
+    return <span className="text-sm text-muted">Checked with the engine when you save</span>
+  }
+  return (
+    <span className="text-sm">
+      {saved.requiresMobileNumber
+        ? "Payout to the customer's mobile number"
+        : 'Voucher code (no mobile number needed)'}
+    </span>
   )
 }

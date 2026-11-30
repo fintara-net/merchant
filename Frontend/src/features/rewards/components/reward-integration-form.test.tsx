@@ -122,6 +122,37 @@ describe('RewardIntegrationForm', () => {
     expect(screen.getByLabelText('Engine secret')).toBeDisabled()
   })
 
+  it('shows what the engine said each saved reward is, instead of a checkbox', async () => {
+    const { user } = setup({
+      ...configured,
+      products: [
+        { code: 'TOPUP-C', name: 'Top-up C', requiresMobileNumber: true, isActive: true },
+        { code: 'FOOD-POOL', name: 'Voucher', requiresMobileNumber: false, isActive: true },
+      ],
+    })
+
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.getByText("Payout to the customer's mobile number")).toBeInTheDocument()
+    expect(screen.getByText('Voucher code (no mobile number needed)')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Add reward/ }))
+    expect(screen.getByText('Checked with the engine when you save')).toBeInTheDocument()
+  })
+
+  it('shows engine errors under the reward they belong to', async () => {
+    const { user } = setup(configured, {
+      fields: {
+        'products.0.code':
+          "The redemption engine has no reward with this code for this bank's client.",
+      },
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText(/has no reward with this code/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Engine product code')).toHaveAttribute('aria-invalid', 'true')
+  })
+
   it('reports a missing secret as not configured', () => {
     setup({ ...configured, secretAvailable: false })
 

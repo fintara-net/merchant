@@ -64,7 +64,7 @@ public sealed class RewardSecretStoreTests : IDisposable
             new ConfigurationRewardSecretStore(configuration ?? new ConfigurationBuilder().Build()));
 
     private RewardIntegrationService Service(IRewardSecretStore secrets) =>
-        new(new EfUserRepository(_db), new EfTenantRepository(_db), new EfRewardStore(_db), secrets, new EfAuditLog(_db),
+        new(new EfUserRepository(_db), new EfTenantRepository(_db), new EfRewardStore(_db), secrets, new AnyCodeEngine(), new EfAuditLog(_db),
             new FakeTimeProvider(DateTimeOffset.Parse("2026-11-30T10:00:00Z")), _serviceLog);
 
     private static SaveRewardIntegrationRequest Save(string clientId, string? secret, params RewardProductInput[] products) =>
@@ -178,7 +178,7 @@ public sealed class RewardSecretStoreTests : IDisposable
         using var db = NewContext();
         var store = Store(Key, db: db);
         var service = new RewardIntegrationService(new EfUserRepository(db), new EfTenantRepository(db), new EfRewardStore(db), store,
-            new EfAuditLog(db), new FakeTimeProvider(DateTimeOffset.UtcNow), _serviceLog);
+            new AnyCodeEngine(), new EfAuditLog(db), new FakeTimeProvider(DateTimeOffset.UtcNow), _serviceLog);
         await Assert.ThrowsAsync<DbUpdateException>(() => service.SaveAsync(_admin.Id, _bankA.Id,
             Save("bank-a-client", SecretA2, new("DUP", "One", false, true), new("DUP", "Two", false, true)), default));
 
@@ -338,6 +338,16 @@ public sealed class RewardSecretStoreTests : IDisposable
     {
         Assert.True(new SaveRewardIntegrationRequestValidator().Validate(
             new SaveRewardIntegrationRequest("bank-a-client", null, true, [])).IsValid);
+    }
+
+    /// <summary>An engine that knows every code as an active voucher. These tests are about secrets.</summary>
+    private sealed class AnyCodeEngine : IRewardEngineClient
+    {
+        public Task<EngineRedeemResult> RedeemAsync(EngineCredentials credentials, EngineRedeemRequest request) =>
+            throw new NotSupportedException();
+
+        public Task<EngineProductInfo> ResolveAsync(EngineCredentials credentials, string productCode, CancellationToken cancellationToken) =>
+            Task.FromResult(new EngineProductInfo(EngineProductInfo.Kinds.Product, true, false, null));
     }
 
     private sealed class CapturingHandler : HttpMessageHandler

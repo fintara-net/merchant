@@ -18,6 +18,7 @@ public sealed class RewardIntegrationService(
     ITenantRepository tenants,
     IRewardStore store,
     IRewardSecretStore secrets,
+    IRewardEngineClient engine,
     IAuditLog audit,
     TimeProvider clock,
     ILogger<RewardIntegrationService> logger)
@@ -61,6 +62,13 @@ public sealed class RewardIntegrationService(
             throw new FieldErrorsException("secret", "Enter the engine secret for this bank's client.");
         }
 
+        // With issuing on, every available reward is checked with the engine first, signed with
+        // the client id and secret being saved. Nothing is stored if the engine refuses them.
+        // Whether a reward needs a mobile number comes from the engine, not from the form.
+        var checkedProducts = request.IsActive
+            ? await CheckWithEngineAsync(bank.Id, clientId, integration, request, cancellationToken)
+            : new Dictionary<string, EngineProductInfo>(StringComparer.Ordinal);
+
         // Step 1: the new secret goes into the store first, under a reference nobody uses yet.
         // Nothing in the database has changed at this point.
         string? newReference = null;
@@ -91,7 +99,7 @@ public sealed class RewardIntegrationService(
                 integration.SetActive(request.IsActive);
             }
 
-            await ApplyProductsAsync(bank.Id, request.Products, cancellationToken);
+            await ApplyProductsAsync(bank.Id, request.Products, checkedProducts, cancellationToken);
             await store.SaveChangesAsync(newReference is null ? cancellationToken : CancellationToken.None);
         }
         catch when (newReference is not null)
@@ -138,7 +146,9 @@ public sealed class RewardIntegrationService(
     /// The list sent is the whole catalogue: rewards left out are switched off, not deleted, so
     /// past issuances keep their product.
     /// </summary>
-    private async Task ApplyProductsAsync(Guid bankId, IReadOnlyList<RewardProductInput> products, CancellationToken cancellationToken)
+    private async Task ApplyProductsAsync(
+        Guid bankId, IReadOnlyList<RewardProductInput> products, IReadOnlyDictionary<string, EngineProductInfo> checkedProducts,
+        CancellationToken cancellationToken)
     {
         var existing = (await store.GetProductsAsync(bankId, cancellationToken)).ToDictionary(p => p.Code, StringComparer.Ordinal);
         var sent = new HashSet<string>(StringComparer.Ordinal);
@@ -146,14 +156,19 @@ public sealed class RewardIntegrationService(
         {
             var code = input.Code.Trim();
             sent.Add(code);
-            if (existing.TryGetValue(code, out var product))
+            existing.TryGetValue(code, out var product);
+            // The engine's answer when it was checked; otherwise what was known before
+            var needsMobile = checkedProducts.TryGetValue(code, out var info)
+                ? info.NeedsMobileNumber
+                : product?.RequiresMobileNumber ?? input.RequiresMobileNumber;
+            if (product is not null)
             {
-                product.Update(input.Name, input.RequiresMobileNumber, input.IsActive);
+                product.Update(input.Name, needsMobile, input.IsActive);
             }
             else
             {
-                var added = new RewardProduct(bankId, code, input.Name, input.RequiresMobileNumber);
-                if (!input.IsActive) added.Update(input.Name, input.RequiresMobileNumber, isActive: false);
+                var added = new RewardProduct(bankId, code, input.Name, needsMobile);
+                if (!input.IsActive) added.Update(input.Name, needsMobile, isActive: false);
                 await store.AddProductAsync(added, cancellationToken);
             }
         }
@@ -162,6 +177,80 @@ public sealed class RewardIntegrationService(
         {
             product.Update(product.Name, product.RequiresMobileNumber, isActive: false);
         }
+    }
+
+    /// <summary>
+    /// Asks the engine about each reward marked available, as this bank's client. Refuses the
+    /// save (nothing stored) when the engine rejects the credentials, doesn't know a code for this
+    /// client (including another bank's code), has the product switched off, or can't be reached.
+    /// </summary>
+    private async Task<Dictionary<string, EngineProductInfo>> CheckWithEngineAsync(
+        Guid bankId, string clientId, RewardIntegration? integration, SaveRewardIntegrationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var secret = request.ReplacesSecret
+            ? request.Secret!
+            : await secrets.GetAsync(bankId, integration!.SecretReference, cancellationToken);
+        if (string.IsNullOrEmpty(secret))
+        {
+            throw new FieldErrorsException("secret",
+                "No usable secret is saved for this bank. Paste the engine secret, or turn Issuing off to save without it.");
+        }
+
+        var credentials = new EngineCredentials(clientId, secret);
+        var results = new Dictionary<string, EngineProductInfo>(StringComparer.Ordinal);
+        var errors = new Dictionary<string, string>();
+        for (var i = 0; i < request.Products.Count; i++)
+        {
+            var input = request.Products[i];
+            var code = input.Code.Trim();
+            if (!input.IsActive || results.ContainsKey(code))
+            {
+                continue;
+            }
+
+            EngineProductInfo info;
+            try
+            {
+                info = await engine.ResolveAsync(credentials, code, cancellationToken);
+            }
+            catch (RewardEngineRejectedException e) when (e.StatusCode == 401)
+            {
+                var message = "The redemption engine didn't accept this client ID and secret. Check both. Nothing was saved.";
+                throw new FieldErrorsException(request.ReplacesSecret
+                    ? new Dictionary<string, string> { ["engineClientId"] = message, ["secret"] = message }
+                    : new Dictionary<string, string> { ["engineClientId"] = message });
+            }
+            catch (Exception e) when (e is RewardEngineRejectedException or RewardEngineNoAnswerException or RewardsUnavailableException)
+            {
+                logger.LogWarning(e, "Checking reward {ProductCode} for bank {BankId} with the engine failed", code, bankId);
+                throw new RewardsUnavailableException(
+                    "Couldn't check the rewards with the redemption engine, so nothing was saved. Try again, or turn Issuing off to save without checking.");
+            }
+
+            var field = $"products.{i}.code";
+            if (info.Kind == EngineProductInfo.Kinds.None)
+            {
+                errors[field] = "The redemption engine has no reward with this code for this bank's client.";
+            }
+            else if (info.Kind == EngineProductInfo.Kinds.Product && !info.IsActive)
+            {
+                errors[field] = "This reward is switched off in the redemption engine. Turn it on there, or mark it unavailable here.";
+            }
+            else if (info.Kind is not (EngineProductInfo.Kinds.Product or EngineProductInfo.Kinds.Pool))
+            {
+                errors[field] = "The redemption engine returned an unknown kind of reward for this code.";
+            }
+
+            results[code] = info;
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new FieldErrorsException(errors);
+        }
+
+        return results;
     }
 
     /// <summary>A secret that is no longer referenced is removed; failing to remove it is logged, not fatal.</summary>

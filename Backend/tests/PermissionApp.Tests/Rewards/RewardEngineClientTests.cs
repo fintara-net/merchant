@@ -147,6 +147,51 @@ public sealed class RewardEngineClientTests
         Assert.DoesNotContain("9801234567", logs);
     }
 
+    // ── Resolve (GET /api/v1/redeem/resolve/:code) ─────────────────────
+
+    [Fact]
+    public async Task Resolve_signs_a_GET_with_an_empty_body_over_the_unescaped_path()
+    {
+        var (client, handler, _) = Client(HttpStatusCode.OK, """{"kind":"product","code":"TOP UP/1","is_active":true,"requires_payout":true,"actual_value":100}""");
+
+        var info = await client.ResolveAsync(BankA, "TOP UP/1", default);
+
+        var sent = handler.Last!;
+        Assert.Equal("/api/v1/redeem/resolve/TOP%20UP%2F1", sent.Uri.AbsolutePath);
+        Assert.Empty(sent.Body);
+        // The engine checks the decoded path it sees (Go's URL.Path)
+        var expected = EngineSignature.Sign("s3cret-a", EngineSignature.Canonical(
+            "bank-a-client", sent.Headers["X-Timestamp"], sent.Headers["X-Nonce"], "GET", "/api/v1/redeem/resolve/TOP UP/1", []));
+        Assert.Equal(expected, sent.Headers["X-Signature"]);
+        Assert.Equal(new EngineProductInfo("product", true, true, null), info);
+        Assert.True(info.NeedsMobileNumber);
+    }
+
+    [Theory]
+    [InlineData("""{"kind":"pool","code":"FOOD","available_count":3}""", "pool", false)]
+    [InlineData("""{"kind":"product","code":"V1","is_active":true}""", "product", false)]
+    [InlineData("""{"kind":"none"}""", "none", false)]
+    public async Task Resolve_reads_each_kind(string body, string kind, bool needsMobile)
+    {
+        var (client, _, _) = Client(HttpStatusCode.OK, body);
+
+        var info = await client.ResolveAsync(BankA, "X", default);
+
+        Assert.Equal(kind, info.Kind);
+        Assert.Equal(needsMobile, info.NeedsMobileNumber);
+    }
+
+    [Fact]
+    public async Task Resolve_reports_rejected_credentials_and_an_unreachable_engine_separately()
+    {
+        var (rejected, _, _) = Client(HttpStatusCode.Unauthorized, """{"code":"INVALID_SIGNATURE","message":"invalid signature"}""");
+        var (broken, _, _) = Client(HttpStatusCode.BadGateway, "<html>bad gateway</html>");
+
+        var e = await Assert.ThrowsAsync<RewardEngineRejectedException>(() => rejected.ResolveAsync(BankA, "X", default));
+        Assert.Equal(401, e.StatusCode);
+        await Assert.ThrowsAsync<RewardEngineNoAnswerException>(() => broken.ResolveAsync(BankA, "X", default));
+    }
+
     private static (RewardEngineClient, FakeHandler, ListLogger<RewardEngineClient>) Client(HttpStatusCode status, string body)
     {
         var handler = new FakeHandler(_ => new HttpResponseMessage(status)

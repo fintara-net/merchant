@@ -2,7 +2,7 @@
 
 Complete context for another AI assistant or developer picking up this work. It covers three repositories and what has been done in each, where the code lives, how to run it locally, the current state, and what is left.
 
-Last updated: 2026-11-30, after task 3 (fixed: creating an issuing entity failed on older engine databases). The same file is kept as `HANDOFF-PLATFORM.md` on the merchant branch and `HANDOFF.md` on the engine branch. The task log is in section 11.
+Last updated: 2026-11-30, after task 4 (merchant set-up now checks rewards with the engine; fixes "recipient_number is required"). The same file is kept as `HANDOFF-PLATFORM.md` on the merchant branch and `HANDOFF.md` on the engine branch. The task log is in section 11.
 
 ---
 
@@ -229,6 +229,34 @@ COMMIT;
 
 ---
 
+## 3b. Fix: "recipient_number is required" on Issue reward (task 4)
+
+**Symptom:** an SCB user issued reward "Topup-200" (code `test`) and got **Failed: recipient_number is required**. The Issue form never asked for a mobile number.
+
+**Cause:**
+- In Rewards set-up, "Payout to a mobile number (Khalti top-up)" was a checkbox the Super Admin had to tick by hand.
+- For `test`, which the engine treats as a payout product, it wasn't ticked. So the merchant didn't ask for or send `recipient_number`, and the engine refused the request.
+- Nothing was paid; the Failed status was correct. Codes were also never checked against the engine, so a typo, another bank's code, or a wrong secret only showed up at the first issue.
+
+**Fix (merchant, branch `redemption-engine`):**
+- When the Super Admin saves with **Issuing on**, the backend asks the engine about every available reward, using `GET /api/v1/redeem/resolve/:code` signed as the bank's own client (the client ID and secret being saved).
+  - **Payout or voucher comes from the engine** (`kind=product` + `requires_payout`). The checkbox is gone; the panel shows "Payout to the customer's mobile number" or "Voucher code (no mobile number needed)".
+  - **Unknown code, or another bank's code** (a bound client sees those as `none`) → error under that reward; nothing is saved.
+  - **Code switched off in the engine** → error under that reward.
+  - **Wrong client ID or secret** (engine 401) → error on those fields. Nothing is saved, and the secret is not stored.
+  - **Engine unreachable** → 503 "Couldn't check the rewards…". Saving with Issuing off skips the check, so the set-up can still be edited while the engine is down.
+- `IRewardEngineClient.ResolveAsync` signs a GET with an empty body over the unescaped path, which is what the engine's HMACAuth checks.
+
+**For the user's SCB set-up:** open Rewards set-up for SCB and press **Save** (Issuing on). `test` is then marked as a payout from the engine's answer, and the Issue form asks for the mobile number. Existing rows are corrected only on that save.
+
+**Verified:**
+- `dotnet test` 323/323, 12 new: engine decides payout vs voucher; the check uses the saved or new credentials; unknown or other-bank code refused with nothing stored; 401 refused before the secret is stored; switched-off product; unreachable engine; unavailable rewards not checked; resolve signing and the response kinds.
+- Frontend 134/134, plus typecheck, lint, prettier and build.
+- Real engine end to end, **22/22** checks: your exact case (top-up saved without the mobile flag → stored as needing one; issuing without a number is stopped before the engine), wrong secret, other bank's code and an unknown code refused at save time, plus every earlier check.
+- Browser: the Topup form shows the mobile field and issues.
+
+---
+
 ## 4. Merchant dashboard: reward issuing (branch `redemption-engine`)
 
 ### Existing app facts that the design relies on
@@ -450,7 +478,7 @@ If the user's engine runs `main`, SCB is an **unbound** client. Issuing works, b
 
 ## 9. Open items / next steps
 
-1. Finish the SCB setup on the user's machine (section 8). The same flow already passed end to end here (section 7).
+1. Finish the SCB setup on the user's machine (section 8), and **re-save SCB's Rewards set-up** so codes like `test` get their payout or voucher kind from the engine (section 3b). The same flow already passed end to end here (section 7).
    - Then issue one **real** Khalti top-up with a small amount. Khalti itself has only been tested with a stand-in.
 2. **Merge the engine fix into `main`:** branch `fix/issuing-entity-legacy-product-offered` (section 3a). No PR has been opened yet. Until it's merged, anyone running `main` on an older database can't create issuing entities.
 3. Review and merge decisions: engine draft PR #10 (`feature/bank-scoped-hmac-clients`) now builds and passes tests. The merchant branch `redemption-engine` stays separate from `lending`.
@@ -479,3 +507,4 @@ If the user's engine runs `main`, SCB is an **unbound** client. Issuing works, b
 | 1 | 2026-11-30 | Bank engine secrets entered in the dashboard instead of `RewardEngine:Secrets:*` configuration | Done. The secret is AES-256-GCM encrypted in `RewardEngineSecrets`, with the key outside the database. There is a replace-secret flow, and legacy configuration references still work. | merchant `5496637` |
 | 2 | 2026-11-30 | Confirm the merchant dashboard redeems through the Go engine's `POST /api/v1/redeem` | Done. The engine branch was built and tested; contract checked; 16/16 end-to-end checks passed against the real engine; browser run of set-up and issuing. No code change was needed. | handoff updates only |
 | 3 | 2026-11-30 | Fix: creating an issuing entity failed with `product_offered` NOT NULL | Done. The engine now upgrades older databases at startup (copies the old product type into the join table and makes the column nullable). Reproduced and verified before/after; new Postgres test. | engine `646c0e8` (fix branch from `main`), `e4df21c` (feature branch) |
+| 4 | 2026-11-30 | Fix: Issue reward failed with "recipient_number is required" (payout reward set up without the mobile-number flag) | Done. Set-up now checks every available reward, the client ID and the secret with the engine (`/redeem/resolve`) before saving; payout vs voucher comes from the engine; the checkbox is removed. 323 backend, 134 frontend, 22/22 end to end, browser checked. | merchant (this commit) |

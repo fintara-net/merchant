@@ -71,7 +71,7 @@ On 2026-11-30 the .NET 10 SDK (Ubuntu package `dotnet-sdk-10.0`, 10.0.115), NuGe
 | `GET /rewards/issuances?status&q&page&pageSize&bank` | `rewards` Read | Bank users: own bank only. Super admin: all banks, or one via `bank`. | `bank` is ignored for bank users |
 | `GET /rewards/issuances/{id}` | `rewards` Read | As above | Another bank's id → 404 |
 | `GET /issuing-banks/{bankId}/reward-integration` | `issuing_banks` Read | Super admin | Returns client id, secret *reference* (an opaque name), `secretAvailable`, `secretSource` (`stored`/`configuration`), `secretUpdatedAt`, `secretStorageReady`, on/off, rewards. Never the secret. |
-| `PUT /issuing-banks/{bankId}/reward-integration` | `issuing_banks` Update | Super admin | Body: `{ engineClientId, secret?, isActive, products: [{ code, name, requiresMobileNumber, isActive }] }`. `secret` is write-only: required on first set-up; omitted or empty keeps the saved one; a value replaces it. The list replaces the catalogue; left-out rewards are switched off, not deleted. |
+| `PUT /issuing-banks/{bankId}/reward-integration` | `issuing_banks` Update | Super admin | Body: `{ engineClientId, secret?, isActive, products: [{ code, name, requiresMobileNumber, isActive }] }`. `secret` is write-only: required on first set-up; omitted or empty keeps the saved one; a value replaces it. The list replaces the catalogue; left-out rewards are switched off, not deleted. **With `isActive` true, each available reward is checked with the engine first** (`GET /api/v1/redeem/resolve/:code`, signed as the bank's client). `requiresMobileNumber` is taken from the engine's answer and the value sent is ignored. A 401 from the engine → 400 on `engineClientId` and `secret`. An unknown code, another bank's code, or a code switched off in the engine → 400 on `products.N.code`. Engine unreachable → 503. Nothing is stored in any of these cases. With `isActive` false the check is skipped. |
 
 ### Frontend (`Frontend/src/`)
 
@@ -173,7 +173,9 @@ The backend already protects 2FA secrets the same way: AES-256-GCM in the databa
 3. **Dashboard (Super Admin):** Issuing banks → the bank's menu → **Rewards set-up**:
    - **Engine client ID:** `merchant-nabil-2026-11`. This is the client's ID, not the secret. A 64-hex value is refused here as a probable pasted secret.
    - **Engine secret:** paste the secret from step 2. It is a password field, cleared from the form once sent, and never shown again.
-   - Issuing on, add the rewards, and save.
+   - Issuing on, add the rewards (engine product code + display name), and save.
+   - The server checks the client ID, secret and every available code with the engine before saving. A wrong secret, an unknown code, or another bank's code is refused, with the error under that field.
+   - Whether a reward is a payout (asks for the customer's mobile number) or a voucher comes from the engine. The panel shows it after saving; there is no checkbox for it any more.
 4. The panel shows **Configured**. There is no restart and no configuration change. A bank user can issue at once.
 
 ### Replacing (rotating) a bank's secret
@@ -249,6 +251,7 @@ All run on 2026-11-30 in this session.
 | Leak check on the running API | Both test secrets were searched for in every API response, a full `pg_dump --data-only`, the Serilog file log and console output: **0 matches**. |
 | Issuance through a fake engine checking HMAC | Signed with the replaced secret → `signature_valid=True`, issuance `succeeded`. After the stored secret was deleted → 503 "set-up is incomplete", no request to the engine, and the panel shows `secretAvailable: false`. |
 | Engine `go build`, `go vet`, `go test ./...` | Pass (Go 1.25.14) |
+| Task 4 (rewards checked with the engine on save) | `dotnet test` **323/323** (12 new); frontend vitest **134/134** (2 new), typecheck, lint, prettier and build pass. Against the real engine: **22/22** end-to-end checks. The browser run of the Issue form and set-up passes. See `HANDOFF-PLATFORM.md` section 3b. |
 | Merchant → real engine end to end | 16/16 checks pass (`HANDOFF-PLATFORM.md` section 7) |
 | Browser run of set-up and issuing | Passes; no page errors |
 
