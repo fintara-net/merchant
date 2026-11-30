@@ -51,23 +51,43 @@ public sealed record RewardIssuanceQuery(
 public sealed record RewardProductInput(string Code, string Name, bool RequiresMobileNumber, bool IsActive);
 
 /// <summary>
-/// The engine client a bank signs as, and the name of its secret in server configuration. The
-/// secret itself is never sent to or from the dashboard.
+/// A bank's engine client, on/off and reward list, and optionally a new engine secret.
+/// <paramref name="Secret"/> is write-only: null or empty keeps the secret already saved; a value
+/// replaces it. It is required the first time a bank is set up. It is never sent back.
 /// </summary>
 public sealed record SaveRewardIntegrationRequest(
     string EngineClientId,
-    string SecretReference,
+    string? Secret,
     bool IsActive,
-    IReadOnlyList<RewardProductInput> Products);
+    IReadOnlyList<RewardProductInput> Products)
+{
+    /// <summary>True when this save sets or replaces the secret.</summary>
+    public bool ReplacesSecret => !string.IsNullOrEmpty(Secret);
 
+    // Records print every property: keep the secret out of logs and exception messages
+    public override string ToString() =>
+        $"SaveRewardIntegrationRequest {{ EngineClientId = {EngineClientId}, ReplacesSecret = {ReplacesSecret}, IsActive = {IsActive}, Products = {Products?.Count ?? 0} }}";
+}
+
+/// <summary>
+/// A bank's integration as the super admin sees it. The secret is never included: only whether
+/// one is saved and usable (<paramref name="SecretAvailable"/>), where it is kept, and when it
+/// was last replaced.
+/// </summary>
 public sealed record RewardIntegrationResponse(
     Guid BankId,
     string BankName,
     bool Configured,
     string? EngineClientId,
+    // An opaque name for the secret, never the secret itself
     string? SecretReference,
-    // Whether this server has a value for the secret reference (never the value itself)
+    // Whether the secret can be read on this server right now
     bool SecretAvailable,
+    // "stored" (encrypted secret store), "configuration" (legacy server setting) or null
+    string? SecretSource,
+    DateTime? SecretUpdatedAt,
+    // Whether this server can save secrets from the dashboard (its encryption key is set)
+    bool SecretStorageReady,
     bool IsActive,
     IReadOnlyList<RewardProductAdminResponse> Products);
 
@@ -116,11 +136,45 @@ public interface IRewardEngineClient
     Task<EngineRedeemResult> RedeemAsync(EngineCredentials credentials, EngineRedeemRequest request);
 }
 
-/// <summary>Looks up engine secrets in server-side configuration by reference name.</summary>
+/// <summary>Where a bank's engine secret is kept.</summary>
+public enum RewardSecretSource
+{
+    /// <summary>Saved from the dashboard into the server-side secret store.</summary>
+    Stored,
+
+    /// <summary>Legacy: a named setting in server configuration (RewardEngine:Secrets:&lt;reference&gt;).</summary>
+    Configuration
+}
+
+/// <summary>
+/// Keeps banks' engine HMAC secrets on the server. The database row of an integration holds only
+/// the reference this store hands back. Every call is scoped to one bank: a reference saved for
+/// one bank never resolves, and can't be deleted, for another.
+/// </summary>
 public interface IRewardSecretStore
 {
-    /// <summary>The secret for <paramref name="reference"/>, or null when this server has none.</summary>
-    string? GetSecret(string reference);
+    /// <summary>Whether <see cref="SaveAsync"/> works on this server (e.g. its encryption key is configured).</summary>
+    bool CanSave { get; }
+
+    /// <summary>
+    /// Saves <paramref name="secret"/> for <paramref name="tenantId"/> under a new reference and
+    /// returns that reference. Never overwrites an existing secret, so a failed save or a failed
+    /// switch-over leaves the bank's current secret untouched. Throws
+    /// <see cref="RewardSecretStorageUnavailableException"/> when secrets can't be saved here.
+    /// </summary>
+    Task<string> SaveAsync(Guid tenantId, string secret, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The secret <paramref name="reference"/> names for <paramref name="tenantId"/>, or null when
+    /// there is none, it belongs to another bank, or it can't be read. Never another bank's secret.
+    /// </summary>
+    Task<string?> GetAsync(Guid tenantId, string reference, CancellationToken cancellationToken);
+
+    /// <summary>Removes a secret this bank no longer uses. Does nothing for another bank's or a configuration reference.</summary>
+    Task DeleteAsync(Guid tenantId, string reference, CancellationToken cancellationToken);
+
+    /// <summary>Where a reference points.</summary>
+    RewardSecretSource SourceOf(string reference);
 }
 
 /// <summary>Storage for reward integrations, products and issuances.</summary>
@@ -154,6 +208,12 @@ public interface IRewardStore
 }
 
 // ── Errors ───────────────────────────────────────────────────────────
+
+/// <summary>
+/// The server can't save engine secrets (no encryption key configured, or the store failed).
+/// Nothing was changed. The message never contains the secret.
+/// </summary>
+public sealed class RewardSecretStorageUnavailableException(string message) : Exception(message);
 
 /// <summary>Rewards can't be issued for this bank right now (not set up, turned off, secret missing).</summary>
 public sealed class RewardsUnavailableException(string message) : Exception(message);

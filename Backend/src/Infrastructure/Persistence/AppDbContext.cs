@@ -1,3 +1,4 @@
+using PermissionApp.Infrastructure.Rewards;
 using Microsoft.EntityFrameworkCore;
 using PermissionApp.Domain.Entities;
 
@@ -26,6 +27,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<RewardIntegration> RewardIntegrations => Set<RewardIntegration>();
     public DbSet<RewardProduct> RewardProducts => Set<RewardProduct>();
     public DbSet<RewardIssuance> RewardIssuances => Set<RewardIssuance>();
+    public DbSet<StoredRewardSecret> StoredRewardSecrets => Set<StoredRewardSecret>();
     public DbSet<MerchantShareholder> MerchantShareholders => Set<MerchantShareholder>();
     public DbSet<MerchantContact> MerchantContacts => Set<MerchantContact>();
     public DbSet<MerchantDocument> MerchantDocuments => Set<MerchantDocument>();

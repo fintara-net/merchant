@@ -64,8 +64,9 @@ public sealed class RewardsController(RewardService rewards, IValidator<IssueRew
 }
 
 /// <summary>
-/// Super admin: a bank's reward integration (engine client id, secret reference, on/off, and
-/// the rewards it may issue). Secrets are never sent or returned.
+/// Super admin: a bank's reward integration (engine client id, engine secret, on/off, and the
+/// rewards it may issue). The secret is write-only: accepted on PUT, stored server-side, and
+/// never returned; GET reports only whether one is saved.
 /// </summary>
 [Route("api/v1/issuing-banks/{bankId:guid}/reward-integration")]
 public sealed class RewardIntegrationsController(

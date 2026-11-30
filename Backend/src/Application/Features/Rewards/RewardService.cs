@@ -17,7 +17,7 @@ public sealed record RewardCatalogResponse(bool CanIssue, string? Unavailable, I
 /// Isolation: the bank is always the caller's own organisation, read from their account in the
 /// database. Nothing the browser sends (bank id, role, client id) decides whose rewards or
 /// credentials are used. The engine credentials are picked only after that, from the bank's
-/// integration, and the secret comes from server configuration.
+/// integration, and the secret comes from the server-side secret store.
 /// </para>
 /// </summary>
 public sealed class RewardService(
@@ -271,7 +271,7 @@ public sealed class RewardService(
 
     /// <summary>
     /// The engine credentials for this bank, and only this bank: its own integration and the
-    /// secret its reference names in server configuration.
+    /// secret its reference names in the server-side secret store.
     /// </summary>
     private async Task<(RewardIntegration Integration, EngineCredentials Credentials)> SelectCredentialsAsync(
         Tenant bank, CancellationToken cancellationToken)
@@ -292,11 +292,13 @@ public sealed class RewardService(
             throw new RewardsUnavailableException("Reward issuing is turned off for your bank.");
         }
 
-        var secret = secrets.GetSecret(integration.SecretReference);
+        // Looked up for this bank only: a reference saved for another bank never resolves here,
+        // and nothing falls back to another bank's or a default secret
+        var secret = await secrets.GetAsync(bank.Id, integration.SecretReference, cancellationToken);
         if (string.IsNullOrEmpty(secret))
         {
             // The reference name is safe to log; the value never is
-            logger.LogError("Reward integration for bank {BankId} names secret {SecretReference}, which this server doesn't have",
+            logger.LogError("Reward integration for bank {BankId} names secret {SecretReference}, which this server can't read",
                 bank.Id, integration.SecretReference);
             throw new RewardsUnavailableException("Rewards can't be issued right now: this bank's set-up is incomplete. Contact Fintara support.");
         }

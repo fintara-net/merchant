@@ -200,6 +200,12 @@ try
     PermissionApp.Infrastructure.Authentication.AesGcmSecretProtector.ParseKey(
         builder.Configuration[$"{PermissionApp.Application.Features.Authentication.TwoFactor.TwoFactorSettings.SectionName}:EncryptionKey"]);
 
+    // Bank engine secrets are encrypted with this key. Optional (rewards can be off), but when set
+    // it must be valid, so a typo stops the server here rather than at the first save.
+    _ = new PermissionApp.Infrastructure.Rewards.RewardSecretCipher(
+        builder.Configuration.GetSection("RewardEngine").Get<PermissionApp.Infrastructure.Rewards.RewardSecretEncryptionOptions>()
+        ?? new PermissionApp.Infrastructure.Rewards.RewardSecretEncryptionOptions());
+
     //jwt
     builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         .AddJwtBearer(options =>

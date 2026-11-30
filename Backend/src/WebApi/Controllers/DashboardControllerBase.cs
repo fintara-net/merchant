@@ -63,6 +63,8 @@ public sealed class DashboardErrorsAttribute : ExceptionFilterAttribute
             LosRejectedException e => new ObjectResult(new { message = e.Message, retryAfterSeconds = e.RetryAfterSeconds }) { StatusCode = e.StatusCode },
             LosUnavailableException e => new ObjectResult(new { message = e.Message }) { StatusCode = StatusCodes.Status502BadGateway },
             // Not set up, turned off, or the secret is missing: nothing was sent to the engine
+            // The secret couldn't be saved; nothing changed. The message never holds the secret.
+            RewardSecretStorageUnavailableException e => new ObjectResult(new { message = e.Message, code = "secret_storage_unavailable" }) { StatusCode = StatusCodes.Status503ServiceUnavailable },
             RewardsUnavailableException e => new ObjectResult(new { message = e.Message, code = "rewards_unavailable" }) { StatusCode = StatusCodes.Status503ServiceUnavailable },
             _ => null
         };

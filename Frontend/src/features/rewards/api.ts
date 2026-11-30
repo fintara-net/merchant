@@ -87,13 +87,28 @@ export const rewardIntegrationQueryOptions = (bankId: string) =>
       api.get(`/issuing-banks/${bankId}/reward-integration`, rewardIntegrationSchema, { signal }),
   })
 
-/** Super admin: saves a bank's engine client, secret reference, on/off and reward list */
+/** The body the server takes: the secret only when it is being set or replaced. */
+export function rewardIntegrationBody({
+  replaceSecret,
+  secret,
+  ...rest
+}: RewardIntegrationFormValues) {
+  return { ...rest, ...(replaceSecret && secret !== '' && { secret }) }
+}
+
+/**
+ * Super admin: saves a bank's engine client, on/off, reward list and, when given, a new engine
+ * secret. The secret goes to the server once and is not kept: the mutation is not cached
+ * (`gcTime: 0`), and the server's answer, which is what gets cached, never holds it.
+ */
 export function useSaveRewardIntegration(bankId: string) {
   const queryClient = useQueryClient()
   return useMutation({
+    gcTime: 0,
+    retry: false,
     mutationFn: (values: RewardIntegrationFormValues) =>
       api.put(`/issuing-banks/${bankId}/reward-integration`, rewardIntegrationSchema, {
-        body: values,
+        body: rewardIntegrationBody(values),
       }),
     onSuccess: (integration) => {
       queryClient.setQueryData(rewardKeys.integration(bankId), integration)

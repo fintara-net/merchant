@@ -58,7 +58,12 @@ public sealed class MeQueryTests : IDisposable
         Assert.Equal("bank", me.UserType);
         Assert.Equal(tenant.Id, me.Organisation?.Id);
         Assert.Equal(
-            new[] { DashboardPermissions.TransactionsRead, DashboardPermissions.TransactionsExport, DashboardPermissions.UsersRead }.Order(),
+            new[]
+            {
+                DashboardPermissions.TransactionsRead, DashboardPermissions.TransactionsExport, DashboardPermissions.UsersRead,
+                // Bank users issue and see their own bank's rewards (View + Issue on the Bank role)
+                DashboardPermissions.RewardsRead, DashboardPermissions.RewardsCreate
+            }.Order(),
             me.Permissions.Order());
     }
 

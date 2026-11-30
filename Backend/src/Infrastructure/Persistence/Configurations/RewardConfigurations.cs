@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PermissionApp.Domain.Entities;
+using PermissionApp.Infrastructure.Rewards;
 
 namespace PermissionApp.Infrastructure.Persistence.Configurations;
 
@@ -17,6 +18,22 @@ public sealed class RewardIntegrationConfiguration : IEntityTypeConfiguration<Re
 
         builder.Property(i => i.EngineClientId).IsRequired().HasMaxLength(RewardIntegration.MaxClientIdLength);
         builder.Property(i => i.SecretReference).IsRequired().HasMaxLength(RewardIntegration.MaxSecretReferenceLength);
+    }
+}
+
+public sealed class StoredRewardSecretConfiguration : IEntityTypeConfiguration<StoredRewardSecret>
+{
+    public void Configure(EntityTypeBuilder<StoredRewardSecret> builder)
+    {
+        builder.ToTable("RewardEngineSecrets");
+        builder.HasKey(s => s.Id);
+
+        // Looked up by bank and reference together, always
+        builder.HasIndex(s => new { s.TenantId, s.Reference }).IsUnique();
+
+        builder.Property(s => s.Reference).IsRequired().HasMaxLength(RewardIntegration.MaxSecretReferenceLength);
+        builder.Property(s => s.KeyId).IsRequired().HasMaxLength(StoredRewardSecret.KeyIdLength);
+        builder.Property(s => s.Ciphertext).IsRequired();
     }
 }
 

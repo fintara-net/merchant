@@ -60,10 +60,15 @@ function PanelBody({ bankId, onClose }: { bankId: string; onClose: () => void })
       onSubmit={async (values) => {
         try {
           await save.mutateAsync(values)
-          toast.success('Rewards set-up saved')
+          toast.success(
+            values.replaceSecret ? 'Rewards set-up and secret saved' : 'Rewards set-up saved',
+          )
           onClose()
         } catch (error) {
           return formErrorsFrom(error)
+        } finally {
+          // Drop the mutation's copy of what was sent (it includes the secret)
+          save.reset()
         }
       }}
     />

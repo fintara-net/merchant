@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { CircleAlert, CircleCheck, Plus, Trash2 } from 'lucide-react'
-import { Controller, useFieldArray, useForm } from 'react-hook-form'
+import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field } from '@/components/ui/field'
@@ -19,9 +19,10 @@ import {
 const emptyProduct = () => ({ code: '', name: '', requiresMobileNumber: false, isActive: true })
 
 /**
- * Super admin: which engine client a bank signs as, the name of its secret in server
- * configuration, whether issuing is on, and the rewards it may issue. The secret value is never
- * typed or shown here: it is set on the server (see HANDOFF.md, "Provisioning a bank").
+ * Super admin: which engine client a bank signs as, its engine secret, whether issuing is on, and
+ * the rewards it may issue. The secret is write-only: typed here once (first set-up, or when
+ * replacing it), sent to the server, and cleared from the form. The server only ever says
+ * whether one is saved.
  */
 export function RewardIntegrationForm({
   integration,
@@ -36,7 +37,9 @@ export function RewardIntegrationForm({
     resolver: zodResolver(rewardIntegrationFormSchema),
     defaultValues: {
       engineClientId: integration.engineClientId ?? '',
-      secretReference: integration.secretReference ?? '',
+      // A first set-up always needs a secret; later saves keep the stored one unless replaced
+      replaceSecret: !integration.configured,
+      secret: '',
       isActive: integration.configured ? integration.isActive : true,
       products: integration.products.map((p) => ({ ...p })),
     },
@@ -44,6 +47,7 @@ export function RewardIntegrationForm({
   const { errors, isSubmitting } = form.formState
   const rows = useFieldArray({ control: form.control, name: 'products' })
   const listError = errors.products?.root?.message ?? errors.products?.message
+  const replaceSecret = useWatch({ control: form.control, name: 'replaceSecret' })
 
   return (
     <form
@@ -51,7 +55,14 @@ export function RewardIntegrationForm({
       className="flex flex-col gap-5"
       onSubmit={form.handleSubmit(async (values) => {
         const failure = await onSubmit(values)
-        if (failure) applyFormErrors(form.setError, failure)
+        // Don't keep the secret around after it was sent, whatever the outcome
+        form.setValue('secret', '')
+        if (failure) {
+          applyFormErrors(form.setError, failure)
+          if (values.replaceSecret && !failure.fields.secret) {
+            form.setError('secret', { message: 'Not saved. Paste the secret again to retry.' })
+          }
+        }
       })}
     >
       <Field
@@ -70,33 +81,64 @@ export function RewardIntegrationForm({
         />
       </Field>
 
-      <Field
-        id="secret-reference"
-        label="Secret reference"
-        error={errors.secretReference}
-        hint="The secret's name on the server (RewardEngine__Secrets__<name>), not the secret itself."
-      >
-        <Input
-          id="secret-reference"
-          autoComplete="off"
-          spellCheck={false}
-          className="font-mono"
-          aria-invalid={!!errors.secretReference}
-          {...form.register('secretReference')}
-        />
-      </Field>
+      <fieldset className="flex flex-col gap-3 rounded-md border border-border p-4">
+        <legend className="px-1 text-sm font-semibold">Engine secret</legend>
 
-      {integration.configured &&
-        (integration.secretAvailable ? (
-          <p className="flex items-center gap-2 text-sm text-success">
-            <CircleCheck className="size-4" /> The server has a secret for the saved reference.
+        {integration.configured && <SecretStatus integration={integration} />}
+
+        {!integration.secretStorageReady && (
+          <p className="flex items-start gap-2 text-sm text-danger" role="alert">
+            <CircleAlert className="mt-0.5 size-4 shrink-0" />
+            This server can&apos;t save engine secrets yet: its secret encryption key isn&apos;t
+            set. Ask the server administrator to set it (see the handoff), then try again.
           </p>
-        ) : (
-          <p className="flex items-center gap-2 text-sm text-danger">
-            <CircleAlert className="size-4" /> The server has no secret for the saved reference.
-            Issuing won&apos;t work until it is set.
-          </p>
-        ))}
+        )}
+
+        {integration.configured && (
+          <Controller
+            control={form.control}
+            name="replaceSecret"
+            render={({ field }) => (
+              <label className="flex items-center gap-2 text-sm">
+                <Switch
+                  checked={field.value}
+                  disabled={!integration.secretStorageReady}
+                  onCheckedChange={(on) => {
+                    field.onChange(on)
+                    if (!on) {
+                      form.setValue('secret', '')
+                      form.clearErrors('secret')
+                    }
+                  }}
+                />
+                Replace the saved secret
+              </label>
+            )}
+          />
+        )}
+
+        {replaceSecret && (
+          <Field
+            id="engine-secret"
+            label={integration.configured ? 'New engine secret' : 'Engine secret'}
+            error={errors.secret}
+            hint="Shown once by the engine when the client is created. It is stored encrypted on the server and can't be viewed again here."
+          >
+            <Input
+              id="engine-secret"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              data-1p-ignore
+              data-lpignore="true"
+              className="font-mono"
+              disabled={!integration.secretStorageReady}
+              aria-invalid={!!errors.secret}
+              {...form.register('secret')}
+            />
+          </Field>
+        )}
+      </fieldset>
 
       <Controller
         control={form.control}
@@ -193,5 +235,40 @@ export function RewardIntegrationForm({
         </Button>
       </FormActions>
     </form>
+  )
+}
+
+/** Configured or not, and where the secret is kept. Never the secret. */
+function SecretStatus({ integration }: { integration: RewardIntegration }) {
+  if (!integration.secretAvailable) {
+    return (
+      <p className="flex items-start gap-2 text-sm text-danger">
+        <CircleAlert className="mt-0.5 size-4 shrink-0" />
+        <span>
+          <strong>Not configured.</strong> The server has no usable secret for this bank, so issuing
+          won&apos;t work. Replace the secret below.
+        </span>
+      </p>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <p className="flex items-center gap-2 text-success">
+        <CircleCheck className="size-4" /> <strong>Configured.</strong> A secret is saved for this
+        bank.
+      </p>
+      {integration.secretSource === 'stored' && integration.secretUpdatedAt && (
+        <p className="text-xs text-muted">
+          Last set {new Date(integration.secretUpdatedAt).toLocaleString()}.
+        </p>
+      )}
+      {integration.secretSource === 'configuration' && (
+        <p className="text-xs text-muted">
+          Kept in the server&apos;s configuration (older set-up). Replace it here to move it to the
+          encrypted store; the server setting can then be removed.
+        </p>
+      )}
+    </div>
   )
 }

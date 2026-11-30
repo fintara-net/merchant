@@ -82,10 +82,16 @@ public static class DependencyInjection
             client.DefaultRequestHeaders.Accept.Add(new("application/json"));
         });
 
-        // Rewards through the redemption engine. Each bank's HMAC secret is read from
-        // configuration (RewardEngine:Secrets:<reference>), never from the database.
+        // Rewards through the redemption engine. Each bank's HMAC secret is saved from the
+        // dashboard into the encrypted secret store (key from RewardEngine:SecretEncryptionKey,
+        // never in the database). Legacy integrations may still name a configuration setting.
         services.AddScoped<IRewardStore, EfRewardStore>();
-        services.AddSingleton<IRewardSecretStore, ConfigurationRewardSecretStore>();
+        var secretEncryption = configuration.GetSection(RewardEngineOptions.Section).Get<RewardSecretEncryptionOptions>()
+            ?? new RewardSecretEncryptionOptions();
+        services.AddSingleton(_ => new RewardSecretCipher(secretEncryption));
+        services.AddSingleton<ConfigurationRewardSecretStore>();
+        services.AddScoped<EncryptedRewardSecretStore>();
+        services.AddScoped<IRewardSecretStore, RewardSecretStore>();
         var rewardEngine = configuration.GetSection(RewardEngineOptions.Section).Get<RewardEngineOptions>() ?? new RewardEngineOptions();
         services.AddHttpClient<IRewardEngineClient, RewardEngineClient>(client =>
         {

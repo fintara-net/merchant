@@ -26,14 +26,30 @@ public sealed class IssueRewardRequestValidator : AbstractValidator<IssueRewardR
 
 public sealed class SaveRewardIntegrationRequestValidator : AbstractValidator<SaveRewardIntegrationRequest>
 {
+    public const int MinSecretLength = 16;
+    public const int MaxSecretLength = 256;
+
+    public static bool LooksLikeEngineSecret(string? value) =>
+        value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
+
     public SaveRewardIntegrationRequestValidator()
     {
         RuleFor(x => x.EngineClientId).NotEmpty().WithMessage("Enter the engine client id.")
-            .MaximumLength(RewardIntegration.MaxClientIdLength);
+            .MaximumLength(RewardIntegration.MaxClientIdLength).WithMessage("Use 64 characters or fewer.")
+            // The engine's secrets are 64 hex characters. A value like that here is almost
+            // certainly the secret pasted into the wrong field, and would be stored and audited.
+            .Must(id => !LooksLikeEngineSecret(id))
+            .WithMessage("This looks like the engine secret, not the client ID. Enter the client's ID and put the secret in the secret field.");
 
-        RuleFor(x => x.SecretReference).NotEmpty().WithMessage("Enter the secret reference.")
-            .Must(RewardIntegration.IsValidSecretReference)
-            .WithMessage("Use up to 64 letters, digits, '-' and '_'. This is the secret's name, not the secret.");
+        // Write-only: empty keeps the saved secret. Messages never repeat the value.
+        When(x => !string.IsNullOrEmpty(x.Secret), () =>
+        {
+            RuleFor(x => x.Secret!)
+                .Must(s => s.Length is >= MinSecretLength and <= MaxSecretLength && s.All(c => c is > ' ' and <= '~'))
+                .WithMessage($"Paste the secret exactly as the engine showed it: {MinSecretLength}–{MaxSecretLength} characters, no spaces.")
+                .Must((request, secret) => !string.Equals(secret.Trim(), request.EngineClientId?.Trim(), StringComparison.Ordinal))
+                .WithMessage("The secret can't be the same as the client ID.");
+        });
 
         RuleFor(x => x.Products).NotNull();
 

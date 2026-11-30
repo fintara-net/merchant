@@ -86,22 +86,36 @@ public sealed class RewardServiceTests
     [Fact]
     public async Task A_missing_secret_stops_issuing_and_never_falls_back_to_another_bank()
     {
-        _w.Secrets.Values.Remove("bank-a-2026");
+        _w.Secrets.Values.Remove((_w.BankA.Id, "rs-bank-a"));
 
         await Assert.ThrowsAsync<RewardsUnavailableException>(
             () => _w.Rewards.IssueAsync(_w.BankAUser.Id, Issue("TOPUP-A", "9801234567"), null, default));
         Assert.Empty(_w.Engine.Calls);
+        // Bank B's secret was there all along and was not used
+        Assert.True(_w.Secrets.Values.ContainsKey((_w.BankB.Id, "rs-bank-b")));
     }
 
     [Fact]
-    public async Task Rotating_to_a_new_secret_reference_uses_the_new_secret()
+    public async Task An_unreadable_secret_store_stops_issuing_without_a_fallback()
     {
-        _w.Secrets.Values["bank-a-2027"] = "secret-a-new";
-        _w.IntegrationA.SetCredentials("bank-a-client", "bank-a-2027");
+        _w.Secrets.Unreadable = true;
 
-        await _w.Rewards.IssueAsync(_w.BankAUser.Id, Issue("TOPUP-A", "9801234567"), null, default);
+        var error = await Assert.ThrowsAsync<RewardsUnavailableException>(
+            () => _w.Rewards.IssueAsync(_w.BankAUser.Id, Issue("TOPUP-A", "9801234567"), null, default));
+        Assert.Empty(_w.Engine.Calls);
+        Assert.Empty(_w.Store.Issuances);
+        Assert.DoesNotContain("secret-a", error.Message);
+    }
 
-        Assert.Equal("secret-a-new", Assert.Single(_w.Engine.Calls).Credentials.Secret);
+    [Fact]
+    public async Task A_bank_pointed_at_another_banks_secret_reference_cannot_use_it()
+    {
+        // Even if bank A's row named bank B's reference, the lookup is scoped to bank A
+        _w.IntegrationA.UseSecret("rs-bank-b", DateTime.UtcNow);
+
+        await Assert.ThrowsAsync<RewardsUnavailableException>(
+            () => _w.Rewards.IssueAsync(_w.BankAUser.Id, Issue("TOPUP-A", "9801234567"), null, default));
+        Assert.Empty(_w.Engine.Calls);
     }
 
     [Fact]
@@ -241,20 +255,28 @@ public sealed class RewardServiceTests
     [Fact]
     public async Task Only_the_super_admin_can_change_an_integration()
     {
-        var request = new SaveRewardIntegrationRequest("bank-a-client", "bank-a-2026", true, []);
+        var request = new SaveRewardIntegrationRequest("bank-a-client", NewSecret, true, []);
 
         await Assert.ThrowsAsync<ForbiddenAccessException>(
             () => _w.Integrations.SaveAsync(_w.BankAUser.Id, _w.BankA.Id, request, default));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(
+            () => _w.Integrations.SaveAsync(_w.BankBUser.Id, _w.BankA.Id, request, default));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(
+            () => _w.Integrations.GetAsync(_w.BankBUser.Id, _w.BankA.Id, default));
+        // Nothing was stored for the refused calls
+        Assert.Equal(2, _w.Secrets.Values.Count);
     }
 
     [Fact]
     public async Task Two_banks_can_never_share_an_engine_client()
     {
-        var request = new SaveRewardIntegrationRequest("bank-a-client", "bank-b-2026", true, []);
+        var request = new SaveRewardIntegrationRequest("bank-a-client", NewSecret, true, []);
 
         var error = await Assert.ThrowsAsync<ConflictException>(
             () => _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankB.Id, request, default));
         Assert.True(error.FieldErrors.ContainsKey("engineClientId"));
+        // Refused before the secret was stored
+        Assert.DoesNotContain(NewSecret, _w.Secrets.Values.Values);
     }
 
     [Fact]
@@ -263,8 +285,157 @@ public sealed class RewardServiceTests
         var view = await _w.Integrations.GetAsync(_w.SuperAdmin.Id, _w.BankA.Id, default);
 
         Assert.True(view.SecretAvailable);
-        Assert.Equal("bank-a-2026", view.SecretReference);
+        Assert.Equal("stored", view.SecretSource);
+        Assert.True(view.SecretStorageReady);
         Assert.DoesNotContain("secret-a", System.Text.Json.JsonSerializer.Serialize(view));
+    }
+
+    // ── Secrets saved from the dashboard ───────────────────────────────
+
+    private const string NewSecret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private const string OtherSecret = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+
+    [Fact]
+    public async Task Setting_up_a_new_bank_stores_the_secret_and_keeps_only_its_reference()
+    {
+        var bankC = _w.AddBank("Bank C");
+
+        var view = await _w.Integrations.SaveAsync(_w.SuperAdmin.Id, bankC.Id,
+            new SaveRewardIntegrationRequest("bank-c-client", NewSecret, true, [new("TOPUP-C", "Top-up C", true, true)]), default);
+
+        var integration = _w.Store.Integrations.Single(i => i.TenantId == bankC.Id);
+        Assert.StartsWith("rs-", integration.SecretReference);
+        Assert.Equal(NewSecret, _w.Secrets.Values[(bankC.Id, integration.SecretReference)]);
+        // The integration row holds nothing but the reference
+        Assert.DoesNotContain(NewSecret, System.Text.Json.JsonSerializer.Serialize(integration));
+        Assert.True(view.SecretAvailable);
+        Assert.NotNull(view.SecretUpdatedAt);
+        Assert.DoesNotContain(NewSecret, System.Text.Json.JsonSerializer.Serialize(view));
+    }
+
+    [Fact]
+    public async Task A_new_bank_can_issue_right_after_set_up_with_the_saved_secret()
+    {
+        var bankC = _w.AddBank("Bank C");
+        var userC = _w.AddBankUser(bankC);
+        await _w.Integrations.SaveAsync(_w.SuperAdmin.Id, bankC.Id,
+            new SaveRewardIntegrationRequest("bank-c-client", NewSecret, true, [new("TOPUP-C", "Top-up C", true, true)]), default);
+
+        await _w.Rewards.IssueAsync(userC.Id, Issue("TOPUP-C", "9801234567"), null, default);
+
+        var call = Assert.Single(_w.Engine.Calls);
+        Assert.Equal("bank-c-client", call.Credentials.ClientId);
+        Assert.Equal(NewSecret, call.Credentials.Secret);
+    }
+
+    [Fact]
+    public async Task The_first_set_up_needs_a_secret()
+    {
+        var bankC = _w.AddBank("Bank C");
+
+        var error = await Assert.ThrowsAsync<FieldErrorsException>(() => _w.Integrations.SaveAsync(_w.SuperAdmin.Id, bankC.Id,
+            new SaveRewardIntegrationRequest("bank-c-client", null, true, []), default));
+
+        Assert.True(error.FieldErrors.ContainsKey("secret"));
+        Assert.DoesNotContain(_w.Store.Integrations, i => i.TenantId == bankC.Id);
+    }
+
+    [Fact]
+    public async Task Editing_other_fields_keeps_the_saved_secret()
+    {
+        var before = _w.IntegrationA.SecretReference;
+
+        await _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id,
+            new SaveRewardIntegrationRequest("bank-a-client-2", null, false, [new("TOPUP-A", "Renamed", true, true)]), default);
+        await _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id,
+            new SaveRewardIntegrationRequest("bank-a-client-2", "", true, [new("TOPUP-A", "Renamed", true, true)]), default);
+
+        Assert.Equal(before, _w.IntegrationA.SecretReference);
+        Assert.Equal("secret-a", _w.Secrets.Values[(_w.BankA.Id, before)]);
+        Assert.Equal("bank-a-client-2", _w.IntegrationA.EngineClientId);
+        Assert.DoesNotContain(_w.Audit.Entries, e => e.Action.StartsWith("reward_integration.secret_"));
+    }
+
+    [Fact]
+    public async Task Replacing_the_secret_signs_later_requests_with_the_new_one_and_removes_the_old()
+    {
+        var old = _w.IntegrationA.SecretReference;
+
+        await _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id,
+            new SaveRewardIntegrationRequest("bank-a-client", NewSecret, true, [new("TOPUP-A", "Khalti top-up Rs 100", true, true)]), default);
+        await _w.Rewards.IssueAsync(_w.BankAUser.Id, Issue("TOPUP-A", "9801234567"), null, default);
+
+        Assert.NotEqual(old, _w.IntegrationA.SecretReference);
+        Assert.Equal(NewSecret, Assert.Single(_w.Engine.Calls).Credentials.Secret);
+        Assert.False(_w.Secrets.Values.ContainsKey((_w.BankA.Id, old)));
+        // Bank B untouched
+        Assert.Equal("secret-b", _w.Secrets.Values[(_w.BankB.Id, "rs-bank-b")]);
+        var replaced = Assert.Single(_w.Audit.Entries, e => e.Action == "reward_integration.secret_replaced");
+        Assert.DoesNotContain(NewSecret, System.Text.Json.JsonSerializer.Serialize(replaced.Details));
+    }
+
+    [Fact]
+    public async Task A_failed_switch_over_keeps_the_old_secret_working_and_drops_the_new_one()
+    {
+        var old = _w.IntegrationA.SecretReference;
+        _w.Store.FailNextSave = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id,
+            new SaveRewardIntegrationRequest("bank-a-client", NewSecret, true, []), default));
+
+        // A real store would roll back the integration change; the fake can't, so check the store
+        Assert.Equal("secret-a", _w.Secrets.Values[(_w.BankA.Id, old)]);
+        Assert.DoesNotContain(NewSecret, _w.Secrets.Values.Values);
+        Assert.Empty(_w.Audit.Entries);
+    }
+
+    [Fact]
+    public async Task A_secret_that_cant_be_stored_changes_nothing()
+    {
+        _w.Secrets.CanSave = false;
+        var old = _w.IntegrationA.SecretReference;
+
+        await Assert.ThrowsAsync<RewardSecretStorageUnavailableException>(() => _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id,
+            new SaveRewardIntegrationRequest("bank-a-client-new", NewSecret, false, []), default));
+
+        Assert.Equal(old, _w.IntegrationA.SecretReference);
+        Assert.Equal("bank-a-client", _w.IntegrationA.EngineClientId);
+        Assert.True(_w.IntegrationA.IsActive);
+    }
+
+    [Fact]
+    public async Task Replacing_one_banks_secret_never_touches_another_banks()
+    {
+        await _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankB.Id,
+            new SaveRewardIntegrationRequest("bank-b-client", OtherSecret, true, [new("TOPUP-B", "Khalti top-up Rs 200", true, true)]), default);
+
+        await _w.Rewards.IssueAsync(_w.BankAUser.Id, Issue("TOPUP-A", "9801234567"), null, default);
+        await _w.Rewards.IssueAsync(_w.BankBUser.Id, Issue("TOPUP-B", "9807654321"), null, default);
+
+        Assert.Equal("secret-a", _w.Engine.Calls[0].Credentials.Secret);
+        Assert.Equal(OtherSecret, _w.Engine.Calls[1].Credentials.Secret);
+        Assert.Equal("rs-bank-a", _w.IntegrationA.SecretReference);
+    }
+
+    [Fact]
+    public async Task Secrets_never_appear_in_audit_entries_logs_or_responses()
+    {
+        var view = await _w.Integrations.SaveAsync(_w.SuperAdmin.Id, _w.BankA.Id,
+            new SaveRewardIntegrationRequest("bank-a-client", NewSecret, true, [new("TOPUP-A", "Khalti top-up Rs 100", true, true)]), default);
+        var issued = await _w.Rewards.IssueAsync(_w.BankAUser.Id, Issue("TOPUP-A", "9801234567"), "corr-1", default);
+        var get = await _w.Integrations.GetAsync(_w.SuperAdmin.Id, _w.BankA.Id, default);
+
+        foreach (var entry in _w.Audit.Entries)
+        {
+            Assert.DoesNotContain(NewSecret, System.Text.Json.JsonSerializer.Serialize(entry.Details));
+        }
+        Assert.All(_w.IntegrationLog.Messages.Concat(_w.RewardLog.Messages), m => Assert.DoesNotContain(NewSecret, m));
+        Assert.DoesNotContain(NewSecret, System.Text.Json.JsonSerializer.Serialize(view));
+        Assert.DoesNotContain(NewSecret, System.Text.Json.JsonSerializer.Serialize(get));
+        Assert.DoesNotContain(NewSecret, System.Text.Json.JsonSerializer.Serialize(issued));
+        // Records print their properties; the request and credentials hide the secret
+        Assert.DoesNotContain(NewSecret, new SaveRewardIntegrationRequest("c", NewSecret, true, []).ToString());
+        Assert.DoesNotContain(NewSecret, new EngineCredentials("c", NewSecret).ToString());
     }
 
     [Theory]
@@ -296,8 +467,12 @@ public sealed class RewardServiceTests
         public readonly FakeSecrets Secrets = new();
         public readonly FakeEngine Engine = new();
         public readonly FakeAudit Audit = new();
+        public readonly ListLogger<RewardService> RewardLog = new();
+        public readonly ListLogger<RewardIntegrationService> IntegrationLog = new();
         public readonly RewardService Rewards;
         public readonly RewardIntegrationService Integrations;
+        private readonly List<Tenant> _tenants;
+        private readonly List<User> _users;
 
         public World()
         {
@@ -306,22 +481,39 @@ public sealed class RewardServiceTests
             BankBUser = new User("bob", "bob@b", "hash", "Bob", "B", null, UserType.Bank, BankB.Id);
             MerchantUser = new User("mia", "mia@m", "hash", "Mia", "M", null, UserType.Merchant, Merchant.Id);
 
-            IntegrationA = new RewardIntegration(BankA.Id, "bank-a-client", "bank-a-2026");
-            IntegrationB = new RewardIntegration(BankB.Id, "bank-b-client", "bank-b-2026");
+            IntegrationA = new RewardIntegration(BankA.Id, "bank-a-client", "rs-bank-a");
+            IntegrationB = new RewardIntegration(BankB.Id, "bank-b-client", "rs-bank-b");
             Store.Integrations.AddRange([IntegrationA, IntegrationB]);
             Store.Products.AddRange([
                 new RewardProduct(BankA.Id, "TOPUP-A", "Khalti top-up Rs 100", requiresMobileNumber: true),
                 new RewardProduct(BankA.Id, "VOUCHER-A", "Voucher A", requiresMobileNumber: false),
                 new RewardProduct(BankB.Id, "TOPUP-B", "Khalti top-up Rs 200", requiresMobileNumber: true)
             ]);
-            Secrets.Values["bank-a-2026"] = "secret-a";
-            Secrets.Values["bank-b-2026"] = "secret-b";
+            Secrets.Values[(BankA.Id, "rs-bank-a")] = "secret-a";
+            Secrets.Values[(BankB.Id, "rs-bank-b")] = "secret-b";
 
-            var users = new FakeUsers([SuperAdmin, BankAUser, BankBUser, MerchantUser]);
-            var tenants = new FakeTenants([BankA, BankB, Merchant]);
-            Rewards = new RewardService(users, tenants, Store, Secrets, Engine, Audit,
-                new FakeTimeProvider(DateTimeOffset.Parse("2026-11-29T10:00:00Z")), new ListLogger<RewardService>());
-            Integrations = new RewardIntegrationService(users, tenants, Store, Secrets, Audit);
+            _users = [SuperAdmin, BankAUser, BankBUser, MerchantUser];
+            _tenants = [BankA, BankB, Merchant];
+            var users = new FakeUsers(_users);
+            var tenants = new FakeTenants(_tenants);
+            var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-11-29T10:00:00Z"));
+            Rewards = new RewardService(users, tenants, Store, Secrets, Engine, Audit, clock, RewardLog);
+            Integrations = new RewardIntegrationService(users, tenants, Store, Secrets, Audit, clock, IntegrationLog);
+        }
+
+        /// <summary>A bank added in the dashboard: no configuration, no restart.</summary>
+        public Tenant AddBank(string name)
+        {
+            var bank = Tenant.CreateBank(name, "BANKCNPKA");
+            _tenants.Add(bank);
+            return bank;
+        }
+
+        public User AddBankUser(Tenant bank)
+        {
+            var user = new User("carol", "carol@c", "hash", "Carol", "C", null, UserType.Bank, bank.Id);
+            _users.Add(user);
+            return user;
         }
     }
 
@@ -338,10 +530,32 @@ public sealed class RewardServiceTests
         }
     }
 
+    /// <summary>Scoped by bank like the real store: (bank, reference) → secret.</summary>
     private sealed class FakeSecrets : IRewardSecretStore
     {
-        public Dictionary<string, string> Values { get; } = [];
-        public string? GetSecret(string reference) => Values.GetValueOrDefault(reference);
+        public Dictionary<(Guid TenantId, string Reference), string> Values { get; } = [];
+        public bool CanSave { get; set; } = true;
+        public bool Unreadable { get; set; }
+
+        public Task<string> SaveAsync(Guid tenantId, string secret, CancellationToken cancellationToken)
+        {
+            if (!CanSave) throw new RewardSecretStorageUnavailableException("Secret storage isn't configured.");
+            var reference = "rs-" + Guid.NewGuid().ToString("N");
+            Values[(tenantId, reference)] = secret;
+            return Task.FromResult(reference);
+        }
+
+        public Task<string?> GetAsync(Guid tenantId, string reference, CancellationToken cancellationToken) =>
+            Task.FromResult(Unreadable ? null : Values.GetValueOrDefault((tenantId, reference)));
+
+        public Task DeleteAsync(Guid tenantId, string reference, CancellationToken cancellationToken)
+        {
+            Values.Remove((tenantId, reference));
+            return Task.CompletedTask;
+        }
+
+        public RewardSecretSource SourceOf(string reference) =>
+            reference.StartsWith("rs-", StringComparison.Ordinal) ? RewardSecretSource.Stored : RewardSecretSource.Configuration;
     }
 
     private sealed class FakeAudit : IAuditLog
@@ -398,7 +612,14 @@ public sealed class RewardServiceTests
                 (matches.Skip((page - 1) * pageSize).Take(pageSize).ToList(), matches.Count));
         }
 
-        public Task SaveChangesAsync(CancellationToken ct) => Task.CompletedTask;
+        public bool FailNextSave { get; set; }
+
+        public Task SaveChangesAsync(CancellationToken ct)
+        {
+            if (!FailNextSave) return Task.CompletedTask;
+            FailNextSave = false;
+            throw new InvalidOperationException("database unavailable");
+        }
     }
 
     private sealed class FakeUsers(IReadOnlyList<User> users) : IUserRepository

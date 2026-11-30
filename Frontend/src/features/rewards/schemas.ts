@@ -59,9 +59,15 @@ export const rewardIntegrationSchema = z.object({
   bankName: z.string(),
   configured: z.boolean(),
   engineClientId: z.string().nullable(),
+  /** An opaque name for the secret on the server. Never the secret itself. */
   secretReference: z.string().nullable(),
-  /** Whether the server has a value for the secret reference. The value itself never leaves it. */
+  /** Whether the server has a usable secret for this bank. The secret itself never leaves it. */
   secretAvailable: z.boolean(),
+  /** "stored": saved from this dashboard (encrypted on the server). "configuration": legacy server setting. */
+  secretSource: z.enum(['stored', 'configuration']).nullable(),
+  secretUpdatedAt: z.string().nullable(),
+  /** Whether the server can save secrets from the dashboard (its encryption key is set). */
+  secretStorageReady: z.boolean(),
   isActive: z.boolean(),
   products: z.array(rewardProductSchema.extend({ isActive: z.boolean() })),
 })
@@ -111,20 +117,28 @@ export const issueRewardFormSchema = (products: readonly RewardProduct[]) =>
     )
 export type IssueRewardFormValues = z.output<ReturnType<typeof issueRewardFormSchema>>
 
-/** A secret's name in server configuration: letters, digits, - and _ */
-export const SECRET_REFERENCE_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+/** Engine secrets as the engine shows them; also how a secret pasted as a client ID is spotted */
+const LOOKS_LIKE_ENGINE_SECRET = /^[0-9a-fA-F]{64}$/
+/** Printable characters, no spaces, 16–256 long (the server checks the same) */
+const SECRET_PATTERN = /^[\x21-\x7E]{16,256}$/
 
+/**
+ * The set-up form. The secret is write-only: it is sent only when `replaceSecret` is on (always
+ * on for a first set-up) and never comes back from the server. Messages never repeat it.
+ */
 export const rewardIntegrationFormSchema = z
   .object({
     engineClientId: z
       .string()
       .trim()
       .min(1, 'Enter the engine client id')
-      .max(64, 'Use 64 characters or fewer'),
-    secretReference: z
-      .string()
-      .trim()
-      .regex(SECRET_REFERENCE_PATTERN, "Use up to 64 letters, digits, '-' and '_'"),
+      .max(64, 'Use 64 characters or fewer')
+      .refine((v) => !LOOKS_LIKE_ENGINE_SECRET.test(v), {
+        message:
+          'This looks like the engine secret, not the client ID. Put the secret in the secret field.',
+      }),
+    replaceSecret: z.boolean(),
+    secret: z.string(),
     isActive: z.boolean(),
     products: z.array(
       z.object({
@@ -134,6 +148,24 @@ export const rewardIntegrationFormSchema = z
         isActive: z.boolean(),
       }),
     ),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.replaceSecret) return
+    if (v.secret === '') {
+      ctx.addIssue({ code: 'custom', path: ['secret'], message: 'Enter the engine secret' })
+    } else if (!SECRET_PATTERN.test(v.secret)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['secret'],
+        message: 'Paste the secret exactly as the engine showed it: 16–256 characters, no spaces',
+      })
+    } else if (v.secret === v.engineClientId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['secret'],
+        message: "The secret can't be the same as the client ID",
+      })
+    }
   })
   .refine((v) => new Set(v.products.map((p) => p.code)).size === v.products.length, {
     path: ['products'],

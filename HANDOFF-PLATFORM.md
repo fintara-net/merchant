@@ -2,7 +2,7 @@
 
 Complete context for another AI assistant or developer picking up this work. It covers three repositories and what has been done in each, where the code lives, how to run it locally, the current state, and what is left.
 
-Last updated: 2026-11-30.
+Last updated: 2026-11-30 (bank secrets are now entered in the dashboard; details in `HANDOFF.md` section 5).
 
 ---
 
@@ -197,8 +197,9 @@ go build ./... && go vet ./... && go test ./...
 - The bank is always the caller's own organisation, loaded from the database.
 - That bank's `RewardIntegration` supplies two things:
   - the engine client ID
-  - a **secret reference**: the name of a setting
-- The secret value comes from configuration under `RewardEngine:Secrets:<reference>`.
+  - a **secret reference**: an opaque name, `rs-…`
+- The secret is entered by the Super Admin in Rewards set-up. It is stored AES-256-GCM encrypted in `RewardEngineSecrets`, with the key in `RewardEngine:SecretEncryptionKey` outside the database. It is looked up for the caller's bank only.
+- Older references (no `rs-` prefix) are still read from `RewardEngine:Secrets:<reference>` until replaced.
 - If the integration is missing, turned off, or has no secret on the server, issuing is refused. It never falls back to another bank.
 
 **Who may issue:** only Active Bank users holding `rewards:create`.
@@ -274,16 +275,17 @@ The issue form reuses its key when the same details are resent after a lost answ
 | --- | --- |
 | `RewardEngine:BaseUrl` | Engine origin, e.g. `http://localhost:8080`. Empty means rewards are off. |
 | `RewardEngine:TimeoutSeconds` | Default 20 |
-| `RewardEngine:Secrets:<reference>` | One per bank credential: the engine secret for that bank's client |
+| `RewardEngine:SecretEncryptionKey` | 32 random bytes in base64 (`openssl rand -base64 32`). Encrypts bank secrets saved from the dashboard. Set once per server; all instances need the same key. Back it up separately from the database. |
+| `RewardEngine:PreviousSecretEncryptionKeys:<n>` | Only while rotating the encryption key |
+| `RewardEngine:Secrets:<reference>` | **Legacy only**, for integrations set up before 2026-11-30. Not needed for new banks. |
 
 Where to set them:
 - **Local development:** .NET user secrets. The WebApi project has a `UserSecretsId`.
-- **Deployed:** environment variables `RewardEngine__BaseUrl` and `RewardEngine__Secrets__<reference>`, or a secret manager that feeds configuration.
+- **Deployed:** environment variables (`RewardEngine__BaseUrl`, `RewardEngine__SecretEncryptionKey`) through the host's protected mechanism.
 
 Rules:
-- **Never** put a secret in `appsettings*.json`, the database, git or any `VITE_` variable.
-- References may use only letters, digits, `-` and `_` (at most 64 characters).
-- Restart the backend after changing environment variables or user secrets.
+- **Never** put a secret or the encryption key in `appsettings*.json`, the database, git or any `VITE_` variable.
+- Adding a bank or replacing its secret needs **no** restart. Changing the settings above does.
 - Server clocks must agree within 5 minutes.
 - The engine must see the path `/api/v1/redeem`; a path-rewriting proxy breaks signatures.
 
@@ -305,44 +307,38 @@ Local ports:
 1. **Engine:** the bank should exist as an **issuing entity**, and its reward products should carry that `issuing_entity_id`.
 2. **Engine:** create an HMAC client for the bank. In the engine dashboard: HMAC Clients → Register client. Copy the secret.
    - On the engine branch, also bind it to the bank: `PATCH /api/v1/hmac-clients/<client_id> {"issuing_entity_id":"<id>"}`.
-3. **Merchant backend:** set `RewardEngine:Secrets:<reference>` = the secret (user secrets locally, environment in deployment), and `RewardEngine:BaseUrl`. Restart.
-4. **Merchant dashboard (super admin):** go to Issuing banks → bank menu → **Rewards set-up**.
-   - **Engine client ID** = the engine `client_id` (NOT the secret)
-   - **Secret reference** = `<reference>`
+3. **Merchant dashboard (super admin):** go to Issuing banks → bank menu → **Rewards set-up**.
+   - **Engine client ID** = the engine `client_id` (NOT the secret; a 64-hex value is refused)
+   - **Engine secret** = the secret from step 2 (password field; never shown again)
    - **Issuing on**
    - Add rewards: the engine product codes, with "Payout to a mobile number" ticked for Khalti top-ups.
-   - Save. The panel should say the server has a secret for the reference.
-5. **Test:** a bank user goes to Rewards → Issue reward.
+   - Save. The panel shows **Configured**. No restart is needed.
+4. **Test:** a bank user goes to Rewards → Issue reward.
 
-### Rotate without downtime
+### Replace (rotate) a secret
 
-The engine's `/rotate` replaces the secret immediately, so don't use it for this. Instead:
-
-1. Create a **new** engine client for the same issuer.
-2. Add its secret under a new reference on the merchant server, and restart.
-3. Switch the client ID and reference in Rewards set-up.
-4. Deactivate the old engine client (`PATCH … {"is_active":false}`).
+In Rewards set-up, turn on **Replace the saved secret**, paste the new one and save. The new secret is stored under a new reference first; the integration switches in one save; the old secret is then deleted. A failure leaves the old secret in use. To avoid downtime at the engine, create a new engine client for the same issuer and change the client ID in the same save, then deactivate the old client (`PATCH … {"is_active":false}`).
 
 ### Disable
 
 - **Immediately:** turn off **Issuing on** in Rewards set-up.
 - **At the engine:** deactivate the client.
-- If the secret may have leaked, do both, then rotate.
+- If the secret may have leaked, do both, then replace it.
 
 ---
 
 ## 7. Verification status (be honest about this)
 
-This build environment blocked `api.nuget.org` and `proxy.golang.org`.
+On 2026-11-30 NuGet was reachable and the .NET 10 SDK was installed from Ubuntu's packages. The Go module proxy was not tried.
 
 | Area | Status |
 | --- | --- |
-| Merchant frontend | **Verified:** build, typecheck, lint, prettier; vitest 125/125 (11 new) |
-| Merchant .NET rewards logic (services, signing, engine client, secret store, permission grants) | **Compiled and tested in a scratch project** using the real source and test files: 49/49 pass. Signature test vectors computed independently in Python. |
-| Merchant .NET validators, EF store, migration, controllers, DI | **Not compiled here** |
-| Merchant full solution | **Not compiled here.** However, the user is running the merchant app locally with the Rewards set-up panel loading. That suggests it builds and the migration applied in their environment. Still run `dotnet build && dotnet test` and `dotnet ef migrations has-pending-model-changes`. |
+| Merchant frontend | **Verified:** build, typecheck, lint, prettier; vitest 132/132 |
+| Merchant full .NET solution | **Verified:** `dotnet build`; `dotnet test` 311/311; `dotnet ef migrations has-pending-model-changes` reports no changes |
+| Merchant migrations on PostgreSQL 16 | **Verified:** applied at startup on an empty database |
+| Merchant set-up endpoints, plus issuing through a stand-in engine that checks the HMAC | **Verified** (`HANDOFF.md` section 7) |
 | Engine branch | **Not compiled;** syntax-checked only. Tests not run. |
-| End to end (merchant → engine) | **Not yet confirmed**; blocked on the SCB configuration below |
+| End to end with the real engine | **Not yet confirmed** |
 
 ---
 
@@ -357,19 +353,20 @@ This build environment blocked `api.nuget.org` and `proxy.golang.org`.
   - "The server has no secret for the saved reference."
   - Issuing on. No rewards added.
 
-**Fix:**
+**Fix (with the dashboard-managed secret):**
 
 ```bash
 cd Backend/src/WebApi
-dotnet user-secrets set "RewardEngine:BaseUrl" "http://localhost:8080"     # the engine's real port
-dotnet user-secrets set "RewardEngine:Secrets:SCB" "<SCB secret from engine HMAC Clients>"
-# restart the merchant backend
+dotnet user-secrets set "RewardEngine:BaseUrl" "http://localhost:8080"                 # the engine's real port
+dotnet user-secrets set "RewardEngine:SecretEncryptionKey" "$(openssl rand -base64 32)" # once; keep a copy
+# restart the merchant backend (needed once, for these two settings only)
 ```
 
-Then, in Rewards set-up:
-- Set **Engine client ID = `SCB`** and Secret reference = `SCB`.
+Then, in Rewards set-up for SCB:
+- Set **Engine client ID = `SCB`**.
+- Turn on **Replace the saved secret** and paste the SCB secret from the engine's HMAC Clients page.
 - Add rewards (engine product codes).
-- Save. The panel should turn green.
+- Save. The panel should show **Configured**. The old `RewardEngine:Secrets:SCB` user secret is no longer needed.
 
 **Security note:** the SCB secret was pasted into the client ID field, so it is stored in the merchant DB and the audit log. It was also shown in screenshots in chat. If it is anything other than a throwaway local value, **rotate it** and use the new one.
 
@@ -380,9 +377,7 @@ If the user's engine runs `main`, SCB is an **unbound** client. Issuing works, b
 ## 9. Open items / next steps
 
 1. Finish the SCB setup (section 8) and do an end-to-end test: issue a Khalti top-up and a pooled voucher as an SCB user, then check history.
-2. Build and test with network access:
-   - merchant: `dotnet build && dotnet test`, plus the EF pending-changes check
-   - engine branch: `go build/vet/test`
+2. Build and test the engine branch with network access: `go build/vet/test`. The merchant side passes (section 7).
 3. Merchant PR housekeeping: close draft PR #2 (it targets `lending`; the user doesn't want that merge). Optionally delete `feature/redemption-portal`; `redemption-engine` holds identical code.
 4. Decide whether to merge engine PR #10 into `main` (it carries the critical secret-logging fix). After deploying it, rotate every HMAC secret that ran on the old build and purge old logs.
 5. **Product decisions:**
@@ -390,6 +385,7 @@ If the user's engine runs `main`, SCB is an **unbound** client. Issuing works, b
    - **"Unknown" issuances have no reconciliation screen.** To check one manually, find it in the engine by `customer_ref` = issuance id.
 6. Add an `issuing_entity_id` field to the engine dashboard's HMAC client form.
 7. Remaining engine issues 3–9 in section 2.
+8. Confirm the secret provider for production (`HANDOFF.md` section 5): the encrypted store is in place. If a managed secret manager exists there, add an `IRewardSecretStore` for it.
 
 ## 10. Rules for whoever continues
 
