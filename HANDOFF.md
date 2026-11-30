@@ -1,6 +1,6 @@
 # HANDOFF — Multi-bank reward issuance (merchant dashboard)
 
-Last updated: 2026-11-29. Branch `feature/redemption-portal`, cut from `lending` at `640970a`. Not merged; `lending` and `main` are untouched.
+Last updated: 2026-11-30. Branch `redemption-engine`, cut from `lending` at `640970a`; it holds the work first pushed as `feature/redemption-portal` (identical code). Kept separate on purpose: **do not merge it into `lending`** (or `main`).
 
 Companion engine change: `fintara-net/redeemption-engine`, branch `feature/bank-scoped-hmac-clients` (cut from `main` at `44fc616`). Both are needed.
 
