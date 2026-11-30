@@ -2,7 +2,7 @@
 
 Complete context for another AI assistant or developer picking up this work. It covers three repositories and what has been done in each, where the code lives, how to run it locally, the current state, and what is left.
 
-Last updated: 2026-11-30, after task 2 (merchant → real engine `/redeem` verified end to end). The same file is kept as `HANDOFF-PLATFORM.md` on the merchant branch and `HANDOFF.md` on the engine branch. The task log is in section 11.
+Last updated: 2026-11-30, after task 3 (fixed: creating an issuing entity failed on older engine databases). The same file is kept as `HANDOFF-PLATFORM.md` on the merchant branch and `HANDOFF.md` on the engine branch. The task log is in section 11.
 
 ---
 
@@ -145,6 +145,7 @@ Pagination: `limit` (default 50, max 200) and `offset`. Errors: `{code, message}
 | 6 | Medium | Nonce store is in memory (lost on restart, not shared across replicas) | Open |
 | 7 | Medium | Rate limit is global and hard-coded at 100/s; `RATE_LIMIT`/`RATE_BURST` ignored | Open |
 | 8 | Medium | Real-looking secrets in `.env.example`; dashboard commits `.env` | Open |
+| 10 | **High** | On databases created before multi-product-type issuing entities (`83739ae`), **creating any issuing entity fails**: `null value in column "product_offered" … violates not-null constraint`. Entities created the old way also show no product types. | **Fixed** on branch `fix/issuing-entity-legacy-product-offered` (from `main`) and on `feature/bank-scoped-hmac-clients`. Not yet in `main`. See section 3a. |
 | 9 | Low | No `expires_at` in PATCH product; history pages only show 50 rows; Excel import skips token refresh; Dockerfile `EXPOSE 3001` vs `8080`; no CORS; stale dashboard README; almost no tests | Open |
 
 ---
@@ -171,6 +172,60 @@ Unbound clients (e.g. `spin-wheel-service`) behave exactly as before.
 The engine dashboard (`redemption-dashboard`) has **no UI field** for `issuing_entity_id` yet. Set it with the API.
 
 **Built and tested (2026-11-30)** with Go 1.25.14 (Ubuntu package `golang-1.25-go`): `go build ./...` and `go vet ./...` are clean, and `go test ./...` passes. That covers the 5 tests in `client_scope_test.go` and the logging tests. It also ran against PostgreSQL 16 for the end-to-end run in section 7.
+
+---
+
+## 3a. Fix: issuing entity creation on older engine databases (task 3)
+
+**Symptom (reported from the engine dashboard):**
+
+```
+issuing_entity_repos.go:72 ERROR: null value in column "product_offered" of relation "issuing_entity" violates not-null constraint (SQLSTATE 23502)
+POST /api/v1/issuing-entities → 500 "failed to create issuing entity"
+```
+
+**Cause:**
+- Before commit `83739ae` (6 Sep 2026), an issuing entity had one product type, in `issuing_entity.product_offered` (`bigint NOT NULL`).
+- `83739ae` moved product types to the `issuing_entity_product_types` join table and removed the field from the model.
+- GORM AutoMigrate adds tables and columns but never drops or relaxes old ones. Any database created before that commit keeps the NOT NULL column, and every insert from the current code leaves it empty. Databases created after it never had the column, so they aren't affected. That is why the end-to-end run in section 7 didn't hit it.
+- Second symptom of the same gap: entities created the old way show **no product types**, because their `product_offered` value was never copied into the join table.
+
+**Fix:** `persistence.UpgradeLegacyIssuingEntitySchema`, called from `cmd/api/main.go` right after AutoMigrate. When `issuing_entity.product_offered` exists:
+1. It copies `product_offered` into `issuing_entity_product_types`. This happens only for entities with no product types yet, so later edits are kept, and only when the product type still exists (not soft-deleted).
+2. It makes `product_offered` nullable. **The column and its values are kept** for reference; nothing is deleted.
+
+It runs in a transaction on every startup, is idempotent, and does nothing on a fresh database. When it copies rows it logs `issuing_entity legacy product types carried into issuing_entity_product_types {"rows": N}`.
+
+**Where:**
+- Branch `fix/issuing-entity-legacy-product-offered` (`646c0e8`), cut from `main`, so it can be merged on its own.
+- The same commit is cherry-picked onto `feature/bank-scoped-hmac-clients` (`e4df21c`).
+
+**How to apply it:**
+- Pull the branch you run and restart the engine; nothing else is needed.
+- **If you can't update yet:** run this once on the engine database. It is the same fix by hand:
+
+```sql
+BEGIN;
+INSERT INTO issuing_entity_product_types (issuing_entity_model_id, product_type_model_id)
+SELECT ie.id, ie.product_offered FROM issuing_entity ie
+JOIN product_types pt ON pt.id = ie.product_offered AND pt.deleted_at IS NULL
+WHERE ie.product_offered IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM issuing_entity_product_types j WHERE j.issuing_entity_model_id = ie.id)
+ON CONFLICT DO NOTHING;
+ALTER TABLE issuing_entity ALTER COLUMN product_offered DROP NOT NULL;
+COMMIT;
+```
+
+- Optionally, once you've confirmed nothing reads it, drop the column: `ALTER TABLE issuing_entity DROP COLUMN product_offered;`
+
+**Verified:**
+- **Reproduced first.** I built a database with the pre-`83739ae` engine and created a bank the old way. Current `main` then gave the exact reported error (500), and the old bank showed no product types.
+- **With the fix:** the fix branch and the feature branch each gave 201 on the same request, and the old bank got its product type back. A second startup changed nothing.
+- Every run used a freshly rebuilt legacy database, with no leftover engine process.
+- `go build ./...` and `go vet ./...` pass, and `go test ./...` passes on both branches.
+- New test `internal/infrastructure/persistence/legacy_schema_test.go` checks four things: the legacy insert fails before the upgrade; the backfill copies only entities with no product types; deleted product types are skipped; a second run does nothing. It needs `TEST_DATABASE_URL` pointing at a throwaway Postgres database and skips without it.
+
+**Not checked:** the redemption-dashboard UI itself (not cloned). The error you posted shows the dashboard's request was otherwise valid.
 
 ---
 
@@ -397,15 +452,16 @@ If the user's engine runs `main`, SCB is an **unbound** client. Issuing works, b
 
 1. Finish the SCB setup on the user's machine (section 8). The same flow already passed end to end here (section 7).
    - Then issue one **real** Khalti top-up with a small amount. Khalti itself has only been tested with a stand-in.
-2. Review and merge decisions: engine draft PR #10 (`feature/bank-scoped-hmac-clients`) now builds and passes tests. The merchant branch `redemption-engine` stays separate from `lending`.
-3. Merchant PR housekeeping: close draft PR #2 (it targets `lending`; the user doesn't want that merge). Optionally delete `feature/redemption-portal`; `redemption-engine` holds identical code.
-4. Decide whether to merge engine PR #10 into `main` (it carries the critical secret-logging fix). After deploying it, rotate every HMAC secret that ran on the old build and purge old logs.
-5. **Product decisions:**
+2. **Merge the engine fix into `main`:** branch `fix/issuing-entity-legacy-product-offered` (section 3a). No PR has been opened yet. Until it's merged, anyone running `main` on an older database can't create issuing entities.
+3. Review and merge decisions: engine draft PR #10 (`feature/bank-scoped-hmac-clients`) now builds and passes tests. The merchant branch `redemption-engine` stays separate from `lending`.
+4. Merchant PR housekeeping: close draft PR #2 (it targets `lending`; the user doesn't want that merge). Optionally delete `feature/redemption-portal`; `redemption-engine` holds identical code.
+5. Decide whether to merge engine PR #10 into `main` (it carries the critical secret-logging fix). After deploying it, rotate every HMAC secret that ran on the old build and purge old logs.
+6. **Product decisions:**
    - **Every bank user can issue.** There is no view-only bank role.
    - **"Unknown" issuances have no reconciliation screen.** To check one manually, find it in the engine by `customer_ref` = issuance id.
-6. Add an `issuing_entity_id` field to the engine dashboard's HMAC client form.
-7. Remaining engine issues 3–9 in section 2.
-8. Confirm the secret provider for production (`HANDOFF.md` section 5): the encrypted store is in place. If a managed secret manager exists there, add an `IRewardSecretStore` for it.
+7. Add an `issuing_entity_id` field to the engine dashboard's HMAC client form.
+8. Remaining engine issues 3–9 in section 2.
+9. Confirm the secret provider for production (`HANDOFF.md` section 5): the encrypted store is in place. If a managed secret manager exists there, add an `IRewardSecretStore` for it.
 
 ## 10. Rules for whoever continues
 
@@ -422,4 +478,4 @@ If the user's engine runs `main`, SCB is an **unbound** client. Issuing works, b
 | --- | --- | --- | --- | --- |
 | 1 | 2026-11-30 | Bank engine secrets entered in the dashboard instead of `RewardEngine:Secrets:*` configuration | Done. The secret is AES-256-GCM encrypted in `RewardEngineSecrets`, with the key outside the database. There is a replace-secret flow, and legacy configuration references still work. | merchant `5496637` |
 | 2 | 2026-11-30 | Confirm the merchant dashboard redeems through the Go engine's `POST /api/v1/redeem` | Done. The engine branch was built and tested; contract checked; 16/16 end-to-end checks passed against the real engine; browser run of set-up and issuing. No code change was needed. | handoff updates only |
-
+| 3 | 2026-11-30 | Fix: creating an issuing entity failed with `product_offered` NOT NULL | Done. The engine now upgrades older databases at startup (copies the old product type into the join table and makes the column nullable). Reproduced and verified before/after; new Postgres test. | engine `646c0e8` (fix branch from `main`), `e4df21c` (feature branch) |
