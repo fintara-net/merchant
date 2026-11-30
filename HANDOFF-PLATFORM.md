@@ -2,7 +2,7 @@
 
 Complete context for another AI assistant or developer picking up this work. It covers three repositories and what has been done in each, where the code lives, how to run it locally, the current state, and what is left.
 
-Last updated: 2026-11-30 (bank secrets are now entered in the dashboard; details in `HANDOFF.md` section 5).
+Last updated: 2026-11-30, after task 2 (merchant → real engine `/redeem` verified end to end). The same file is kept as `HANDOFF-PLATFORM.md` on the merchant branch and `HANDOFF.md` on the engine branch. The task log is in section 11.
 
 ---
 
@@ -16,13 +16,13 @@ New work lets **bank users issue rewards from the merchant dashboard**. The requ
 
 `React → .NET backend → HMAC-signed POST /api/v1/redeem → engine`
 
-Each bank uses its own engine client and secret, and the secret is held only in server config.
+Each bank uses its own engine client and secret. The Super Admin enters the secret in the merchant dashboard; the server stores it encrypted.
 
 The new code is on:
 - merchant branch **`redemption-engine`** (not to be merged into `lending`)
 - engine branch **`feature/bank-scoped-hmac-clients`** (draft PR #10)
 
-**Partly verified:** see section 7.
+**Verified end to end** against the real Go engine, with Khalti replaced by a local stand-in (section 7). Still open: a run against real Khalti, and the product decisions in section 9.
 
 **Current blocker for the user:** SCB's rewards set-up in the merchant dashboard was misconfigured. The fix is in section 8.
 
@@ -32,9 +32,9 @@ The new code is on:
 
 | Repo | Role | Stack | Branches that matter |
 | --- | --- | --- | --- |
-| `fintara-net/redeemption-engine` (double "e") | Redemption backend | Go 1.25, Gin, GORM, PostgreSQL, zap | `main` @ `44fc616` (live code). `feature/bank-scoped-hmac-clients` @ `d94361b`: new work, **draft PR #10**, not compiled. |
+| `fintara-net/redeemption-engine` (double "e") | Redemption backend | Go 1.25, Gin, GORM, PostgreSQL, zap | `main` @ `44fc616` (live code). `feature/bank-scoped-hmac-clients`: new work, **draft PR #10**. It builds, vets and passes its tests with Go 1.25, and was run end to end with the merchant backend. |
 | `fintara-net/redemption-dashboard` | Engine admin UI ("Redemption Ledger") | React 19, Vite 8, Tailwind 4 | `main` @ `4df5471`. Includes `docs/TECHNICAL_DOCUMENTATION.md` (PR #3, merged). |
-| `fintara-net/merchant` | Merchant/bank dashboard, with existing Digital Lending | React 19 + TanStack Router/Query, zod, Tailwind; .NET 10 (Clean Architecture: Domain, Application, Infrastructure, WebApi), EF Core + PostgreSQL | `lending` @ `640970a`: untouched. **`redemption-engine` @ `da2a0cf`: all reward-issuing work; the user wants it kept separate, not merged into `lending`.** `feature/redemption-portal` @ `9c22611`: same code, older; draft PR #2 targets `lending` and should probably be closed. `main` and `merchant` are not involved. |
+| `fintara-net/merchant` | Merchant/bank dashboard, with existing Digital Lending | React 19 + TanStack Router/Query, zod, Tailwind; .NET 10 (Clean Architecture: Domain, Application, Infrastructure, WebApi), EF Core + PostgreSQL | `lending` @ `640970a`: untouched. **`redemption-engine` @ `5496637` or later: all reward-issuing work; the user wants it kept separate, not merged into `lending`.** `feature/redemption-portal` @ `9c22611`: same code, older; draft PR #2 targets `lending` and should probably be closed. `main` and `merchant` are not involved. |
 
 Docs in the repos:
 - Engine branch: `HANDOFF.md`, `docs/TECHNICAL_DOCUMENTATION.md`
@@ -170,11 +170,7 @@ Unbound clients (e.g. `spin-wheel-service`) behave exactly as before.
 
 The engine dashboard (`redemption-dashboard`) has **no UI field** for `issuing_entity_id` yet. Set it with the API.
 
-**Not compiled.** `proxy.golang.org` was blocked, so only `gofmt -e` was run. First run:
-
-```bash
-go build ./... && go vet ./... && go test ./...
-```
+**Built and tested (2026-11-30)** with Go 1.25.14 (Ubuntu package `golang-1.25-go`): `go build ./...` and `go vet ./...` are clean, and `go test ./...` passes. That covers the 5 tests in `client_scope_test.go` and the logging tests. It also ran against PostgreSQL 16 for the end-to-end run in section 7.
 
 ---
 
@@ -329,16 +325,39 @@ In Rewards set-up, turn on **Replace the saved secret**, paste the new one and s
 
 ## 7. Verification status (be honest about this)
 
-On 2026-11-30 NuGet was reachable and the .NET 10 SDK was installed from Ubuntu's packages. The Go module proxy was not tried.
+On 2026-11-30 NuGet and the Go module proxy were both reachable. The .NET 10 SDK and Go 1.25 were installed from Ubuntu's packages.
 
 | Area | Status |
 | --- | --- |
 | Merchant frontend | **Verified:** build, typecheck, lint, prettier; vitest 132/132 |
 | Merchant full .NET solution | **Verified:** `dotnet build`; `dotnet test` 311/311; `dotnet ef migrations has-pending-model-changes` reports no changes |
-| Merchant migrations on PostgreSQL 16 | **Verified:** applied at startup on an empty database |
-| Merchant set-up endpoints, plus issuing through a stand-in engine that checks the HMAC | **Verified** (`HANDOFF.md` section 7) |
-| Engine branch | **Not compiled;** syntax-checked only. Tests not run. |
-| End to end with the real engine | **Not yet confirmed** |
+| Engine branch | **Verified:** `go build`, `go vet` and `go test ./...` pass |
+| Migrations on PostgreSQL 16 | **Verified** for both apps, applied at startup on empty databases |
+| **Merchant → real engine `/api/v1/redeem`** | **Verified, 16/16 checks** (below). Khalti was a local stand-in. |
+| Merchant React UI in a browser (Chromium, Playwright) | **Verified:** the Super Admin opened Rewards set-up (Configured status, replace-secret field); a bank user issued a pooled voucher on Issue reward through the real engine and saw the code; history listed it; no page errors |
+| Real Khalti top-up | **Not run** (no Khalti credentials here) |
+
+### End-to-end run (task 2)
+
+The setup was the real engine binary (`go run ./cmd/api`) and the real merchant API, each on its own PostgreSQL database, plus a Khalti stand-in on `KHALTI_BASE_URL`.
+
+1. Engine admin API: two issuing entities (Smoke Bank and Other Bank); products `SMOKE-TOPUP-100` (payout), `SMOKE-FOOD-POOL` (pool head with 2 vouchers), and `OTHER-TOPUP-100` (Other Bank's); and HMAC client `merchant-smoke` bound to Smoke Bank.
+2. Merchant dashboard API as the Super Admin: created the bank and saved client ID + secret + rewards, with no restart. `OTHER-TOPUP-100` was put in the list on purpose, to check that the engine refuses it.
+3. Issued as a bank user through `POST /rewards/issuances`.
+
+| Check | Result |
+| --- | --- |
+| Khalti top-up through `/redeem` | Succeeded; the engine returned its request and transaction ids; the stand-in Khalti received number and amount 100 |
+| Pooled voucher | Succeeded; voucher code returned and shown to the bank user |
+| Other issuer's product | Failed with the engine's `product not available for this client`. Nothing was paid. |
+| Khalti rejects the number | Recorded as failed: `payment failed: Invalid mobile number` |
+| Same idempotency key sent twice | One engine request; same issuance returned |
+| Secret rotated in the engine, old one still in the merchant | Engine 401 → "didn't accept this bank's credentials. Nothing was issued." |
+| New secret pasted into Rewards set-up | Issuing works again on the next request, with no restart |
+| Engine records | `transaction_requests`: `source = merchant-smoke`, `issuing_entity_id` = Smoke Bank, `delivery_channel = merchant-dashboard`, `customer_ref` = merchant issuance id, `STAT0000`. Ledger rows carry Smoke Bank's issuing entity; Other Bank has no successful rows. |
+| Secrets | Neither secret appears in the merchant DB dump, merchant logs, or engine logs |
+
+**Contract check (code review, both sides):** the canonical string is `client_id + timestamp + nonce + METHOD + path + hex(sha256(body))`. The signature is lowercase hex HMAC-SHA256 and the timestamp is Unix seconds within ±5 minutes. Field names are `product_code`, `recipient_number`, `delivery_channel` and `customer_ref`. Success is HTTP 201 with a bare `RedeemResponse` (no wrapper); `STAT0002` also comes back with 201. Errors are `{code, message}`. The merchant client matches all of this; no code change was needed.
 
 ---
 
@@ -376,8 +395,9 @@ If the user's engine runs `main`, SCB is an **unbound** client. Issuing works, b
 
 ## 9. Open items / next steps
 
-1. Finish the SCB setup (section 8) and do an end-to-end test: issue a Khalti top-up and a pooled voucher as an SCB user, then check history.
-2. Build and test the engine branch with network access: `go build/vet/test`. The merchant side passes (section 7).
+1. Finish the SCB setup on the user's machine (section 8). The same flow already passed end to end here (section 7).
+   - Then issue one **real** Khalti top-up with a small amount. Khalti itself has only been tested with a stand-in.
+2. Review and merge decisions: engine draft PR #10 (`feature/bank-scoped-hmac-clients`) now builds and passes tests. The merchant branch `redemption-engine` stays separate from `lending`.
 3. Merchant PR housekeeping: close draft PR #2 (it targets `lending`; the user doesn't want that merge). Optionally delete `feature/redemption-portal`; `redemption-engine` holds identical code.
 4. Decide whether to merge engine PR #10 into `main` (it carries the critical secret-logging fix). After deploying it, rotate every HMAC secret that ran on the old build and purge old logs.
 5. **Product decisions:**
@@ -395,3 +415,11 @@ If the user's engine runs `main`, SCB is an **unbound** client. Issuing works, b
 - Never auto-retry an engine redeem call.
 - Every redemption path must write a TransactionRequest and a Transaction, on success and failure.
 - After each change, update this file's sections 7–9.
+
+## 11. Task log (a handoff is written after each task)
+
+| # | Date | Task | Outcome | Commits |
+| --- | --- | --- | --- | --- |
+| 1 | 2026-11-30 | Bank engine secrets entered in the dashboard instead of `RewardEngine:Secrets:*` configuration | Done. The secret is AES-256-GCM encrypted in `RewardEngineSecrets`, with the key outside the database. There is a replace-secret flow, and legacy configuration references still work. | merchant `5496637` |
+| 2 | 2026-11-30 | Confirm the merchant dashboard redeems through the Go engine's `POST /api/v1/redeem` | Done. The engine branch was built and tested; contract checked; 16/16 end-to-end checks passed against the real engine; browser run of set-up and issuing. No code change was needed. | handoff updates only |
+

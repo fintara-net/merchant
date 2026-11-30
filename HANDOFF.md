@@ -1,6 +1,6 @@
 # HANDOFF — Multi-bank reward issuance (merchant dashboard)
 
-Last updated: 2026-11-30 (dashboard-managed bank secrets added; see section 5). Branch `redemption-engine`, cut from `lending` at `640970a`; it holds the work first pushed as `feature/redemption-portal` (identical code). Kept separate on purpose: **do not merge it into `lending`** (or `main`).
+Last updated: 2026-11-30: dashboard-managed bank secrets (section 5), then verified end to end against the real Go engine (section 7). The overall context and task log are in `HANDOFF-PLATFORM.md`. Branch `redemption-engine`, cut from `lending` at `640970a`; it holds the work first pushed as `feature/redemption-portal` (identical code). Kept separate on purpose: **do not merge it into `lending`** (or `main`).
 
 Companion engine change: `fintara-net/redeemption-engine`, branch `feature/bank-scoped-hmac-clients` (cut from `main` at `44fc616`). Both are needed.
 
@@ -31,8 +31,8 @@ On 2026-11-30 the .NET 10 SDK (Ubuntu package `dotnet-sdk-10.0`, 10.0.115), NuGe
 | Super Admin set-up endpoints, on the running API | **Verified** | `curl` against the running API (section 7): first set-up, an edit without a secret, replacing the secret, a secret pasted as the client ID. |
 | Issuance end to end (merchant API → fake engine) | **Verified with a stand-in engine** | A Python stand-in checked `X-Signature` exactly as the engine's HMACAuth does. It accepted the request signed with the replaced secret. After the stored secret was deleted, issuing was refused with no engine call. |
 | Frontend | **Verified** | `npm run typecheck`, `npm run lint` (0 problems), `prettier --check .`, `vitest run` (**132 / 132**, 21 files), `npm run build` |
-| Real redemption engine (Go) | **Not run** | No Go toolchain was set up; the engine branch is unchanged by this work |
-| Browser check of the new panel | **Not done** | The form was tested with Testing Library only, not opened in a browser |
+| Real redemption engine (Go), branch `feature/bank-scoped-hmac-clients` | **Verified** | Go 1.25: `go build`, `go vet`, `go test ./...` pass. Run end to end with this backend: **16/16 checks**. Covered: Khalti top-up (through a Khalti stand-in), pooled voucher, another issuer's product refused, idempotency, secret rotation, records on both sides, and no secret in DBs or logs. See `HANDOFF-PLATFORM.md` section 7. |
+| Browser check (Chromium via Playwright) | **Verified** | Super Admin's Rewards set-up shows Configured and the replace-secret field. A bank user issued a pooled voucher from Issue reward through the real engine and saw the code; Reward history listed it; no page errors. |
 
 ## 3. Files and endpoints changed
 
@@ -248,7 +248,9 @@ All run on 2026-11-30 in this session.
 | Running API on PostgreSQL 16 + `curl` | First set-up without a secret → 400 on `secret`. A 64-hex client ID → 400. Set-up with a secret → 200, `secretSource: "stored"`. An edit without a secret keeps the reference. Replacing it → a new reference, and the old row is deleted. |
 | Leak check on the running API | Both test secrets were searched for in every API response, a full `pg_dump --data-only`, the Serilog file log and console output: **0 matches**. |
 | Issuance through a fake engine checking HMAC | Signed with the replaced secret → `signature_valid=True`, issuance `succeeded`. After the stored secret was deleted → 503 "set-up is incomplete", no request to the engine, and the panel shows `secretAvailable: false`. |
-| Engine `go test` | Not run (no Go toolchain set up) |
+| Engine `go build`, `go vet`, `go test ./...` | Pass (Go 1.25.14) |
+| Merchant → real engine end to end | 16/16 checks pass (`HANDOFF-PLATFORM.md` section 7) |
+| Browser run of set-up and issuing | Passes; no page errors |
 
 New backend tests (`Rewards/RewardServiceTests.cs`, `Rewards/RewardSecretStoreTests.cs`) map to the requirements as follows:
 
@@ -265,15 +267,15 @@ The existing issuance, idempotency, permission, signature and engine-client test
 
 ## 8. Unresolved questions, risks and blockers
 
-1. **Engine side still unverified here.** The merchant backend now builds, passes its tests and has run on PostgreSQL. The Go engine changes have not been compiled or tested, and nothing has run against the real engine.
+1. **Real Khalti not exercised.** Everything up to Khalti was run against the real engine; Khalti itself was a local stand-in. Issue one small real top-up before go-live.
 2. **All bank users can issue.** The Bank role is a single locked role with View + Issue. If some bank staff should only view history, a bank viewer role (or making bank roles editable) is needed. Decide before go-live.
 3. **Unknown outcomes need manual reconciliation.** There is no screen to resolve an `Unknown` issuance. Find it in the engine by `customer_ref` = the issuance id (the engine's transaction-request list shows `customer_ref`). Then fix the record in the database, or add an admin "mark as" action later.
 4. **Engine idempotency is still per-nonce only.** The dashboard's keys stop double issuing through the dashboard. Another integration retrying with a new nonce could still pay twice; that is engine-wide, not part of this change.
 5. **The engine nonce store is in memory**, which matters with several engine replicas. This is pre-existing.
 6. **Voucher codes are stored and shown** to the issuing bank, so they can be handed to the customer. They are sensitive: they are visible only to the same bank and the super admin.
 7. **Issuing-entity mapping is assumed.** A bank in the dashboard corresponds to one engine issuing entity, and its reward products carry that issuing entity. Confirm the engine data is set up this way.
-8. **Live engine compatibility is unconfirmed.** The engine's `/redeem` contract was read from its code at `44fc616`. It was not exercised against a running engine.
-9. **No visual check.** The new pages, including the secret fields of the set-up panel, were not opened in a browser.
+8. **Live engine compatibility:** confirmed against the engine branch `feature/bank-scoped-hmac-clients`. Against engine `main`, clients can't be bound to a bank, so isolation would rest on the merchant side alone.
+9. **Visual check:** done on desktop width only (1280 px). Not checked on phone width.
 10. **Secret provider decision.** The encrypted database store (section 5) was chosen because no managed secret manager appears in the repository. If production has one, confirm which, and an `IRewardSecretStore` implementation for it can replace the encrypted store.
 11. **Encryption key custody.** Anyone with both a database copy and `RewardEngine:SecretEncryptionKey` can read all bank secrets. Keep the key out of database backups and back it up separately. Losing it means re-entering every bank's secret.
 12. **Key rotation is gradual.** Secrets are re-encrypted with a new key only when they are replaced. There is no bulk re-encrypt command.
