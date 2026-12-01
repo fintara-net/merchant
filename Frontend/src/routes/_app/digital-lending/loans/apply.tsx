@@ -352,6 +352,24 @@ function ApplyForm({
                     <p className="font-semibold tabular-nums">{rs(product.mrpPaisa)}</p>
                   </div>
                 </div>
+                {/* What the bank finances and what the store collects, highlighted as in the
+                  payment plan (after any discount, for the chosen number of EMIs) */}
+                {plan && (
+                  <dl className="grid gap-2 sm:grid-cols-2">
+                    <div className="rounded-md border border-border px-3 py-2 text-highlight-ink">
+                      <dt className="text-xs">
+                        EMI Loan Amount ({pct(product.financeBps)} Financed)
+                      </dt>
+                      <dd className="font-bold tabular-nums">{rs(plan.loanPaisa)}</dd>
+                    </div>
+                    <div className="rounded-md bg-highlight px-3 py-2 text-highlight-ink">
+                      <dt className="text-xs">
+                        Minimum Down Payment ({pct(10_000 - product.financeBps)})
+                      </dt>
+                      <dd className="font-bold tabular-nums">{rs(plan.downPaymentPaisa)}</dd>
+                    </div>
+                  </dl>
+                )}
                 {product.specs && product.specs.length > 0 && (
                   <ul aria-label="Key specs" className="flex flex-wrap gap-1.5 lg:hidden">
                     {product.specs.map((spec) => (
