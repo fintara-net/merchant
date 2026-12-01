@@ -294,9 +294,18 @@ export interface LoanStats {
   bookedSalesPaisa: number
 }
 
+/** Booked loans the bank hasn't settled to the store yet */
+export interface SettlementDue {
+  count: number
+  loanPaisa: number
+  settlementPaisa: number
+  /** When the oldest of them was booked, or null when none are due */
+  oldestBookedAt: string | null
+}
+
 export interface LoanSummary {
   today: LoanStats
-  last30Days: LoanStats
+  settlementDue: SettlementDue
   recent: ApplicationListItem[]
 }
 

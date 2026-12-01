@@ -738,9 +738,16 @@ export interface ApplicationFilters {
   productId?: string
   tenure?: number
   bankId?: string
+  /** Started on or after this day, YYYY-MM-DD in Nepal Time */
+  from?: string
+  /** Started on or before this day, YYYY-MM-DD in Nepal Time */
+  to?: string
   page?: number
   pageSize?: number
 }
+
+/** Midnight at the start of a YYYY-MM-DD day in Nepal Time */
+const nepalDayStart = (day: string) => Date.parse(`${day}T00:00:00+05:45`)
 
 export const sampleLos = {
   catalog: (): Promise<Catalog> =>
@@ -1057,6 +1064,13 @@ export const sampleLos = {
           )
         })
         .filter((r) => {
+          const started = Date.parse(r.app.createdAt)
+          return (
+            (!params.from || started >= nepalDayStart(params.from)) &&
+            (!params.to || started < nepalDayStart(params.to) + DAY)
+          )
+        })
+        .filter((r) => {
           if (!q) return true
           const { app } = r
           return [
@@ -1167,9 +1181,23 @@ export const sampleLos = {
   summary: (): Promise<LoanSummary> =>
     respond(() => {
       const now = clock()
+      for (const r of records.values()) advance(r)
+      // Booked, and the bank hasn't settled it to the store yet
+      const due = [...records.values()].filter((r) => r.app.stage === 'BOOKED' && !r.app.settlement)
+      const bookedTimes = due.map((r) => r.app.booking?.bookedAt).filter((t) => t != null)
       return {
         today: statsSince(startOfNepalDay(now)),
-        last30Days: statsSince(startOfNepalDay(now) - 29 * DAY),
+        settlementDue: {
+          count: due.length,
+          loanPaisa: due.reduce((sum, r) => sum + r.app.plan.loanPaisa, 0),
+          settlementPaisa: due.reduce(
+            (sum, r) =>
+              sum +
+              settlementOf(r.app.plan.loanPaisa, r.app.downPayment?.qrPaisa ?? 0).settlementPaisa,
+            0,
+          ),
+          oldestBookedAt: bookedTimes.length > 0 ? bookedTimes.sort()[0]! : null,
+        },
         recent: [...records.values()]
           .filter((r) => isListedStatus(statusOf(r.app)))
           .sort(newestFirst)

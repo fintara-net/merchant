@@ -8,6 +8,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Pagination } from '@/components/ui/pagination'
 import { SearchInput } from '@/components/ui/search-input'
 import { Skeleton, SkeletonRows } from '@/components/ui/skeleton'
+import { Input } from '@/components/ui/input'
 import { EmptyState, Table, TBody, Td, Th, THead } from '@/components/ui/table'
 import {
   applicationsQueryOptions,
@@ -24,15 +25,19 @@ import {
   rs,
   type ApplicationListItem,
   type LoanStats,
+  type SettlementDue,
 } from '@/features/loans'
 import { Can, PERMISSIONS, usePermissions } from '@/features/permissions'
-import { formatMoney } from '@/features/transactions'
+import { formatMoney, formatTransactionDate } from '@/features/transactions'
 import { cn } from '@/lib/utils'
 
 const PAGE_SIZES = [10, 20, 50] as const
 
 /** The EMI counts the banks offer, for the "Number of EMIs" filter */
 const TENURES = [3, 6, 9, 12, 18] as const
+
+/** A day as the date picker gives it */
+const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 const searchSchema = z.object({
   q: z.string().optional().catch(undefined),
@@ -42,6 +47,9 @@ const searchSchema = z.object({
   productId: z.string().optional().catch(undefined),
   tenure: z.number().int().positive().optional().catch(undefined),
   bankId: z.string().optional().catch(undefined),
+  /** Started from / to these days (YYYY-MM-DD) */
+  from: z.string().regex(DAY).optional().catch(undefined),
+  to: z.string().regex(DAY).optional().catch(undefined),
   page: z.number().int().min(1).optional().catch(undefined),
   pageSize: z
     .number()
@@ -95,7 +103,7 @@ function ReportsPage() {
   )
 }
 
-// --- Today and the last 30 days ------------------------------------------------------------------
+// --- Today and settlement due -------------------------------------------------------------------
 
 function Summary() {
   const { data, isError, refetch } = useQuery(loanSummaryQueryOptions)
@@ -118,35 +126,91 @@ function Summary() {
   }
 
   return (
-    <div className="mb-4 grid gap-4 xl:grid-cols-2">
+    <div className="mb-4 flex flex-col gap-4">
       <StatsPanel title="Today" stats={data?.today} />
-      <StatsPanel title="Last 30 Days" stats={data?.last30Days} />
+      <SettlementDuePanel due={data?.settlementDue} />
     </div>
   )
 }
 
-function StatsPanel({ title, stats }: { title: string; stats: LoanStats | undefined }) {
-  const items: { label: string; value: string | undefined; highlight?: boolean; wide?: boolean }[] =
-    [
-      { label: 'Applications Started', value: stats && COUNT.format(stats.started) },
-      { label: 'In Progress', value: stats && COUNT.format(stats.inProgress) },
-      { label: 'Loans Approved', value: stats && COUNT.format(stats.booked), highlight: true },
-      {
-        label: 'Not Eligible / Cancelled',
-        value: stats && `${COUNT.format(stats.rejected)} / ${COUNT.format(stats.cancelled)}`,
-      },
-      {
-        label: 'EMI Sales',
-        value: stats && rs(stats.bookedSalesPaisa),
-        highlight: true,
-        wide: true,
-      },
-    ]
+interface Figure {
+  label: string
+  value: string | undefined
+  highlight?: boolean
+  wide?: boolean
+}
 
+function StatsPanel({ title, stats }: { title: string; stats: LoanStats | undefined }) {
+  const items: Figure[] = [
+    { label: 'Applications Started', value: stats && COUNT.format(stats.started) },
+    { label: 'In Progress', value: stats && COUNT.format(stats.inProgress) },
+    { label: 'Loans Approved', value: stats && COUNT.format(stats.booked), highlight: true },
+    {
+      label: 'Not Eligible / Cancelled',
+      value: stats && `${COUNT.format(stats.rejected)} / ${COUNT.format(stats.cancelled)}`,
+    },
+    {
+      label: 'EMI Sales',
+      value: stats && rs(stats.bookedSalesPaisa),
+      highlight: true,
+      wide: true,
+    },
+  ]
+  return <FiguresPanel title={title} items={items} columns="lg:grid-cols-5" />
+}
+
+/** Booked loans the bank hasn't settled to the store yet */
+function SettlementDuePanel({ due }: { due: SettlementDue | undefined }) {
+  const items: Figure[] = [
+    { label: 'Loans Awaiting Settlement', value: due && COUNT.format(due.count) },
+    { label: 'EMI Loan Amount', value: due && rs(due.loanPaisa) },
+    {
+      label: 'Oldest Booked',
+      value: due && (due.oldestBookedAt ? formatTransactionDate(due.oldestBookedAt) : '–'),
+    },
+    {
+      label: 'Settlement Amount Due',
+      value: due && rs(due.settlementPaisa),
+      highlight: true,
+      wide: true,
+    },
+  ]
+  return (
+    <FiguresPanel
+      title="Settlement Due"
+      items={items}
+      columns="lg:grid-cols-4"
+      action={
+        <Link
+          to="/digital-lending/settlements"
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+        >
+          View settlements
+        </Link>
+      }
+    />
+  )
+}
+
+function FiguresPanel({
+  title,
+  items,
+  columns,
+  action,
+}: {
+  title: string
+  items: Figure[]
+  /** The columns on wide screens, e.g. "lg:grid-cols-5" */
+  columns: string
+  action?: ReactNode
+}) {
   return (
     <section className="rounded-lg border border-border bg-surface px-4 pt-4 pb-4 sm:px-5">
-      <h2 className="mb-3 text-base font-semibold">{title}</h2>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-base font-semibold">{title}</h2>
+        {action}
+      </div>
+      <dl className={cn('grid grid-cols-2 gap-3 sm:grid-cols-3', columns)}>
         {items.map((item) => (
           <div
             key={item.label}
@@ -187,6 +251,8 @@ function AllApplications() {
       productId: search.productId,
       tenure: search.tenure,
       bankId: search.bankId,
+      from: search.from,
+      to: search.to,
       page,
       pageSize,
     }),
@@ -206,6 +272,11 @@ function AllApplications() {
   const banks = [...(bankList ?? [])].sort((a, b) => byName(a.name, b.name))
   // How many there are with no search or filter, for "X of Y applications"
   const { data: everything } = useQuery(applicationsQueryOptions({ page: 1, pageSize: 1 }))
+
+  // Today in Nepal Time, the latest day the date filter offers
+  const [today] = useState(() =>
+    new Date(Date.now() + (5 * 60 + 45) * 60_000).toISOString().slice(0, 10),
+  )
 
   const update = (patch: Partial<ReportSearch>) =>
     void navigate({ search: (prev) => ({ ...prev, page: undefined, ...patch }), replace: true })
@@ -229,7 +300,9 @@ function AllApplications() {
     search.brand ||
     search.productId ||
     search.tenure ||
-    search.bankId,
+    search.bankId ||
+    search.from ||
+    search.to,
   )
   const clearFilters = () => {
     setText('')
@@ -272,7 +345,26 @@ function AllApplications() {
         </div>
       </div>
 
-      <div className="grid gap-3 border-b border-rule px-4 py-3 sm:grid-cols-3 sm:px-5 xl:grid-cols-6">
+      <div className="grid gap-3 border-b border-rule px-4 py-3 sm:grid-cols-2 sm:px-5 lg:grid-cols-4">
+        <Filter id="filter-from" label="From">
+          <Input
+            id="filter-from"
+            type="date"
+            value={search.from ?? ''}
+            max={search.to ?? today}
+            onChange={(e) => update({ from: e.target.value || undefined })}
+          />
+        </Filter>
+        <Filter id="filter-to" label="To">
+          <Input
+            id="filter-to"
+            type="date"
+            value={search.to ?? ''}
+            min={search.from}
+            max={today}
+            onChange={(e) => update({ to: e.target.value || undefined })}
+          />
+        </Filter>
         <Filter id="filter-status" label="Status">
           <SearchSelect
             id="filter-status"
