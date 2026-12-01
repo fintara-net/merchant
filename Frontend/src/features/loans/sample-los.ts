@@ -238,6 +238,47 @@ const STORE = { id: DEMO_MERCHANT.id, code: DEMO_MERCHANT.code, name: DEMO_MERCH
 const deviceLabelOf = (p: Product): DeviceLabel =>
   p.categorySlug === 'mobiles' ? 'IMEI Number' : 'Serial Number'
 
+// --- Products: the store adds, edits and deletes them ------------------------------------------
+
+/** What the store fills in to add or edit a product */
+export interface ProductInput {
+  name: string
+  brand: string
+  categorySlug: string
+  mrpPaisa: number
+  model?: string
+  specs?: string[]
+}
+
+/** The seeded catalog, so "start again" brings it back */
+const SEED_PRODUCTS = structuredClone(PRODUCTS)
+let nextProductNo = 1
+
+/** Checks the input the way the LOS API would (field errors in `fields`), then builds the product */
+function productFrom(id: string, input: ProductInput): Product {
+  const name = input.name.trim()
+  const brand = input.brand.trim()
+  const model = input.model?.trim() ?? ''
+  const specs = (input.specs ?? []).map((s) => s.trim()).filter(Boolean)
+  const fields: Record<string, string> = {}
+  if (!name) fields.name = 'Enter the product name.'
+  else if (PRODUCTS.some((p) => p.id !== id && p.name.toLowerCase() === name.toLowerCase())) {
+    fields.name = 'A product with this name already exists.'
+  }
+  if (!brand) fields.brand = 'Enter the brand.'
+  if (!CATEGORIES.some((c) => c.slug === input.categorySlug)) {
+    fields.categorySlug = 'Choose a category.'
+  }
+  if (!Number.isInteger(input.mrpPaisa / 100) || input.mrpPaisa <= 0) {
+    fields.mrpPaisa = 'Enter the MRP in whole rupees.'
+  }
+  if (Object.keys(fields).length > 0) {
+    throw new LosError(422, 'Check the highlighted fields.', 'VALIDATION', fields)
+  }
+  const p = product(id, name, brand, input.categorySlug, input.mrpPaisa / 100, model, specs)
+  return { ...p, model: model || undefined, specs: specs.length > 0 ? specs : undefined }
+}
+
 const CONSENT =
   'I apply for a 0% EMI loan from the bank named above for this purchase, agree to its terms, ' +
   'and allow the monthly installments to be debited from my account.'
@@ -654,6 +695,8 @@ function sampleImei(n: number) {
 
 /** For tests and "start again": a fresh set of sample applications */
 export function resetSampleLos() {
+  PRODUCTS.splice(0, PRODUCTS.length, ...structuredClone(SEED_PRODUCTS))
+  nextProductNo = 1
   seed()
 }
 
@@ -760,6 +803,37 @@ export const sampleLos = {
         rules: RULES,
       }),
     ),
+
+  createProduct: (input: ProductInput): Promise<Product> =>
+    respond(() => {
+      const p = productFrom(`p-${nextProductNo}`, input)
+      nextProductNo += 1
+      PRODUCTS.push(p)
+      return structuredClone(p)
+    }),
+
+  updateProduct: (id: string, input: ProductInput): Promise<Product> =>
+    respond(() => {
+      const i = PRODUCTS.findIndex((p) => p.id === id)
+      if (i < 0) throw new LosError(404, 'This product doesn’t exist.', 'NOT_FOUND')
+      const p = productFrom(id, input)
+      PRODUCTS[i] = p
+      return structuredClone(p)
+    }),
+
+  deleteProduct: (id: string): Promise<void> =>
+    respond(() => {
+      const i = PRODUCTS.findIndex((p) => p.id === id)
+      if (i < 0) throw new LosError(404, 'This product doesn’t exist.', 'NOT_FOUND')
+      if ([...records.values()].some((r) => r.app.product.id === id)) {
+        throw new LosError(
+          409,
+          'This product has loan applications, so it can’t be deleted.',
+          'PRODUCT_IN_USE',
+        )
+      }
+      PRODUCTS.splice(i, 1)
+    }),
 
   quote: (productId: string, tenure: number): Promise<Quote> =>
     respond(() => {
