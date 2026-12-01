@@ -10,7 +10,9 @@ import { Segmented } from '@/components/ui/segmented'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/ui/table'
 import {
+  downloadSettlementsExcel,
   emiSalesQueryOptions,
+  ExcelExportButton,
   LENDING_SETTLEMENT_RANGES,
   lendingBanksQueryOptions,
   LoanSettlementsTable,
@@ -185,6 +187,14 @@ function LoanSettlementsPage() {
             ))}
           </Select>
         </>
+      }
+      actions={
+        <ExcelExportButton
+          empty={total === 0}
+          onExport={() =>
+            downloadSettlementsExcel({ range, bank: search.bank, state: search.state })
+          }
+        />
       }
       flush
     >

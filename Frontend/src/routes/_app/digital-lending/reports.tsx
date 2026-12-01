@@ -15,6 +15,8 @@ import {
   ApplicationDetailsSheet,
   BankBadge,
   catalogQueryOptions,
+  downloadApplicationsExcel,
+  ExcelExportButton,
   lendingBanksQueryOptions,
   LISTED_LOAN_STATUSES,
   LOAN_STATUS_LABELS,
@@ -335,6 +337,22 @@ function AllApplications() {
               Clear filters
             </Button>
           )}
+          <ExcelExportButton
+            empty={total === 0}
+            onExport={() =>
+              downloadApplicationsExcel({
+                q: search.q,
+                status: search.status,
+                category: search.category,
+                brand: search.brand,
+                productId: search.productId,
+                tenure: search.tenure,
+                bankId: search.bankId,
+                from: search.from,
+                to: search.to,
+              })
+            }
+          />
           <SearchInput
             value={text}
             onChange={setText}

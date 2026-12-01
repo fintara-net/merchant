@@ -25,6 +25,8 @@ export {
 } from './api'
 export { LosError, planFor, type ApplicationFilters } from './sample-los'
 export { LoanSettlementsTable } from './components/loan-settlements-table'
+export { ExcelExportButton } from './components/excel-export-button'
+export { downloadApplicationsExcel, downloadSettlementsExcel } from './excel'
 export { DocumentField } from './components/document-field'
 export { LoanStatusBadge } from './components/loan-status-badge'
 export { ApplicationSteps } from './components/application-steps'
