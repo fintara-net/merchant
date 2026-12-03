@@ -26,11 +26,11 @@ const tv = {
   product: { id: 'lg-55uhd', name: 'LG 55" UHD Smart TV' },
 } as unknown as Application
 
-// Only what the component reads: each product's category
+// Only what the component reads: what each product's category records for a unit
 const catalog = {
   products: [
-    { id: 'ip-16', categorySlug: 'mobiles' },
-    { id: 'lg-55uhd', categorySlug: 'tv' },
+    { id: 'ip-16', deviceLabel: 'IMEI Number' },
+    { id: 'lg-55uhd', deviceLabel: 'Serial Number' },
   ],
 } as unknown as Catalog
 

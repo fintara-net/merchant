@@ -49,12 +49,10 @@ export function ProductDetails({
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { plan } = app
-  // Phones have an IMEI; everything else a serial number (from the product's category)
+  // IMEI or serial number, as the product's category says
   const { data: catalog } = useQuery(catalogQueryOptions)
   const details = catalog?.products.find((p) => p.id === app.product.id)
-  const label: DeviceLabel =
-    app.product.deviceLabel ??
-    (catalog && details?.categorySlug !== 'mobiles' ? 'Serial Number' : 'IMEI Number')
+  const label: DeviceLabel = app.product.deviceLabel ?? details?.deviceLabel ?? 'IMEI Number'
   const isImei = label === 'IMEI Number'
   const what = isImei ? 'IMEI number' : 'serial number'
   // A phone's IMEI is required; a serial number is optional, behind a checkbox
