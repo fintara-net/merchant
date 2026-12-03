@@ -9,9 +9,8 @@ import { FormError } from '@/components/ui/form-error'
 import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/ui/segmented'
 import { toast } from '@/components/ui/toast'
-import { applyFormErrors } from '@/lib/form-errors'
+import { applyFormErrors, formErrorsFrom } from '@/lib/form-errors'
 import { useCategoryMutations } from '../api'
-import { ProductError } from '../sample-store'
 import type { Category, CategoryInput } from '../types'
 
 type UnitId = 'imei' | 'serial'
@@ -79,17 +78,7 @@ function CategoryForm({ category, onDone }: { category: Category | null; onDone:
       toast.success(category ? `${input.name} updated` : `${input.name} added`)
       onDone()
     } catch (error) {
-      if (error instanceof ProductError) {
-        applyFormErrors(form.setError, {
-          fields: error.fields,
-          root: Object.keys(error.fields).length ? undefined : error.message,
-        })
-      } else {
-        applyFormErrors(form.setError, {
-          fields: {},
-          root: 'The category couldn’t be saved. Try again.',
-        })
-      }
+      applyFormErrors(form.setError, formErrorsFrom(error))
     }
   }
 

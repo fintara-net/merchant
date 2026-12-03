@@ -165,6 +165,8 @@ try
 
     builder.Services.AddApplicationServices(builder.Configuration);
     builder.Services.AddInfrastructureServices(builder.Configuration);
+    var storageRoot = PermissionApp.Infrastructure.Storage.StorageSetup.AddFileStorage(
+        builder.Services, builder.Configuration, builder.Environment.ContentRootPath, builder.Environment.IsProduction());
     builder.Services.AddHostedService<LogLevelRefreshService>();
 
     //default claims mapping disabled to avoid issues with claim types like "sub" being mapped to ClaimTypes.NameIdentifier
@@ -284,6 +286,19 @@ try
         await next();
     });
 
+    // Uploaded files (product photos), read-only and without sign-in: an <img> can't send a token.
+    // Every upload gets a new name, so a file never changes and can be cached for good.
+    if (storageRoot is not null)
+    {
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(storageRoot.Path),
+            RequestPath = "/files",
+            OnPrepareResponse = file =>
+                file.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable"
+        });
+    }
+
     app.UseCors(CorsPolicyName);
 
     app.UseRateLimiter();
@@ -325,6 +340,8 @@ try
         await PermissionApp.WebApi.SeedData.SeedLogLevelSettingsAsync(scope.ServiceProvider);
         // Settings Demo:Merchant (only when its password is set): adds what's missing, changes nothing
         await scope.ServiceProvider.GetRequiredService<PermissionApp.Application.Features.Authentication.DemoMerchantSeeder>().SeedAsync();
+        // An empty catalog gets the three categories, and the sample products where the demo merchant is set up
+        await scope.ServiceProvider.GetRequiredService<PermissionApp.Application.Features.Products.ProductCatalogSeeder>().SeedAsync();
     }
 
     // `dotnet run -- reset-2fa <username>` and friends: do the job and exit without serving

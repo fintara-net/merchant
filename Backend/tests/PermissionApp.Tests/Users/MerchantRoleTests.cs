@@ -426,11 +426,11 @@ public sealed class MerchantRoleTests : IDisposable
     }
 
     [Fact]
-    public void Viewer_sees_transactions_and_lending_only()
+    public void Viewer_sees_transactions_lending_and_products_only()
     {
         var viewer = DashboardRoles.MerchantRoles.Single(r => r.Code == DashboardRoles.MerchantViewer);
 
-        Assert.Equal([DashboardPermissions.TransactionsRead, DashboardPermissions.LendingRead],
+        Assert.Equal([DashboardPermissions.TransactionsRead, DashboardPermissions.LendingRead, DashboardPermissions.ProductsRead],
             DashboardPermissions.FromGrants(viewer.Grants));
     }
 
@@ -441,7 +441,8 @@ public sealed class MerchantRoleTests : IDisposable
 
         Assert.Equal(
             [DashboardPermissions.TransactionsRead, DashboardPermissions.TransactionsExport, DashboardPermissions.UsersRead,
-                DashboardPermissions.LendingRead, DashboardPermissions.LendingCreate],
+                DashboardPermissions.LendingRead, DashboardPermissions.LendingCreate, DashboardPermissions.ProductsRead,
+                DashboardPermissions.ProductsCreate, DashboardPermissions.ProductsUpdate],
             DashboardPermissions.FromGrants(manager.Grants));
     }
 

@@ -17,7 +17,7 @@ import { CategoryFormDialog } from '@/features/products/components/category-form
 import type { Category } from '@/features/products/types'
 
 export const Route = createFileRoute('/_app/categories/')({
-  beforeLoad: ({ context }) => requirePermission(context.queryClient, PERMISSIONS.LENDING_READ),
+  beforeLoad: ({ context }) => requirePermission(context.queryClient, PERMISSIONS.CATEGORIES_READ),
   component: CategoriesPage,
 })
 
@@ -28,7 +28,11 @@ const productsLabel = (n: number) => `${n} ${n === 1 ? 'product' : 'products'}`
 
 function CategoriesPage() {
   const { data: catalog, isPending, isError, refetch } = useQuery(productCatalogQueryOptions)
-  const canManage = usePermissions().can(PERMISSIONS.LENDING_CREATE)
+  const { can } = usePermissions()
+  const canAdd = can(PERMISSIONS.CATEGORIES_CREATE)
+  const canEdit = can(PERMISSIONS.CATEGORIES_UPDATE)
+  const canDelete = can(PERMISSIONS.CATEGORIES_DELETE)
+  const canManage = canEdit || canDelete
   const { remove } = useCategoryMutations()
 
   const [q, setQ] = useState('')
@@ -57,7 +61,7 @@ function CategoriesPage() {
     setDeleting(null)
   }
 
-  const addButton = canManage && (
+  const addButton = canAdd && (
     <Button onClick={() => setPanel({ mode: 'add' })}>
       <Plus aria-hidden />
       Add category
@@ -162,22 +166,26 @@ function CategoriesPage() {
                     {canManage && (
                       <Td className="text-right">
                         <div className="flex justify-end gap-1">
-                          <IconAction
-                            label={`Edit ${c.name}`}
-                            icon={SquarePen}
-                            onClick={() => setPanel({ mode: 'edit', category: c })}
-                          />
-                          <IconAction
-                            label={
-                              count
-                                ? `${c.name} has ${productsLabel(count)}, so it can’t be deleted`
-                                : `Delete ${c.name}`
-                            }
-                            icon={Trash2}
-                            danger
-                            disabled={count > 0}
-                            onClick={() => setDeleting(c)}
-                          />
+                          {canEdit && (
+                            <IconAction
+                              label={`Edit ${c.name}`}
+                              icon={SquarePen}
+                              onClick={() => setPanel({ mode: 'edit', category: c })}
+                            />
+                          )}
+                          {canDelete && (
+                            <IconAction
+                              label={
+                                count
+                                  ? `${c.name} has ${productsLabel(count)}, so it can’t be deleted`
+                                  : `Delete ${c.name}`
+                              }
+                              icon={Trash2}
+                              danger
+                              disabled={count > 0}
+                              onClick={() => setDeleting(c)}
+                            />
+                          )}
                         </div>
                       </Td>
                     )}

@@ -23,6 +23,7 @@ import { Segmented } from '@/components/ui/segmented'
 import { SkeletonRows } from '@/components/ui/skeleton'
 import { EmptyState, Table, TBody, Td, Th, THead } from '@/components/ui/table'
 import { toast } from '@/components/ui/toast'
+import { sessionQueryOptions } from '@/features/auth/api'
 import { ProductThumb, rs, SearchSelect } from '@/features/loans'
 import { PERMISSIONS, requirePermission, usePermissions } from '@/features/permissions'
 import { productCatalogQueryOptions, useProductMutations } from '@/features/products/api'
@@ -39,7 +40,7 @@ type ProductSearch = z.infer<typeof searchSchema>
 
 export const Route = createFileRoute('/_app/products/')({
   validateSearch: searchSchema,
-  beforeLoad: ({ context }) => requirePermission(context.queryClient, PERMISSIONS.LENDING_READ),
+  beforeLoad: ({ context }) => requirePermission(context.queryClient, PERMISSIONS.PRODUCTS_READ),
   component: ProductsPage,
 })
 
@@ -57,7 +58,14 @@ type Confirm = { action: 'deactivate' | 'delete'; product: Product } | null
 
 function ProductsPage() {
   const { data: catalog, isPending, isError, refetch } = useQuery(productCatalogQueryOptions)
-  const canManage = usePermissions().can(PERMISSIONS.LENDING_CREATE)
+  const { can } = usePermissions()
+  const canAdd = can(PERMISSIONS.PRODUCTS_CREATE)
+  const canEdit = can(PERMISSIONS.PRODUCTS_UPDATE)
+  const canDelete = can(PERMISSIONS.PRODUCTS_DELETE)
+  const canManage = canEdit || canDelete
+  // Global products are Fintara's; a merchant changes only its own
+  const { data: user } = useQuery(sessionQueryOptions)
+  const canChange = (p: Product) => user?.userType === 'super-admin' || p.ownerMerchantId !== null
   const { setActive, remove } = useProductMutations()
 
   const search = Route.useSearch()
@@ -124,37 +132,47 @@ function ProductsPage() {
     }
   }
 
-  const rowActions = (p: Product) => (
-    <div className="flex justify-end gap-1">
-      <IconAction
-        label={`Edit ${p.name}`}
-        icon={SquarePen}
-        onClick={() => setPanel({ mode: 'edit', product: p })}
-      />
-      {p.active ? (
-        <IconAction
-          label={`Make ${p.name} inactive`}
-          icon={Ban}
-          danger
-          onClick={() => setConfirm({ action: 'deactivate', product: p })}
-        />
-      ) : (
-        <IconAction
-          label={`Make ${p.name} active`}
-          icon={CircleCheck}
-          onClick={() => void activate(p)}
-        />
-      )}
-      <IconAction
-        label={`Delete ${p.name}`}
-        icon={Trash2}
-        danger
-        onClick={() => setConfirm({ action: 'delete', product: p })}
-      />
-    </div>
-  )
+  const rowActions = (p: Product) =>
+    canChange(p) ? (
+      <div className="flex justify-end gap-1">
+        {canEdit && (
+          <IconAction
+            label={`Edit ${p.name}`}
+            icon={SquarePen}
+            onClick={() => setPanel({ mode: 'edit', product: p })}
+          />
+        )}
+        {canEdit &&
+          (p.active ? (
+            <IconAction
+              label={`Make ${p.name} inactive`}
+              icon={Ban}
+              danger
+              onClick={() => setConfirm({ action: 'deactivate', product: p })}
+            />
+          ) : (
+            <IconAction
+              label={`Make ${p.name} active`}
+              icon={CircleCheck}
+              onClick={() => void activate(p)}
+            />
+          ))}
+        {canDelete && (
+          <IconAction
+            label={`Delete ${p.name}`}
+            icon={Trash2}
+            danger
+            onClick={() => setConfirm({ action: 'delete', product: p })}
+          />
+        )}
+      </div>
+    ) : (
+      <span className="text-xs text-muted" title="Added by Fintara for every merchant">
+        Global
+      </span>
+    )
 
-  const addButton = canManage && (
+  const addButton = canAdd && (
     <Button onClick={() => setPanel({ mode: 'add' })}>
       <Plus aria-hidden />
       Add product
@@ -317,7 +335,7 @@ function ProductsPage() {
         }
         description={
           confirm?.action === 'delete'
-            ? `${confirm.product.name} will be removed. A product that has been sold can’t be deleted.`
+            ? `${confirm.product.name} will be removed from the list and can’t be sold. Past sales and reports keep it.`
             : `${confirm?.product.name ?? ''} won’t be offered on new loan applications. Past sales and reports keep it.`
         }
         confirmLabel={confirm?.action === 'delete' ? 'Delete' : 'Make inactive'}

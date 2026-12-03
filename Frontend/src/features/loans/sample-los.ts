@@ -1,4 +1,4 @@
-import { productStore, setSoldCheck } from '@/features/products/sample-store'
+import { loadProductCatalog, productCatalogCache } from '@/features/products/catalog-cache'
 import type { Product as StoreProduct } from '@/features/products/types'
 import { hasPendingRevisedOffer, planWithLoan } from './format'
 import { isListedStatus, STAGE_LABELS, stageRef, statusOf } from './labels'
@@ -67,17 +67,25 @@ export function configureSampleLos(options: { now?: () => number; delayMs?: numb
   if (options.delayMs !== undefined) delayMs = options.delayMs
 }
 
-/** Like a network call: the answer is read after the wait, so calls finish in the order made */
+/**
+ * Like a network call: the answer is read after the wait, so calls finish in the order made.
+ * The products catalog is read first, since the answers use it.
+ */
 const respond = <T>(work: () => T) =>
-  new Promise<T>((resolve, reject) => {
-    setTimeout(() => {
-      try {
-        resolve(work())
-      } catch (error) {
-        reject(error instanceof Error ? error : new Error(String(error)))
-      }
-    }, delayMs)
-  })
+  loadProductCatalog()
+    .then(seedOnce)
+    .then(
+      () =>
+        new Promise<T>((resolve, reject) => {
+          setTimeout(() => {
+            try {
+              resolve(work())
+            } catch (error) {
+              reject(error instanceof Error ? error : new Error(String(error)))
+            }
+          }, delayMs)
+        }),
+    )
 
 const iso = (ms: number) => new Date(ms).toISOString()
 const SECOND = 1000
@@ -108,7 +116,7 @@ const RULES: Rules = {
 /** The stage label while a revised offer waits for the store */
 const REVISED_OFFER_LABEL = 'Revised offer, waiting for the store'
 
-const PARTIAL_APPROVAL = { productId: 'ip-16', loanPaisa: 10_000_000 }
+const PARTIAL_APPROVAL = { sku: 'IP-16', loanPaisa: 10_000_000 }
 
 /** Why a rejected application is closed, kindly worded (the store reads it to the customer) */
 const NOT_ELIGIBLE_TEXT = 'The bank isn’t able to offer a loan at the moment.'
@@ -146,9 +154,12 @@ export function planFor(mrpPaisa: number, financeBps: number, tenure: number): P
   }
 }
 
+/** A product from Products, by id (or by SKU, as the sample applications name them) */
+const storeProduct = (id: string) => productCatalogCache.find(id)
+
 /** A product from Products, with the plans Loans works out for it */
 function losProduct(p: StoreProduct): Product {
-  const category = productStore.categories().find((c) => c.slug === p.categorySlug)
+  const category = productCatalogCache.categories().find((c) => c.slug === p.categorySlug)
   return {
     id: p.id,
     sku: p.sku,
@@ -167,13 +178,13 @@ function losProduct(p: StoreProduct): Product {
 }
 
 const findProduct = (id: string) => {
-  const p = productStore.find(id)
+  const p = storeProduct(id)
   return p && losProduct(p)
 }
 
-/** Only active products can be sold */
+/** Only active products from Products can be sold */
 const activeProducts = () =>
-  productStore
+  productCatalogCache
     .products()
     .filter((p) => p.active)
     .map(losProduct)
@@ -254,7 +265,7 @@ function publicOf(r: StoredApplication): Application {
 
 function listItemOf(r: StoredApplication): ApplicationListItem {
   const { app } = r
-  const product = productStore.find(app.product.id)
+  const product = storeProduct(app.product.id)
   const numbersNow = {
     stage: app.stage,
     reference: app.reference,
@@ -322,7 +333,7 @@ function advance(r: StoredApplication) {
       setStage(r, 'PRE_APPROVED')
       r.dueAt = null
       const partial =
-        app.product.id === PARTIAL_APPROVAL.productId &&
+        storeProduct(app.product.id)?.sku === PARTIAL_APPROVAL.sku &&
         PARTIAL_APPROVAL.loanPaisa < app.plan.loanPaisa
       app.offer = {
         loanOfferRef: `LO-${app.bank.code}-${app.reference.slice(3)}`,
@@ -502,7 +513,7 @@ function seed() {
     ['Rajesh Maharjan', '00159357246', '9841098765'],
   ]
   const plan: [string, number, string, Stage, number][] = [
-    // product, tenure, bank, final stage, minutes ago
+    // product SKU, tenure, bank, final stage, minutes ago
     ['sm-a56', 12, 'BANK001', 'BOOKED', 40],
     ['lg-55uhd', 6, 'BANK005', 'BOOKED', 95],
     ['wp-265', 9, 'BANK003', 'BOOKED', 60 * 26],
@@ -518,12 +529,19 @@ function seed() {
     ['dk-15ac', 9, 'BANK001', 'PRE_APPROVED', 180],
     ['lg-8wm', 12, 'BANK005', 'BOOKED', 60 * 24 * 13],
   ]
-  plan.forEach(([productId, tenure, bankId, stage, minutesAgo], i) => {
+  // Each sample names a product by SKU; another active product stands in where it's missing
+  const products = productCatalogCache.products().filter((p) => p.active)
+  if (products.length === 0) return
+  plan.forEach(([sku, tenure, bankId, stage, minutesAgo], i) => {
     const person = people[i]
     if (!person) return
     const [accountName, accountNumber, mobile] = person
     const at = now - minutesAgo * MINUTE
-    const r = create({ productId, tenure, bankId, accountName, accountNumber, mobile }, at)
+    const product = storeProduct(sku) ?? products[i % products.length]!
+    const r = create(
+      { productId: product.id, tenure, bankId, accountName, accountNumber, mobile },
+      at,
+    )
     const { app } = r
     if (stage === 'OTP_SENT') return
     app.consent.givenAt = iso(at + MINUTE)
@@ -562,7 +580,7 @@ function seed() {
     app.device =
       app.product.deviceLabel === 'Serial Number'
         ? {
-            imei: `${app.product.id.replace(/-/g, '').toUpperCase()}${731_045 + i * 977}`,
+            imei: `${(storeProduct(app.product.id)?.sku ?? 'SN').replace(/-/g, '')}${731_045 + i * 977}`,
             label: 'Serial Number',
           }
         : { imei: sampleImei(i), label: 'IMEI Number' }
@@ -596,13 +614,20 @@ function sampleImei(n: number) {
   return `${body}${(10 - (sum % 10)) % 10}`
 }
 
-/** For tests and "start again": a fresh set of sample applications */
-export function resetSampleLos() {
+let seeded = false
+
+/** The sample applications are made once the products catalog has products */
+function seedOnce() {
+  if (seeded || productCatalogCache.products().length === 0) return
   seed()
+  seeded = true
 }
 
-seed()
-setSoldCheck((productId) => [...records.values()].some((r) => r.app.product.id === productId))
+/** For tests and "start again": a fresh set of sample applications on the next call */
+export function resetSampleLos() {
+  records = new Map()
+  seeded = false
+}
 
 // --- Reports -------------------------------------------------------------------------------------
 
@@ -699,7 +724,7 @@ export const sampleLos = {
     respond(() => {
       const products = activeProducts()
       return {
-        categories: productStore.categories().map(({ slug, name }) => ({ slug, name })),
+        categories: productCatalogCache.categories().map(({ slug, name }) => ({ slug, name })),
         brands: [...new Set(products.map((p) => p.brand))].sort(),
         products,
         banks: structuredClone(BANKS),
@@ -723,7 +748,7 @@ export const sampleLos = {
 
   createApplication: (input: NewApplication): Promise<Application> =>
     respond(() => {
-      if (productStore.find(input.productId)?.active === false) {
+      if (storeProduct(input.productId)?.active === false) {
         throw new LosError(400, 'This product is no longer sold.', 'PRODUCT_INACTIVE')
       }
       return publicOf(create(input, clock()))
@@ -1005,7 +1030,7 @@ export const sampleLos = {
         // Not eligible, cancelled and settled applications aren't listed
         .filter((r) => isListedStatus(statusOf(r.app)))
         .filter((r) => {
-          const product = productStore.find(r.app.product.id)
+          const product = storeProduct(r.app.product.id)
           return (
             (!params.category || product?.categorySlug === params.category) &&
             (!params.brand || product?.brand === params.brand) &&

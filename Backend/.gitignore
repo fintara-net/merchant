@@ -53,3 +53,6 @@ docs/
 # Local tools and server setup files: kept on disk, not in git
 scripts/
 deploy/
+
+# Uploaded files (Storage:Local:RootPath); kept outside the app on servers
+uploads/

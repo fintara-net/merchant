@@ -44,3 +44,11 @@ export async function shrinkImage(file: File, maxSide = 800, quality = 0.82): Pr
   const webp = canvas.toDataURL('image/webp', quality)
   return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', quality)
 }
+
+/** A data URL (as shrinkImage makes) back into a file to upload */
+export function blobFromDataUrl(dataUrl: string): Blob {
+  const [head = '', data = ''] = dataUrl.split(',')
+  const type = /^data:([^;]+)/.exec(head)?.[1] ?? 'application/octet-stream'
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+  return new Blob([bytes], { type })
+}

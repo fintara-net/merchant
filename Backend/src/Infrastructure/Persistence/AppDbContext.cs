@@ -28,6 +28,8 @@ public sealed class AppDbContext : DbContext
     public DbSet<MerchantDocument> MerchantDocuments => Set<MerchantDocument>();
     public DbSet<Terminal> Terminals => Set<Terminal>();
     public DbSet<SettlementAccount> SettlementAccounts => Set<SettlementAccount>();
+    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
+    public DbSet<Product> Products => Set<Product>();
 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

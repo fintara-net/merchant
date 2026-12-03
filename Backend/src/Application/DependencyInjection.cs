@@ -1,3 +1,4 @@
+using PermissionApp.Application.Features.Products;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using FluentValidation;
 using MediatR;
@@ -48,6 +49,11 @@ public static class DependencyInjection
 
         // Dashboard features
         services.AddScoped<MerchantScope>();
+        services.AddScoped<ProductService>();
+        services.AddScoped<ProductCategoryService>();
+        services.AddScoped<ProductCatalogSeeder>();
+        services.AddScoped<IValidator<ProductRequest>, ProductRequestValidator>();
+        services.AddScoped<IValidator<CategoryRequest>, CategoryRequestValidator>();
         services.AddScoped<OrganisationService>();
         services.AddScoped<MerchantOnboardingService>();
         services.AddScoped<DashboardUserService>();

@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
@@ -9,10 +10,10 @@ import { FormError } from '@/components/ui/form-error'
 import { fieldControl, Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { toast } from '@/components/ui/toast'
-import { applyFormErrors } from '@/lib/form-errors'
+import { applyFormErrors, formErrorsFrom, type FormErrors } from '@/lib/form-errors'
+import { blobFromDataUrl } from '@/lib/image'
 import { cn } from '@/lib/utils'
 import { useProductMutations } from '../api'
-import { ProductError } from '../sample-store'
 import type { Category, Product, ProductInput } from '../types'
 import { ProductImageInput } from './product-image-input'
 
@@ -53,11 +54,21 @@ const inputOf = (v: ProductFormValues): ProductInput => ({
     .split('\n')
     .map((s) => s.trim())
     .filter(Boolean),
-  imageUrl: v.imageUrl,
 })
 
 /** The server names the MRP field mrpPaisa; the form calls it mrp */
-const formFieldOf = (field: string) => (field === 'mrpPaisa' ? 'mrp' : field)
+const formErrorsOf = (error: unknown): FormErrors => {
+  const { fields, root } = formErrorsFrom(error)
+  return {
+    root,
+    fields: Object.fromEntries(
+      Object.entries(fields).map(([k, v]) => [k === 'mrpPaisa' ? 'mrp' : k, v]),
+    ),
+  }
+}
+
+/** A picked photo is kept as a data URL until it's uploaded */
+const isNewImage = (url: string | undefined): url is string => !!url?.startsWith('data:')
 
 /** Add a product (`product` null) or edit one */
 export function ProductFormDialog({
@@ -106,36 +117,49 @@ function ProductForm({
   brands: string[]
   onDone: () => void
 }) {
-  const { create, update } = useProductMutations()
+  const { create, update, setImage, removeImage } = useProductMutations()
   const form = useForm<ProductFormValues>({
     resolver: zodResolver(productFormSchema),
     defaultValues: valuesOf(product),
   })
   const { errors, isSubmitting } = form.formState
+  // Once a new product is saved, trying again (e.g. after a failed photo upload) edits it
+  const [savedId, setSavedId] = useState<string | null>(product?.id ?? null)
 
   const save = async (values: ProductFormValues) => {
     const input = inputOf(values)
+    let id = savedId
     try {
-      if (product) await update.mutateAsync({ id: product.id, input })
-      else await create.mutateAsync(input)
-      toast.success(product ? `${input.name} updated` : `${input.name} added`)
-      onDone()
-    } catch (error) {
-      if (error instanceof ProductError) {
-        const fields = Object.fromEntries(
-          Object.entries(error.fields).map(([k, v]) => [formFieldOf(k), v]),
-        )
-        applyFormErrors(form.setError, {
-          fields,
-          root: Object.keys(fields).length ? undefined : error.message,
-        })
-      } else {
-        applyFormErrors(form.setError, {
-          fields: {},
-          root: 'The product couldn’t be saved. Try again.',
-        })
+      if (id) await update.mutateAsync({ id, input })
+      else {
+        id = (await create.mutateAsync(input)).id
+        setSavedId(id)
       }
+    } catch (error) {
+      applyFormErrors(form.setError, formErrorsOf(error))
+      return
     }
+
+    // The photo goes up after the details; the product is saved even if it fails
+    try {
+      if (isNewImage(values.imageUrl)) {
+        await setImage.mutateAsync({ id, image: blobFromDataUrl(values.imageUrl) })
+      } else if (!values.imageUrl && product?.imageUrl) {
+        await removeImage.mutateAsync(id)
+      }
+    } catch (error) {
+      const { fields, root } = formErrorsOf(error)
+      applyFormErrors(form.setError, {
+        fields: {
+          imageUrl: fields.imageUrl ?? root ?? 'The photo couldn’t be uploaded. Try again.',
+        },
+        root: 'The product was saved, but its photo wasn’t.',
+      })
+      return
+    }
+
+    toast.success(product ? `${input.name} updated` : `${input.name} added`)
+    onDone()
   }
 
   return (

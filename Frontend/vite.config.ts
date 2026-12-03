@@ -29,7 +29,11 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       // The browser talks only to the dev server, which forwards /api to the backend.
       // Same origin means the refresh cookie works and no CORS setup is needed.
-      proxy: { '/api': { target: API_PROXY_TARGET, changeOrigin: true } },
+      // /files: uploaded product photos, served by the backend
+      proxy: {
+        '/api': { target: API_PROXY_TARGET, changeOrigin: true },
+        '/files': { target: API_PROXY_TARGET, changeOrigin: true },
+      },
     },
     build: { sourcemap: false },
   }

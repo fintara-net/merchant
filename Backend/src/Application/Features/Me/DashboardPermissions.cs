@@ -29,6 +29,14 @@ public static class DashboardPermissions
     public const string RolesDelete = "roles:delete";
     public const string LendingRead = "lending:read";
     public const string LendingCreate = "lending:create";
+    public const string ProductsRead = "products:read";
+    public const string ProductsCreate = "products:create";
+    public const string ProductsUpdate = "products:update";
+    public const string ProductsDelete = "products:delete";
+    public const string CategoriesRead = "product_categories:read";
+    public const string CategoriesCreate = "product_categories:create";
+    public const string CategoriesUpdate = "product_categories:update";
+    public const string CategoriesDelete = "product_categories:delete";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -52,7 +60,15 @@ public static class DashboardPermissions
         RolesUpdate,
         RolesDelete,
         LendingRead,
-        LendingCreate
+        LendingCreate,
+        ProductsRead,
+        ProductsCreate,
+        ProductsUpdate,
+        ProductsDelete,
+        CategoriesRead,
+        CategoriesCreate,
+        CategoriesUpdate,
+        CategoriesDelete
     ];
 
     private const PermissionAction AnyChange = PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete
@@ -89,6 +105,14 @@ public static class DashboardPermissions
         if (Has(DashboardResources.Roles, PermissionAction.Delete)) names.Add(RolesDelete);
         if (Has(DashboardResources.Lending, PermissionAction.Read)) names.Add(LendingRead);
         if (Has(DashboardResources.Lending, PermissionAction.Create)) names.Add(LendingCreate);
+        if (Has(DashboardResources.Products, PermissionAction.Read)) names.Add(ProductsRead);
+        if (Has(DashboardResources.Products, PermissionAction.Create)) names.Add(ProductsCreate);
+        if (Has(DashboardResources.Products, PermissionAction.Update)) names.Add(ProductsUpdate);
+        if (Has(DashboardResources.Products, PermissionAction.Delete)) names.Add(ProductsDelete);
+        if (Has(DashboardResources.ProductCategories, PermissionAction.Read)) names.Add(CategoriesRead);
+        if (Has(DashboardResources.ProductCategories, PermissionAction.Create)) names.Add(CategoriesCreate);
+        if (Has(DashboardResources.ProductCategories, PermissionAction.Update)) names.Add(CategoriesUpdate);
+        if (Has(DashboardResources.ProductCategories, PermissionAction.Delete)) names.Add(CategoriesDelete);
         return names;
     }
 }

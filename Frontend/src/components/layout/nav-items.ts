@@ -101,12 +101,12 @@ export const NAV_ENTRIES: NavEntry[] = [
     icon: Boxes,
     alwaysFold: true,
     children: [
-      { to: '/products', label: 'Products', icon: Package, permission: PERMISSIONS.LENDING_READ },
+      { to: '/products', label: 'Products', icon: Package, permission: PERMISSIONS.PRODUCTS_READ },
       {
         to: '/categories',
         label: 'Categories',
         icon: Tags,
-        permission: PERMISSIONS.LENDING_READ,
+        permission: PERMISSIONS.CATEGORIES_READ,
       },
     ],
   },

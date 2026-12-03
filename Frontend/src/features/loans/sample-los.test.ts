@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { setProductCatalogLoader } from '@/features/products/catalog-cache'
 import { hasPendingRevisedOffer, rupeesToPaisa } from './format'
 import {
   BANK_DELAY_MS,
@@ -9,6 +10,7 @@ import {
   sampleLos as los,
   settlementPeriod,
 } from './sample-los'
+import type { ProductCatalog } from '@/features/products/types'
 import type { NewApplication } from './types'
 import { bankMismatch, validateCustomer } from './validation'
 
@@ -16,6 +18,45 @@ let now = Date.parse('2026-11-22T06:00:00Z')
 const later = (ms: number) => {
   now += ms
 }
+
+/** The products catalog the tests sell from, as Products would give it */
+const product = (
+  id: string,
+  name: string,
+  brand: string,
+  categorySlug: string,
+  rupees: number,
+) => ({
+  id,
+  sku: id.toUpperCase(),
+  name,
+  brand,
+  categorySlug,
+  categoryName: { mobiles: 'Mobile phones', tv: 'Televisions' }[categorySlug] ?? 'Home appliances',
+  mrpPaisa: rupees * 100,
+  specs: [],
+  active: true,
+  ownerMerchantId: null,
+  createdAt: '2026-11-01T00:00:00.000Z',
+  updatedAt: '2026-11-01T00:00:00.000Z',
+})
+const catalog = (): ProductCatalog => ({
+  categories: [
+    { slug: 'mobiles', name: 'Mobile phones', needsImei: true },
+    { slug: 'tv', name: 'Televisions', needsImei: false },
+    { slug: 'appliances', name: 'Home appliances', needsImei: false },
+  ],
+  products: [
+    product('sm-a56', 'Samsung Galaxy A56 (8/256)', 'Samsung', 'mobiles', 69_999),
+    product('ip-16', 'Apple iPhone 16 (128 GB)', 'Apple', 'mobiles', 187_499),
+    product('rm-n14', 'Redmi Note 14 Pro (8/256)', 'Xiaomi', 'mobiles', 44_999),
+    product('lg-55uhd', 'LG 55" UHD Smart TV', 'LG', 'tv', 112_499),
+    product('sm-43fhd', 'Samsung 43" Full HD Smart TV', 'Samsung', 'tv', 52_999),
+    product('wp-265', 'Whirlpool 265 L Refrigerator', 'Whirlpool', 'appliances', 78_124),
+    product('dk-15ac', 'Daikin 1.5 Ton Inverter AC', 'Daikin', 'appliances', 118_749),
+    product('lg-8wm', 'LG 8 kg Front Load Washer', 'LG', 'appliances', 89_999),
+  ],
+})
 
 const NEW: NewApplication = {
   productId: 'sm-a56',
@@ -38,6 +79,7 @@ async function approved(input: NewApplication = NEW) {
 beforeEach(() => {
   now = Date.parse('2026-11-22T06:00:00Z')
   configureSampleLos({ now: () => now, delayMs: 0 })
+  setProductCatalogLoader(() => Promise.resolve(catalog()))
   resetSampleLos()
 })
 

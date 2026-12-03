@@ -26,6 +26,16 @@ export const PERMISSIONS = {
   LENDING_READ: 'lending:read',
   /** Digital Lending: start applications and take them through to the down payment */
   LENDING_CREATE: 'lending:create',
+  /** Products: merchants see global products and their own, and change only their own */
+  PRODUCTS_READ: 'products:read',
+  PRODUCTS_CREATE: 'products:create',
+  PRODUCTS_UPDATE: 'products:update',
+  PRODUCTS_DELETE: 'products:delete',
+  /** Categories: Fintara only */
+  CATEGORIES_READ: 'product_categories:read',
+  CATEGORIES_CREATE: 'product_categories:create',
+  CATEGORIES_UPDATE: 'product_categories:update',
+  CATEGORIES_DELETE: 'product_categories:delete',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]
