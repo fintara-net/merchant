@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { z } from 'zod'
 import { Page } from '@/components/layout/page'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -29,7 +30,15 @@ import { ProductFormDialog } from '@/features/products/components/product-form-d
 import type { Product } from '@/features/products/types'
 import { formatTransactionDate } from '@/features/transactions'
 
+const searchSchema = z.object({
+  category: z.string().optional().catch(undefined),
+  brand: z.string().optional().catch(undefined),
+  status: z.enum(['active', 'inactive']).optional().catch(undefined),
+})
+type ProductSearch = z.infer<typeof searchSchema>
+
 export const Route = createFileRoute('/_app/products/')({
+  validateSearch: searchSchema,
   beforeLoad: ({ context }) => requirePermission(context.queryClient, PERMISSIONS.LENDING_READ),
   component: ProductsPage,
 })
@@ -51,10 +60,18 @@ function ProductsPage() {
   const canManage = usePermissions().can(PERMISSIONS.LENDING_CREATE)
   const { setActive, remove } = useProductMutations()
 
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const update = (patch: Partial<ProductSearch>) =>
+    void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
+  const category = search.category ?? ''
+  const brand = search.brand ?? ''
+  const status: StatusFilter = search.status ?? 'all'
+  const setCategory = (v: string) => update({ category: v || undefined })
+  const setBrand = (v: string) => update({ brand: v || undefined })
+  const setStatus = (v: StatusFilter) => update({ status: v === 'all' ? undefined : v })
+
   const [q, setQ] = useState('')
-  const [category, setCategory] = useState('')
-  const [brand, setBrand] = useState('')
-  const [status, setStatus] = useState<StatusFilter>('all')
   const [panel, setPanel] = useState<Panel>(null)
   const [confirm, setConfirm] = useState<Confirm>(null)
 
@@ -77,9 +94,7 @@ function ProductsPage() {
 
   const clear = () => {
     setQ('')
-    setCategory('')
-    setBrand('')
-    setStatus('all')
+    void navigate({ search: {}, replace: true })
   }
 
   const activate = async (p: Product) => {

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { CircleAlert, Plus, SearchX, SquarePen, Tags, Trash2, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Page } from '@/components/layout/page'
@@ -145,7 +145,20 @@ function CategoriesPage() {
                     <Td>
                       <Badge tone="neutral">{c.needsImei ? 'IMEI Number' : 'Serial Number'}</Badge>
                     </Td>
-                    <Td className="text-right tabular-nums">{count}</Td>
+                    <Td className="text-right tabular-nums">
+                      {count ? (
+                        <Link
+                          to="/products"
+                          search={{ category: c.slug }}
+                          title={`See the ${productsLabel(count)} in ${c.name}`}
+                          className="font-medium text-primary hover:underline"
+                        >
+                          {count}
+                        </Link>
+                      ) : (
+                        <span className="text-muted">0</span>
+                      )}
+                    </Td>
                     {canManage && (
                       <Td className="text-right">
                         <div className="flex justify-end gap-1">
