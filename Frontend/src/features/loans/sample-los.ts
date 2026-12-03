@@ -1,3 +1,5 @@
+import { productStore, setSoldCheck } from '@/features/products/sample-store'
+import type { Product as StoreProduct } from '@/features/products/types'
 import { hasPendingRevisedOffer, planWithLoan } from './format'
 import { isListedStatus, STAGE_LABELS, stageRef, statusOf } from './labels'
 import { DEMO_MERCHANT, settlementOf } from './merchant'
@@ -127,12 +129,6 @@ const BANKS: Bank[] = [
   { id: 'BANK006', code: 'SCBLNPKA', name: 'Standard Chartered Bank', shortName: 'SCB' },
 ].map((b) => ({ ...b, isMock: true, tenures: [], minLoanPaisa: null, maxLoanPaisa: null }))
 
-const CATEGORIES = [
-  { slug: 'mobiles', name: 'Mobile phones' },
-  { slug: 'tv', name: 'Televisions' },
-  { slug: 'appliances', name: 'Home appliances' },
-]
-
 // The EMI counts on offer; each bank offers those within its range (see the Loans page)
 const TENURES = [3, 6, 9, 12, 18]
 const FINANCE_BPS = 8000
@@ -150,134 +146,40 @@ export function planFor(mrpPaisa: number, financeBps: number, tenure: number): P
   }
 }
 
-function product(
-  id: string,
-  name: string,
-  brand: string,
-  categorySlug: string,
-  mrpRupees: number,
-  model: string,
-  specs: string[],
-): Product {
-  const mrpPaisa = mrpRupees * 100
+/** A product from Products, with the plans Loans works out for it */
+function losProduct(p: StoreProduct): Product {
+  const category = productStore.categories().find((c) => c.slug === p.categorySlug)
   return {
-    id,
-    sku: id.toUpperCase(),
-    name,
-    brand,
-    categorySlug,
-    categoryName: CATEGORIES.find((c) => c.slug === categorySlug)?.name ?? categorySlug,
-    mrpPaisa,
+    id: p.id,
+    sku: p.sku,
+    name: p.name,
+    brand: p.brand,
+    categorySlug: p.categorySlug,
+    categoryName: p.categoryName,
+    mrpPaisa: p.mrpPaisa,
     financeBps: FINANCE_BPS,
-    plans: TENURES.map((t) => planFor(mrpPaisa, FINANCE_BPS, t)),
-    model,
-    specs,
+    plans: TENURES.map((t) => planFor(p.mrpPaisa, FINANCE_BPS, t)),
+    model: p.model,
+    specs: p.specs,
+    deviceLabel: category?.needsImei === false ? 'Serial Number' : 'IMEI Number',
   }
 }
 
-const PRODUCTS: Product[] = [
-  product('sm-a56', 'Samsung Galaxy A56 (8/256)', 'Samsung', 'mobiles', 69_999, 'SM-A566E', [
-    '6.7" Super AMOLED, 120Hz',
-    'Exynos 1580',
-    '50MP OIS triple camera',
-    '5,000 mAh, 45W charging',
-    'IP67',
-  ]),
-  product('ip-16', 'Apple iPhone 16 (128 GB)', 'Apple', 'mobiles', 187_499, 'A3287', [
-    '6.1" Super Retina XDR',
-    'A18 chip',
-    '48MP Fusion camera',
-    'Camera Control',
-    'USB-C',
-  ]),
-  product('rm-n14', 'Redmi Note 14 Pro (8/256)', 'Xiaomi', 'mobiles', 44_999, '24115RA8EG', [
-    '6.67" 1.5K AMOLED, 120Hz',
-    'Dimensity 7300-Ultra',
-    '200MP OIS camera',
-    '5,110 mAh, 45W charging',
-    'IP68',
-  ]),
-  product('lg-55uhd', 'LG 55" UHD Smart TV', 'LG', 'tv', 112_499, '55UA8450PSA', [
-    '4K UHD',
-    'webOS 25',
-    'α7 AI Processor Gen8',
-    'HDR10 Pro',
-    'AI Magic Remote',
-  ]),
-  product('sm-43fhd', 'Samsung 43" Full HD Smart TV', 'Samsung', 'tv', 52_999, 'UA43F5500FUXXL', [
-    'Full HD (1920 × 1080)',
-    'Smart TV',
-    'HDR',
-  ]),
-  product(
-    'wp-265',
-    'Whirlpool 265 L Refrigerator',
-    'Whirlpool',
-    'appliances',
-    78_124,
-    'IF INV CNV 278',
-    ['265 litres', 'Double door', 'Inverter compressor'],
-  ),
-  product('dk-15ac', 'Daikin 1.5 Ton Inverter AC', 'Daikin', 'appliances', 118_749, 'FTKL50UV16', [
-    '1.5 Ton',
-    'Inverter',
-    'Copper condenser',
-    'PM 2.5 filter',
-  ]),
-  product('lg-8wm', 'LG 8 kg Front Load Washer', 'LG', 'appliances', 89_999, 'FHM1408BDL', [
-    '8 kg',
-    'Fully automatic',
-    'Front load',
-    'Steam wash',
-  ]),
-]
+const findProduct = (id: string) => {
+  const p = productStore.find(id)
+  return p && losProduct(p)
+}
+
+/** Only active products can be sold */
+const activeProducts = () =>
+  productStore
+    .products()
+    .filter((p) => p.active)
+    .map(losProduct)
 
 const STORE = { id: DEMO_MERCHANT.id, code: DEMO_MERCHANT.code, name: DEMO_MERCHANT.name }
 
-/** Phones have an IMEI; everything else a serial number */
-const deviceLabelOf = (p: Product): DeviceLabel =>
-  p.categorySlug === 'mobiles' ? 'IMEI Number' : 'Serial Number'
-
-// --- Products: the store adds, edits and deletes them ------------------------------------------
-
-/** What the store fills in to add or edit a product */
-export interface ProductInput {
-  name: string
-  brand: string
-  categorySlug: string
-  mrpPaisa: number
-  model?: string
-  specs?: string[]
-}
-
-/** The seeded catalog, so "start again" brings it back */
-const SEED_PRODUCTS = structuredClone(PRODUCTS)
-let nextProductNo = 1
-
-/** Checks the input the way the LOS API would (field errors in `fields`), then builds the product */
-function productFrom(id: string, input: ProductInput): Product {
-  const name = input.name.trim()
-  const brand = input.brand.trim()
-  const model = input.model?.trim() ?? ''
-  const specs = (input.specs ?? []).map((s) => s.trim()).filter(Boolean)
-  const fields: Record<string, string> = {}
-  if (!name) fields.name = 'Enter the product name.'
-  else if (PRODUCTS.some((p) => p.id !== id && p.name.toLowerCase() === name.toLowerCase())) {
-    fields.name = 'A product with this name already exists.'
-  }
-  if (!brand) fields.brand = 'Enter the brand.'
-  if (!CATEGORIES.some((c) => c.slug === input.categorySlug)) {
-    fields.categorySlug = 'Choose a category.'
-  }
-  if (!Number.isInteger(input.mrpPaisa / 100) || input.mrpPaisa <= 0) {
-    fields.mrpPaisa = 'Enter the MRP in whole rupees.'
-  }
-  if (Object.keys(fields).length > 0) {
-    throw new LosError(422, 'Check the highlighted fields.', 'VALIDATION', fields)
-  }
-  const p = product(id, name, brand, input.categorySlug, input.mrpPaisa / 100, model, specs)
-  return { ...p, model: model || undefined, specs: specs.length > 0 ? specs : undefined }
-}
+const deviceLabelOf = (p: Product): DeviceLabel => p.deviceLabel ?? 'IMEI Number'
 
 const CONSENT =
   'I apply for a 0% EMI loan from the bank named above for this purchase, agree to its terms, ' +
@@ -351,7 +253,7 @@ function publicOf(r: StoredApplication): Application {
 
 function listItemOf(r: StoredApplication): ApplicationListItem {
   const { app } = r
-  const product = PRODUCTS.find((p) => p.id === app.product.id)
+  const product = productStore.find(app.product.id)
   const numbersNow = {
     stage: app.stage,
     reference: app.reference,
@@ -487,7 +389,7 @@ function create(input: NewApplication, createdAtMs: number): StoredApplication {
     const names = Object.keys(fieldErrors).map((k) => FIELD_NAMES[k as keyof typeof FIELD_NAMES])
     throw new LosError(400, `Check the ${names.join(', ')}.`, 'VALIDATION', fieldErrors)
   }
-  const p = PRODUCTS.find((x) => x.id === input.productId)
+  const p = findProduct(input.productId)
   if (!p || !TENURES.includes(input.tenure)) {
     throw new LosError(400, 'Choose a product and plan.', 'VALIDATION')
   }
@@ -695,12 +597,11 @@ function sampleImei(n: number) {
 
 /** For tests and "start again": a fresh set of sample applications */
 export function resetSampleLos() {
-  PRODUCTS.splice(0, PRODUCTS.length, ...structuredClone(SEED_PRODUCTS))
-  nextProductNo = 1
   seed()
 }
 
 seed()
+setSoldCheck((productId) => [...records.values()].some((r) => r.app.product.id === productId))
 
 // --- Reports -------------------------------------------------------------------------------------
 
@@ -794,50 +695,20 @@ const nepalDayStart = (day: string) => Date.parse(`${day}T00:00:00+05:45`)
 
 export const sampleLos = {
   catalog: (): Promise<Catalog> =>
-    respond(() =>
-      structuredClone({
-        categories: CATEGORIES,
-        brands: [...new Set(PRODUCTS.map((p) => p.brand))].sort(),
-        products: PRODUCTS,
-        banks: BANKS,
-        rules: RULES,
-      }),
-    ),
-
-  createProduct: (input: ProductInput): Promise<Product> =>
     respond(() => {
-      const p = productFrom(`p-${nextProductNo}`, input)
-      nextProductNo += 1
-      PRODUCTS.push(p)
-      return structuredClone(p)
-    }),
-
-  updateProduct: (id: string, input: ProductInput): Promise<Product> =>
-    respond(() => {
-      const i = PRODUCTS.findIndex((p) => p.id === id)
-      if (i < 0) throw new LosError(404, 'This product doesn’t exist.', 'NOT_FOUND')
-      const p = productFrom(id, input)
-      PRODUCTS[i] = p
-      return structuredClone(p)
-    }),
-
-  deleteProduct: (id: string): Promise<void> =>
-    respond(() => {
-      const i = PRODUCTS.findIndex((p) => p.id === id)
-      if (i < 0) throw new LosError(404, 'This product doesn’t exist.', 'NOT_FOUND')
-      if ([...records.values()].some((r) => r.app.product.id === id)) {
-        throw new LosError(
-          409,
-          'This product has loan applications, so it can’t be deleted.',
-          'PRODUCT_IN_USE',
-        )
+      const products = activeProducts()
+      return {
+        categories: productStore.categories().map(({ slug, name }) => ({ slug, name })),
+        brands: [...new Set(products.map((p) => p.brand))].sort(),
+        products,
+        banks: structuredClone(BANKS),
+        rules: structuredClone(RULES),
       }
-      PRODUCTS.splice(i, 1)
     }),
 
   quote: (productId: string, tenure: number): Promise<Quote> =>
     respond(() => {
-      const p = PRODUCTS.find((x) => x.id === productId)
+      const p = findProduct(productId)
       const plan = p?.plans.find((x) => x.tenure === tenure)
       if (!p || !plan) throw new LosError(404, 'This plan isn’t available.', 'NOT_FOUND')
       return {
@@ -850,7 +721,12 @@ export const sampleLos = {
     }),
 
   createApplication: (input: NewApplication): Promise<Application> =>
-    respond(() => publicOf(create(input, clock()))),
+    respond(() => {
+      if (productStore.find(input.productId)?.active === false) {
+        throw new LosError(400, 'This product is no longer sold.', 'PRODUCT_INACTIVE')
+      }
+      return publicOf(create(input, clock()))
+    }),
 
   getApplication: (id: string): Promise<Application> => respond(() => publicOf(find(id))),
 
@@ -1128,7 +1004,7 @@ export const sampleLos = {
         // Not eligible, cancelled and settled applications aren't listed
         .filter((r) => isListedStatus(statusOf(r.app)))
         .filter((r) => {
-          const product = PRODUCTS.find((p) => p.id === r.app.product.id)
+          const product = productStore.find(r.app.product.id)
           return (
             (!params.category || product?.categorySlug === params.category) &&
             (!params.brand || product?.brand === params.brand) &&

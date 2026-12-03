@@ -22,13 +22,13 @@ import { Route as AppDigitalLendingReportsRouteImport } from './routes/_app/digi
 import { Route as AppIssuingBanksIndexRouteImport } from './routes/_app/issuing-banks/index'
 import { Route as AppMerchantsIndexRouteImport } from './routes/_app/merchants/index'
 import { Route as AppMerchantsOnboardingRouteImport } from './routes/_app/merchants/onboarding'
+import { Route as AppProductsIndexRouteImport } from './routes/_app/products/index'
 import { Route as AppRolesIndexRouteImport } from './routes/_app/roles/index'
 import { Route as AppSettlementsIndexRouteImport } from './routes/_app/settlements/index'
 import { Route as AppTransactionsIndexRouteImport } from './routes/_app/transactions/index'
 import { Route as AppUsersIndexRouteImport } from './routes/_app/users/index'
 import { Route as AppDigitalLendingLoansIndexRouteImport } from './routes/_app/digital-lending/loans/index'
 import { Route as AppDigitalLendingLoansApplyRouteImport } from './routes/_app/digital-lending/loans/apply'
-import { Route as AppDigitalLendingProductsIndexRouteImport } from './routes/_app/digital-lending/products/index'
 import { Route as AppDigitalLendingSettlementsIndexRouteImport } from './routes/_app/digital-lending/settlements/index'
 import { Route as AppDigitalLendingSettlementsApplicationIdRouteImport } from './routes/_app/digital-lending/settlements/$applicationId'
 import { Route as AppDigitalLendingLoansApplicationsIndexRouteImport } from './routes/_app/digital-lending/loans/applications/index'
@@ -100,6 +100,11 @@ const AppMerchantsOnboardingRoute = AppMerchantsOnboardingRouteImport.update({
   path: '/merchants/onboarding',
   getParentRoute: () => AppRoute,
 } as any)
+const AppProductsIndexRoute = AppProductsIndexRouteImport.update({
+  id: '/products/',
+  path: '/products/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppRolesIndexRoute = AppRolesIndexRouteImport.update({
   id: '/roles/',
   path: '/roles/',
@@ -130,12 +135,6 @@ const AppDigitalLendingLoansApplyRoute =
   AppDigitalLendingLoansApplyRouteImport.update({
     id: '/loans/apply',
     path: '/loans/apply',
-    getParentRoute: () => AppDigitalLendingRouteRoute,
-  } as any)
-const AppDigitalLendingProductsIndexRoute =
-  AppDigitalLendingProductsIndexRouteImport.update({
-    id: '/products/',
-    path: '/products/',
     getParentRoute: () => AppDigitalLendingRouteRoute,
   } as any)
 const AppDigitalLendingSettlementsIndexRoute =
@@ -182,6 +181,7 @@ export interface FileRoutesByFullPath {
   '/digital-lending/': typeof AppDigitalLendingIndexRoute
   '/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/merchants/': typeof AppMerchantsIndexRoute
+  '/products/': typeof AppProductsIndexRoute
   '/roles/': typeof AppRolesIndexRoute
   '/settlements/': typeof AppSettlementsIndexRoute
   '/transactions/': typeof AppTransactionsIndexRoute
@@ -189,7 +189,6 @@ export interface FileRoutesByFullPath {
   '/digital-lending/loans/apply': typeof AppDigitalLendingLoansApplyRoute
   '/digital-lending/settlements/$applicationId': typeof AppDigitalLendingSettlementsApplicationIdRoute
   '/digital-lending/loans/': typeof AppDigitalLendingLoansIndexRoute
-  '/digital-lending/products/': typeof AppDigitalLendingProductsIndexRoute
   '/digital-lending/settlements/': typeof AppDigitalLendingSettlementsIndexRoute
   '/digital-lending/loans/applications/$applicationId': typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   '/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
@@ -207,6 +206,7 @@ export interface FileRoutesByTo {
   '/digital-lending': typeof AppDigitalLendingIndexRoute
   '/issuing-banks': typeof AppIssuingBanksIndexRoute
   '/merchants': typeof AppMerchantsIndexRoute
+  '/products': typeof AppProductsIndexRoute
   '/roles': typeof AppRolesIndexRoute
   '/settlements': typeof AppSettlementsIndexRoute
   '/transactions': typeof AppTransactionsIndexRoute
@@ -214,7 +214,6 @@ export interface FileRoutesByTo {
   '/digital-lending/loans/apply': typeof AppDigitalLendingLoansApplyRoute
   '/digital-lending/settlements/$applicationId': typeof AppDigitalLendingSettlementsApplicationIdRoute
   '/digital-lending/loans': typeof AppDigitalLendingLoansIndexRoute
-  '/digital-lending/products': typeof AppDigitalLendingProductsIndexRoute
   '/digital-lending/settlements': typeof AppDigitalLendingSettlementsIndexRoute
   '/digital-lending/loans/applications/$applicationId': typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   '/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
@@ -235,6 +234,7 @@ export interface FileRoutesById {
   '/_app/digital-lending/': typeof AppDigitalLendingIndexRoute
   '/_app/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/_app/merchants/': typeof AppMerchantsIndexRoute
+  '/_app/products/': typeof AppProductsIndexRoute
   '/_app/roles/': typeof AppRolesIndexRoute
   '/_app/settlements/': typeof AppSettlementsIndexRoute
   '/_app/transactions/': typeof AppTransactionsIndexRoute
@@ -242,7 +242,6 @@ export interface FileRoutesById {
   '/_app/digital-lending/loans/apply': typeof AppDigitalLendingLoansApplyRoute
   '/_app/digital-lending/settlements/$applicationId': typeof AppDigitalLendingSettlementsApplicationIdRoute
   '/_app/digital-lending/loans/': typeof AppDigitalLendingLoansIndexRoute
-  '/_app/digital-lending/products/': typeof AppDigitalLendingProductsIndexRoute
   '/_app/digital-lending/settlements/': typeof AppDigitalLendingSettlementsIndexRoute
   '/_app/digital-lending/loans/applications/$applicationId': typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   '/_app/merchants/$merchantId/branches/$branchId': typeof AppMerchantsMerchantIdBranchesBranchIdRoute
@@ -263,6 +262,7 @@ export interface FileRouteTypes {
     | '/digital-lending/'
     | '/issuing-banks/'
     | '/merchants/'
+    | '/products/'
     | '/roles/'
     | '/settlements/'
     | '/transactions/'
@@ -270,7 +270,6 @@ export interface FileRouteTypes {
     | '/digital-lending/loans/apply'
     | '/digital-lending/settlements/$applicationId'
     | '/digital-lending/loans/'
-    | '/digital-lending/products/'
     | '/digital-lending/settlements/'
     | '/digital-lending/loans/applications/$applicationId'
     | '/merchants/$merchantId/branches/$branchId'
@@ -288,6 +287,7 @@ export interface FileRouteTypes {
     | '/digital-lending'
     | '/issuing-banks'
     | '/merchants'
+    | '/products'
     | '/roles'
     | '/settlements'
     | '/transactions'
@@ -295,7 +295,6 @@ export interface FileRouteTypes {
     | '/digital-lending/loans/apply'
     | '/digital-lending/settlements/$applicationId'
     | '/digital-lending/loans'
-    | '/digital-lending/products'
     | '/digital-lending/settlements'
     | '/digital-lending/loans/applications/$applicationId'
     | '/merchants/$merchantId/branches/$branchId'
@@ -315,6 +314,7 @@ export interface FileRouteTypes {
     | '/_app/digital-lending/'
     | '/_app/issuing-banks/'
     | '/_app/merchants/'
+    | '/_app/products/'
     | '/_app/roles/'
     | '/_app/settlements/'
     | '/_app/transactions/'
@@ -322,7 +322,6 @@ export interface FileRouteTypes {
     | '/_app/digital-lending/loans/apply'
     | '/_app/digital-lending/settlements/$applicationId'
     | '/_app/digital-lending/loans/'
-    | '/_app/digital-lending/products/'
     | '/_app/digital-lending/settlements/'
     | '/_app/digital-lending/loans/applications/$applicationId'
     | '/_app/merchants/$merchantId/branches/$branchId'
@@ -429,6 +428,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMerchantsOnboardingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/products/': {
+      id: '/_app/products/'
+      path: '/products'
+      fullPath: '/products/'
+      preLoaderRoute: typeof AppProductsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/roles/': {
       id: '/_app/roles/'
       path: '/roles'
@@ -469,13 +475,6 @@ declare module '@tanstack/react-router' {
       path: '/loans/apply'
       fullPath: '/digital-lending/loans/apply'
       preLoaderRoute: typeof AppDigitalLendingLoansApplyRouteImport
-      parentRoute: typeof AppDigitalLendingRouteRoute
-    }
-    '/_app/digital-lending/products/': {
-      id: '/_app/digital-lending/products/'
-      path: '/products'
-      fullPath: '/digital-lending/products/'
-      preLoaderRoute: typeof AppDigitalLendingProductsIndexRouteImport
       parentRoute: typeof AppDigitalLendingRouteRoute
     }
     '/_app/digital-lending/settlements/': {
@@ -522,7 +521,6 @@ interface AppDigitalLendingRouteRouteChildren {
   AppDigitalLendingLoansApplyRoute: typeof AppDigitalLendingLoansApplyRoute
   AppDigitalLendingSettlementsApplicationIdRoute: typeof AppDigitalLendingSettlementsApplicationIdRoute
   AppDigitalLendingLoansIndexRoute: typeof AppDigitalLendingLoansIndexRoute
-  AppDigitalLendingProductsIndexRoute: typeof AppDigitalLendingProductsIndexRoute
   AppDigitalLendingSettlementsIndexRoute: typeof AppDigitalLendingSettlementsIndexRoute
   AppDigitalLendingLoansApplicationsApplicationIdRoute: typeof AppDigitalLendingLoansApplicationsApplicationIdRoute
   AppDigitalLendingLoansApplicationsIndexRoute: typeof AppDigitalLendingLoansApplicationsIndexRoute
@@ -536,7 +534,6 @@ const AppDigitalLendingRouteRouteChildren: AppDigitalLendingRouteRouteChildren =
     AppDigitalLendingSettlementsApplicationIdRoute:
       AppDigitalLendingSettlementsApplicationIdRoute,
     AppDigitalLendingLoansIndexRoute: AppDigitalLendingLoansIndexRoute,
-    AppDigitalLendingProductsIndexRoute: AppDigitalLendingProductsIndexRoute,
     AppDigitalLendingSettlementsIndexRoute:
       AppDigitalLendingSettlementsIndexRoute,
     AppDigitalLendingLoansApplicationsApplicationIdRoute:
@@ -558,6 +555,7 @@ interface AppRouteChildren {
   AppMerchantsOnboardingRoute: typeof AppMerchantsOnboardingRoute
   AppIssuingBanksIndexRoute: typeof AppIssuingBanksIndexRoute
   AppMerchantsIndexRoute: typeof AppMerchantsIndexRoute
+  AppProductsIndexRoute: typeof AppProductsIndexRoute
   AppRolesIndexRoute: typeof AppRolesIndexRoute
   AppSettlementsIndexRoute: typeof AppSettlementsIndexRoute
   AppTransactionsIndexRoute: typeof AppTransactionsIndexRoute
@@ -573,6 +571,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMerchantsOnboardingRoute: AppMerchantsOnboardingRoute,
   AppIssuingBanksIndexRoute: AppIssuingBanksIndexRoute,
   AppMerchantsIndexRoute: AppMerchantsIndexRoute,
+  AppProductsIndexRoute: AppProductsIndexRoute,
   AppRolesIndexRoute: AppRolesIndexRoute,
   AppSettlementsIndexRoute: AppSettlementsIndexRoute,
   AppTransactionsIndexRoute: AppTransactionsIndexRoute,

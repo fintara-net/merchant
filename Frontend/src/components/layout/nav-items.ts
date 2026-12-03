@@ -2,6 +2,7 @@ import type { LinkProps } from '@tanstack/react-router'
 import {
   ArrowLeftRight,
   Banknote,
+  Boxes,
   Briefcase,
   Building2,
   ChartColumn,
@@ -92,12 +93,14 @@ export const NAV_ENTRIES: NavEntry[] = [
         icon: Landmark,
         permission: PERMISSIONS.LENDING_READ,
       },
-      {
-        to: '/digital-lending/products',
-        label: 'Products',
-        icon: Package,
-        permission: PERMISSIONS.LENDING_READ,
-      },
+    ],
+  },
+  {
+    label: 'Products',
+    icon: Boxes,
+    alwaysFold: true,
+    children: [
+      { to: '/products', label: 'Products', icon: Package, permission: PERMISSIONS.LENDING_READ },
     ],
   },
   {
