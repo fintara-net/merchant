@@ -40,6 +40,9 @@ public sealed class Tenant: BaseEntity
     /// <summary>Merchants only: where onboarding has got to. Null for banks.</summary>
     public MerchantOnboardingStatus? OnboardingStatus { get; private set; }
 
+    /// <summary>Merchants only: the merchant that onboarded this one; null when Fintara added it.</summary>
+    public Guid? ParentMerchantId { get; private set; }
+
     /// <summary>Merchants only: company registration number from the registrar.</summary>
     public string? RegistrationNumber { get; private set; }
 
@@ -136,12 +139,13 @@ public sealed class Tenant: BaseEntity
     /// </summary>
     public static Tenant StartMerchantOnboarding(
         string name, string merchantCode, string panNumber, string registrationNumber, DateOnly registrationDate,
-        string phoneNumber, string email)
+        string phoneNumber, string email, Guid? parentMerchantId = null)
     {
         var merchant = new Tenant(name, merchantCode, description: null)
         {
             Type = TenantType.Merchant,
-            OnboardingStatus = MerchantOnboardingStatus.Draft
+            OnboardingStatus = MerchantOnboardingStatus.Draft,
+            ParentMerchantId = parentMerchantId
         };
         merchant.SetMerchantContact(panNumber, phoneNumber, email);
         merchant.SetRegistration(registrationNumber, registrationDate);

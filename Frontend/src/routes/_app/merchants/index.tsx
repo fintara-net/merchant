@@ -14,6 +14,7 @@ import {
   useSetMerchantActive,
   type Merchant,
 } from '@/features/merchants'
+import { sessionQueryOptions } from '@/features/auth/api'
 import { PERMISSIONS, requirePermission, usePermissions } from '@/features/permissions'
 import { formErrorsFrom } from '@/lib/form-errors'
 
@@ -44,6 +45,9 @@ function MerchantsPage() {
   const navigate = useNavigate()
   const { can } = usePermissions()
   const canManage = can(PERMISSIONS.MERCHANTS_MANAGE)
+  // Activating and deactivating stay with Fintara; merchants only onboard their own merchants
+  const { data: user } = useSuspenseQuery(sessionQueryOptions)
+  const isFintara = user.userType === 'super-admin'
   const [deactivating, setDeactivating] = useState<Merchant | null>(null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
@@ -130,7 +134,7 @@ function MerchantsPage() {
             : undefined
         }
         onToggleActive={
-          canManage
+          canManage && isFintara
             ? (merchant) =>
                 merchant.status === 'active'
                   ? setDeactivating(merchant)

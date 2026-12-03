@@ -40,6 +40,7 @@ public sealed class DashboardUserService
     private readonly ITransactionRunner _transaction;
     private readonly IAuditLog _audit;
     private readonly TimeProvider _time;
+    private readonly MerchantScope _scope;
 
     public DashboardUserService(
         IUserRepository users,
@@ -56,7 +57,8 @@ public sealed class DashboardUserService
         IPasswordHasher<User> passwordHasher,
         ITransactionRunner transaction,
         IAuditLog audit,
-        TimeProvider time)
+        TimeProvider time,
+        MerchantScope scope)
     {
         _users = users;
         _tenants = tenants;
@@ -73,6 +75,7 @@ public sealed class DashboardUserService
         _transaction = transaction;
         _audit = audit;
         _time = time;
+        _scope = scope;
     }
 
     public async Task<DashboardUserPage> ListAsync(
@@ -82,10 +85,24 @@ public sealed class DashboardUserService
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
-        // Bank and merchant users are pinned to their own organisation, whatever they ask for
-        Guid? organisationId = caller.Type == UserType.SuperAdmin ? merchantId : caller.OrganisationId;
+        // Bank users are pinned to their own bank; merchant users to their own merchant and the
+        // merchants it onboarded, whatever they ask for
+        IReadOnlyCollection<Guid>? organisationIds;
+        if (caller.Type == UserType.SuperAdmin)
+        {
+            organisationIds = merchantId is { } requested ? [requested] : null;
+        }
+        else if (caller.Type == UserType.Merchant)
+        {
+            var scope = await _scope.UserMerchantIdsAsync(caller, cancellationToken) ?? new HashSet<Guid>();
+            organisationIds = merchantId is { } requested ? (scope.Contains(requested) ? [requested] : []) : scope.ToList();
+        }
+        else
+        {
+            organisationIds = caller.OrganisationId is { } own ? [own] : [];
+        }
 
-        var result = await _users.SearchAsync(new UserSearch(UserTypeNames.Parse(type), organisationId, page, pageSize), cancellationToken);
+        var result = await _users.SearchAsync(new UserSearch(UserTypeNames.Parse(type), organisationIds, page, pageSize), cancellationToken);
         var protectedId = await GetProtectedSuperAdminIdAsync(result.Items, cancellationToken);
         var roles = await _userRoles.GetAssignedRolesAsync(result.Items.Select(u => u.Id).ToList(), cancellationToken);
         var items = result.Items.Select(u => ToResponse(u, u.Id == protectedId, roles.GetValueOrDefault(u.Id))).ToList();
@@ -358,8 +375,8 @@ public sealed class DashboardUserService
     }
 
     /// <summary>
-    /// Loads a user the caller may change. Another merchant's user is reported as not found,
-    /// so nobody can discover who exists outside their own merchant.
+    /// Loads a user the caller may change: one of their own merchant or of a merchant it
+    /// onboarded. Anyone else is reported as not found, so nobody can discover who exists.
     /// </summary>
     private async Task<(User Caller, User Target)> GetManagedUserAsync(Guid callerId, Guid id, PermissionAction required, CancellationToken cancellationToken)
     {
@@ -370,7 +387,9 @@ public sealed class DashboardUserService
             return (caller, target);
         }
 
-        if (target.Type != UserType.Merchant || target.OrganisationId != caller.OrganisationId)
+        var scope = await _scope.UserMerchantIdsAsync(caller, cancellationToken);
+        if (target.Type != UserType.Merchant || target.OrganisationId is not { } targetMerchant
+            || scope is null || !scope.Contains(targetMerchant))
         {
             throw new NotFoundException("User not found.");
         }
@@ -431,12 +450,15 @@ public sealed class DashboardUserService
     private async Task<(Tenant Organisation, Role Role)> GetMerchantPlacementAsync(User caller, CreateDashboardUserRequest request, CancellationToken cancellationToken)
     {
         var isSuperAdmin = caller.Type == UserType.SuperAdmin;
-        if (!isSuperAdmin && request.MerchantId is { } requested && requested != caller.OrganisationId)
+        var merchantId = isSuperAdmin ? request.MerchantId : request.MerchantId ?? caller.OrganisationId;
+        if (!isSuperAdmin)
         {
-            throw new ForbiddenAccessException("You can only add users to your own merchant.");
+            var scope = await _scope.UserMerchantIdsAsync(caller, cancellationToken);
+            if (merchantId is not { } wanted || scope is null || !scope.Contains(wanted))
+            {
+                throw new ForbiddenAccessException("You can only add users to your own merchant or the merchants it onboarded.");
+            }
         }
-
-        var merchantId = isSuperAdmin ? request.MerchantId : caller.OrganisationId;
         var merchant = merchantId is { } id ? await _tenants.GetByIdAsync(id, cancellationToken) : null;
         if (merchant is null || merchant.Type != TenantType.Merchant)
         {

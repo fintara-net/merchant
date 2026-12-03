@@ -49,6 +49,12 @@ public sealed class EfTenantRepository : ITenantRepository
             t => t.PanNumber == value && t.Id != exceptTenantId, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Guid>> GetSubMerchantIdsAsync(Guid parentMerchantId, CancellationToken cancellationToken = default) =>
+        await _dbContext.Tenants
+            .Where(t => t.Type == TenantType.Merchant && t.ParentMerchantId == parentMerchantId)
+            .Select(t => t.Id)
+            .ToListAsync(cancellationToken);
+
     public async Task UpdateAsync(Tenant tenant, CancellationToken cancellationToken = default)
     {
         // Tenant is already tracked by this DbContext instance (loaded via GetByIdAsync

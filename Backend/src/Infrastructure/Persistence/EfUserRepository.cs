@@ -57,9 +57,10 @@ public sealed class EfUserRepository : IUserRepository
         {
             query = query.Where(u => u.Type == type);
         }
-        if (search.OrganisationId is { } organisationId)
+        if (search.OrganisationIds is { } organisationIds)
         {
-            query = query.Where(u => u.OrganisationId == organisationId);
+            var ids = organisationIds.ToList();
+            query = query.Where(u => u.OrganisationId != null && ids.Contains(u.OrganisationId.Value));
         }
 
         var now = DateTime.UtcNow;

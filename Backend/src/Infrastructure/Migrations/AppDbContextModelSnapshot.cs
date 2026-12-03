@@ -624,6 +624,9 @@ namespace PermissionApp.Infrastructure.Migrations
                         .HasMaxLength(9)
                         .HasColumnType("character varying(9)");
 
+                    b.Property<Guid?>("ParentMerchantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("PhoneNumber")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -665,6 +668,8 @@ namespace PermissionApp.Infrastructure.Migrations
                     b.HasIndex("PanNumber")
                         .IsUnique()
                         .HasFilter("\"PanNumber\" IS NOT NULL");
+
+                    b.HasIndex("ParentMerchantId");
 
                     b.HasIndex("Type");
 
@@ -1038,6 +1043,14 @@ namespace PermissionApp.Infrastructure.Migrations
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("PermissionApp.Domain.Entities.Tenant", b =>
+                {
+                    b.HasOne("PermissionApp.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("ParentMerchantId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PermissionApp.Domain.Entities.Terminal", b =>

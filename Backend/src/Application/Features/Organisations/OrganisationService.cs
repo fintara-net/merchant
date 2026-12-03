@@ -13,12 +13,14 @@ public sealed class OrganisationService
     private readonly ITenantRepository _tenants;
     private readonly IUserRepository _users;
     private readonly IAuditLog _audit;
+    private readonly MerchantScope _scope;
 
-    public OrganisationService(ITenantRepository tenants, IUserRepository users, IAuditLog audit)
+    public OrganisationService(ITenantRepository tenants, IUserRepository users, IAuditLog audit, MerchantScope scope)
     {
         _tenants = tenants;
         _users = users;
         _audit = audit;
+        _scope = scope;
     }
 
     // ── Issuing banks ──────────────────────────────────────────
@@ -66,10 +68,16 @@ public sealed class OrganisationService
 
     // ── Merchants ──────────────────────────────────────────────
 
-    public async Task<IReadOnlyList<MerchantResponse>> ListMerchantsAsync(CancellationToken cancellationToken)
+    /// <summary>Every merchant for Fintara; a merchant user sees the merchants it onboarded.</summary>
+    public async Task<IReadOnlyList<MerchantResponse>> ListMerchantsAsync(Guid callerId, CancellationToken cancellationToken)
     {
+        var scope = await _scope.MerchantIdsAsync(await GetCallerAsync(callerId, cancellationToken), cancellationToken);
         var merchants = await _tenants.GetByTypeAsync(TenantType.Merchant, cancellationToken);
-        return merchants.OrderBy(m => m.Name).Select(ToMerchantResponse).ToList();
+        return merchants
+            .Where(m => scope is null || scope.Contains(m.Id))
+            .OrderBy(m => m.Name)
+            .Select(ToMerchantResponse)
+            .ToList();
     }
 
     /// <summary>
@@ -78,6 +86,7 @@ public sealed class OrganisationService
     /// </summary>
     public async Task<MerchantResponse> SetMerchantActiveAsync(Guid actorId, Guid id, bool active, CancellationToken cancellationToken)
     {
+        MerchantScope.EnsureFintara(await GetCallerAsync(actorId, cancellationToken));
         var merchant = await GetOfTypeAsync(id, TenantType.Merchant, "Merchant", cancellationToken);
         if (!IsOnboarded(merchant))
         {
@@ -94,20 +103,27 @@ public sealed class OrganisationService
 
     // ── Shared ─────────────────────────────────────────────────
 
-    /// <summary>Bank and merchant names for dropdowns. A merchant user only sees their own merchant.</summary>
+    /// <summary>
+    /// Bank and merchant names for dropdowns. A merchant user sees their own merchant and the
+    /// merchants it onboarded (their users can be managed there too).
+    /// </summary>
     public async Task<OrganisationOptions> ListOptionsAsync(Guid callerId, CancellationToken cancellationToken)
     {
-        var caller = await _users.GetByIdAsync(callerId, cancellationToken)
-            ?? throw new ForbiddenAccessException("Unknown user.");
+        var caller = await GetCallerAsync(callerId, cancellationToken);
+        var scope = caller.Type == UserType.Merchant ? await _scope.UserMerchantIdsAsync(caller, cancellationToken) : null;
         var banks = await _tenants.GetByTypeAsync(TenantType.Bank, cancellationToken);
         // Merchants still being onboarded have no users or transactions yet, so they're left out
         var merchants = (await _tenants.GetByTypeAsync(TenantType.Merchant, cancellationToken))
             .Where(IsOnboarded)
-            .Where(m => caller.Type != UserType.Merchant || m.Id == caller.OrganisationId);
+            .Where(m => scope is null || scope.Contains(m.Id));
         static List<OrganisationOption> Options(IEnumerable<Tenant> tenants) =>
             tenants.OrderBy(t => t.Name).Select(t => new OrganisationOption(t.Id, t.Name)).ToList();
         return new OrganisationOptions(Options(banks), Options(merchants));
     }
+
+    private async Task<User> GetCallerAsync(Guid callerId, CancellationToken cancellationToken) =>
+        await _users.GetByIdAsync(callerId, cancellationToken)
+        ?? throw new ForbiddenAccessException("Unknown user.");
 
     private async Task<Tenant> GetOfTypeAsync(Guid id, TenantType type, string label, CancellationToken cancellationToken)
     {

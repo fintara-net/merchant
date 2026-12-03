@@ -63,6 +63,12 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
             .HasConversion<string>()
             .HasMaxLength(20);
 
+        // The merchant that onboarded this one; a parent with sub-merchants can't be deleted
+        builder.HasOne<Tenant>()
+            .WithMany()
+            .HasForeignKey(t => t.ParentMerchantId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.Property(t => t.RegistrationNumber)
             .HasMaxLength(50);
 

@@ -12,6 +12,7 @@ import { Switch } from '@/components/ui/switch'
 import { useQuery } from '@tanstack/react-query'
 import { issuingBanksQueryOptions } from '@/features/issuing-banks'
 import { merchantsQueryOptions } from '@/features/merchants'
+import { useOrganisationOptions } from '@/features/organisations'
 import { merchantRolesQueryOptions } from '../api'
 import { useOrganisationName } from '../organisation'
 import {
@@ -77,6 +78,8 @@ export function UserForm({
   })
   const activeMerchants = merchants.filter((m) => m.status === 'active')
   const organisationName = useOrganisationName()
+  // A merchant user adds users to its own merchant or to a merchant it onboarded
+  const { merchants: ownMerchants } = useOrganisationOptions()
   const startingMerchantId = ownMerchant?.id ?? presetMerchantId
   const form = useForm<UserFormInput, unknown, UserFormValues>({
     resolver: zodResolver(userFormSchema),
@@ -188,9 +191,25 @@ export function UserForm({
           </>
         ) : ownMerchant ? (
           <div className="sm:col-span-2">
-            <Field id="user-organisation" label="Merchant">
-              <Input id="user-organisation" readOnly value={ownMerchant.name} />
-            </Field>
+            {ownMerchants.length > 1 ? (
+              <Field id="user-merchant" label="Merchant" error={errors.merchantId}>
+                <Select
+                  id="user-merchant"
+                  aria-invalid={!!errors.merchantId}
+                  {...form.register('merchantId')}
+                >
+                  {ownMerchants.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : (
+              <Field id="user-organisation" label="Merchant">
+                <Input id="user-organisation" readOnly value={ownMerchant.name} />
+              </Field>
+            )}
           </div>
         ) : (
           <>

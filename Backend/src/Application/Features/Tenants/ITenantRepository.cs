@@ -21,4 +21,7 @@ public interface ITenantRepository
     Task<bool> IsCodeTakenAsync(string code, Guid? exceptTenantId = null, CancellationToken cancellationToken = default);
 
     Task<bool> IsPanTakenAsync(string panNumber, Guid? exceptTenantId = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Merchants this merchant onboarded (direct only).</summary>
+    Task<IReadOnlyList<Guid>> GetSubMerchantIdsAsync(Guid parentMerchantId, CancellationToken cancellationToken = default);
 }

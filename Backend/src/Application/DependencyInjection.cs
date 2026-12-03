@@ -47,6 +47,7 @@ public static class DependencyInjection
         services.AddScoped<TwoFactorService>();
 
         // Dashboard features
+        services.AddScoped<MerchantScope>();
         services.AddScoped<OrganisationService>();
         services.AddScoped<MerchantOnboardingService>();
         services.AddScoped<DashboardUserService>();

@@ -65,7 +65,8 @@ public static class PermissionCatalogue
             new("reset_two_factor", "Reset two-factor", PermissionAction.ResetTwoFactor),
             new("delete", "Activate and deactivate", PermissionAction.Delete)
         ]),
-        new(DashboardResources.Merchants, "Merchants", false, [View, Add, Edit]),
+        // Merchant users see only the merchants they onboarded (MerchantScope)
+        new(DashboardResources.Merchants, "Merchants", true, [View, Add, Edit]),
         new(DashboardResources.IssuingBanks, "Issuing banks", false, [View, Add, Edit]),
         new(DashboardResources.Roles, "Roles", false, [View, Add, Edit, Delete])
     ];
@@ -126,9 +127,10 @@ public static class DashboardRoles
     /// </summary>
     public static readonly IReadOnlyList<DashboardRoleDefinition> MerchantRoles =
     [
-        new(Merchant, "Merchant Admin", "Sees and exports transactions, runs Digital Lending, manages this merchant's products and users.", new Dictionary<string, PermissionAction>
+        new(Merchant, "Merchant Admin", "Sees and exports transactions, runs Digital Lending, manages this merchant's products and users, and onboards its own merchants.", new Dictionary<string, PermissionAction>
         {
             [DashboardResources.Transactions] = PermissionAction.Read | PermissionAction.Export,
+            [DashboardResources.Merchants] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update,
             [DashboardResources.Lending] = PermissionAction.Read | PermissionAction.Create,
             [DashboardResources.Products] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete,
             [DashboardResources.Users] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete

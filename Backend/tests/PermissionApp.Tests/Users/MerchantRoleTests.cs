@@ -51,7 +51,8 @@ public sealed class MerchantRoleTests : IDisposable
             new PasswordHasher<User>(),
             new EfTransactionRunner(_db),
             new EfAuditLog(_db),
-            TimeProvider.System);
+            TimeProvider.System,
+            new MerchantScope(new EfTenantRepository(_db)));
 
         var catalogue = PermissionCatalogue.Areas
             .ToDictionary(a => a.Code, a => new Permission(a.Code, a.Name, a.Name, null, isSystemPermission: true, isActive: true));
@@ -389,10 +390,11 @@ public sealed class MerchantRoleTests : IDisposable
     }
 
     private OrganisationService NewOrganisationService() =>
-        new(new EfTenantRepository(_db), new EfUserRepository(_db), new EfAuditLog(_db));
+        new(new EfTenantRepository(_db), new EfUserRepository(_db), new EfAuditLog(_db), new MerchantScope(new EfTenantRepository(_db)));
 
     private MerchantOnboardingService NewOnboardingService() =>
-        new(new EfTenantRepository(_db), new EfMerchantOnboardingStore(_db), new NotConfiguredTransactionSource(), new EfAuditLog(_db));
+        new(new EfTenantRepository(_db), new EfMerchantOnboardingStore(_db), new NotConfiguredTransactionSource(), new EfAuditLog(_db),
+            new EfUserRepository(_db), new MerchantScope(new EfTenantRepository(_db)));
 
     [Fact]
     public async Task Bank_users_cannot_be_given_a_merchant_role()

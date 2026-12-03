@@ -80,10 +80,19 @@ public sealed class RoleManagementTests : IDisposable
         Assert.Equal(["read", "lock"], role.Permissions[DashboardResources.Users]);
     }
 
+    [Fact]
+    public async Task Merchant_roles_can_hold_merchants_for_onboarding_their_own_merchants()
+    {
+        var role = await _service.CreateAsync(_superAdmin.Id, new SaveRoleRequest("Distributor", null,
+            Grants(DashboardResources.Merchants, "read", "create", "update")), Token);
+
+        Assert.Equal(["read", "create", "update"], role.Permissions[DashboardResources.Merchants]);
+    }
+
     [Theory]
-    [InlineData(DashboardResources.Merchants)]
     [InlineData(DashboardResources.IssuingBanks)]
     [InlineData(DashboardResources.Roles)]
+    [InlineData(DashboardResources.ProductCategories)]
     public async Task Merchant_roles_cannot_hold_areas_that_show_other_organisations(string area)
     {
         var error = await Assert.ThrowsAsync<ConflictException>(() => _service.CreateAsync(_superAdmin.Id,

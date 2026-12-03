@@ -35,6 +35,7 @@ import {
   type OnboardingStepKey,
   type SavableStep,
 } from '@/features/merchants'
+import { sessionQueryOptions } from '@/features/auth/api'
 import { PERMISSIONS, requirePermission } from '@/features/permissions'
 import { formErrorsFrom, type FormErrors } from '@/lib/form-errors'
 
@@ -67,6 +68,9 @@ function OnboardingPage() {
   const saveStep = useSaveOnboardingStep()
   const submitOnboarding = useSubmitOnboarding()
   const approveMerchant = useApproveMerchant()
+  // Only Fintara approves
+  const { data: user } = useQuery(sessionQueryOptions)
+  const isFintara = user?.userType === 'super-admin'
 
   // Leaving a step with unsaved changes asks first; "Save and continue" moves on freely
   const guard = useUnsavedChangesGuard()
@@ -203,11 +207,14 @@ function OnboardingPage() {
               )
             }
             approving={approveMerchant.isPending}
-            onApprove={() =>
-              void runAction(
-                () => approveMerchant.mutateAsync(onboarding.id),
-                `${onboarding.company.name} approved and active`,
-              )
+            onApprove={
+              isFintara
+                ? () =>
+                    void runAction(
+                      () => approveMerchant.mutateAsync(onboarding.id),
+                      `${onboarding.company.name} approved and active`,
+                    )
+                : undefined
             }
           />
         )

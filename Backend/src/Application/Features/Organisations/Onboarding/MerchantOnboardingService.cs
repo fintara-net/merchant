@@ -1,6 +1,8 @@
 using PermissionApp.Application.Common;
+using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Tenants;
 using PermissionApp.Application.Features.Transactions;
+using PermissionApp.Application.Features.Users;
 using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
 
@@ -19,7 +21,8 @@ public static class OnboardingStatusValues
 /// <summary>
 /// Onboards a merchant step by step. Each step is saved to the database as soon as it's
 /// filled in ("Save and continue"), so a long form is never lost. The merchant stays inactive,
-/// without users, until it's submitted and approved.
+/// without users, until it's submitted and approved. Fintara onboards any merchant; a merchant
+/// onboards its own sub-merchants, and only Fintara approves.
 /// </summary>
 public sealed class MerchantOnboardingService
 {
@@ -27,29 +30,41 @@ public sealed class MerchantOnboardingService
     private readonly IMerchantOnboardingStore _store;
     private readonly ITransactionSource _transactions;
     private readonly IAuditLog _audit;
+    private readonly IUserRepository _users;
+    private readonly MerchantScope _scope;
 
     public MerchantOnboardingService(
-        ITenantRepository tenants, IMerchantOnboardingStore store, ITransactionSource transactions, IAuditLog audit)
+        ITenantRepository tenants, IMerchantOnboardingStore store, ITransactionSource transactions, IAuditLog audit,
+        IUserRepository users, MerchantScope scope)
     {
         _tenants = tenants;
         _store = store;
         _transactions = transactions;
         _audit = audit;
+        _users = users;
+        _scope = scope;
     }
 
-    public async Task<MerchantOnboardingResponse> GetAsync(Guid id, CancellationToken cancellationToken) =>
-        await ResponseAsync(await GetMerchantAsync(id, cancellationToken), cancellationToken);
+    public async Task<MerchantOnboardingResponse> GetAsync(Guid actorId, Guid id, CancellationToken cancellationToken) =>
+        await ResponseAsync(await GetScopedMerchantAsync(actorId, id, cancellationToken), cancellationToken);
 
     // ── Step 1: company ────────────────────────────────────────
 
     /// <summary>Saves step 1 and creates the merchant as a draft.</summary>
     public async Task<MerchantOnboardingResponse> StartAsync(Guid actorId, MerchantCompanyRequest request, CancellationToken cancellationToken)
     {
+        var caller = await GetCallerAsync(actorId, cancellationToken);
+        var parentMerchantId = caller.Type switch
+        {
+            UserType.SuperAdmin => (Guid?)null,
+            UserType.Merchant when caller.OrganisationId is { } own => own,
+            _ => throw new ForbiddenAccessException("You can't onboard merchants.")
+        };
         await CheckCompanyIsUniqueAsync(request, exceptId: null, cancellationToken);
 
         var merchant = Tenant.StartMerchantOnboarding(
             request.Name.Trim(), request.MerchantCode, request.PanNumber, request.RegistrationNumber.Trim(),
-            request.RegistrationDate!.Value, request.PhoneNumber, Email(request.Email));
+            request.RegistrationDate!.Value, request.PhoneNumber, Email(request.Email), parentMerchantId);
         await _tenants.AddAsync(merchant, cancellationToken);
 
         await _audit.WriteAsync(actorId, "merchant.onboarding_started", "Tenant", merchant.Id,
@@ -59,7 +74,7 @@ public sealed class MerchantOnboardingService
 
     public async Task<MerchantOnboardingResponse> SaveCompanyAsync(Guid actorId, Guid id, MerchantCompanyRequest request, CancellationToken cancellationToken)
     {
-        var merchant = await GetEditableAsync(id, cancellationToken);
+        var merchant = await GetScopedMerchantAsync(actorId, id, cancellationToken);
 
         // Transactions find their merchant by this code, so changing it would orphan them
         if (merchant.Code != request.MerchantCode
@@ -83,7 +98,7 @@ public sealed class MerchantOnboardingService
 
     public async Task<MerchantOnboardingResponse> SaveShareholdersAsync(Guid actorId, Guid id, ShareholdersRequest request, CancellationToken cancellationToken)
     {
-        var merchant = await GetEditableAsync(id, cancellationToken);
+        var merchant = await GetScopedMerchantAsync(actorId, id, cancellationToken);
 
         var shareholders = request.Shareholders!
             .Select((s, i) => new MerchantShareholder(id, i, s.Name.Trim(), s.SharePercent!.Value, s.PhoneNumber, Email(s.Email)))
@@ -104,7 +119,7 @@ public sealed class MerchantOnboardingService
 
     public async Task<MerchantOnboardingResponse> SaveContactsAsync(Guid actorId, Guid id, ContactsRequest request, CancellationToken cancellationToken)
     {
-        var merchant = await GetEditableAsync(id, cancellationToken);
+        var merchant = await GetScopedMerchantAsync(actorId, id, cancellationToken);
 
         MerchantContact Contact(MerchantContactRole role, ContactInput c) =>
             new(id, role, c.Name.Trim(), c.PhoneNumber, Email(c.Email));
@@ -123,7 +138,7 @@ public sealed class MerchantOnboardingService
 
     public async Task<MerchantOnboardingResponse> SaveOutletsAsync(Guid actorId, Guid id, OutletsRequest request, CancellationToken cancellationToken)
     {
-        var merchant = await GetEditableAsync(id, cancellationToken);
+        var merchant = await GetScopedMerchantAsync(actorId, id, cancellationToken);
 
         var tids = request.Branches!.SelectMany(b => b.Outlets ?? []).SelectMany(o => o.Terminals ?? []).ToList();
         var taken = await _store.FindTerminalsUsedElsewhereAsync(id, tids, cancellationToken);
@@ -158,7 +173,7 @@ public sealed class MerchantOnboardingService
 
     public async Task<MerchantOnboardingResponse> SaveBusinessAsync(Guid actorId, Guid id, BusinessRequest request, CancellationToken cancellationToken)
     {
-        var merchant = await GetEditableAsync(id, cancellationToken);
+        var merchant = await GetScopedMerchantAsync(actorId, id, cancellationToken);
 
         merchant.SetBusiness(request.BusinessType, request.BusinessNature);
         await _tenants.UpdateAsync(merchant, cancellationToken);
@@ -172,7 +187,14 @@ public sealed class MerchantOnboardingService
 
     public async Task<MerchantOnboardingResponse> SaveSettlementAsync(Guid actorId, Guid id, SettlementRequest request, CancellationToken cancellationToken)
     {
-        var merchant = await GetEditableAsync(id, cancellationToken);
+        var merchant = await GetScopedMerchantAsync(actorId, id, cancellationToken);
+
+        // Fintara checked the accounts when approving, so only Fintara changes them afterwards
+        if (IsApproved(merchant))
+        {
+            MerchantScope.EnsureFintara(await GetCallerAsync(actorId, cancellationToken),
+                "Only Fintara can change the settlement accounts of an approved merchant.");
+        }
 
         // Outlet accounts must point at this merchant's own outlets
         var records = await _store.LoadAsync(id, cancellationToken);
@@ -200,7 +222,7 @@ public sealed class MerchantOnboardingService
     /// <summary>Every step must be complete. The merchant then waits for approval.</summary>
     public async Task<MerchantOnboardingResponse> SubmitAsync(Guid actorId, Guid id, CancellationToken cancellationToken)
     {
-        var merchant = await GetMerchantAsync(id, cancellationToken);
+        var merchant = await GetScopedMerchantAsync(actorId, id, cancellationToken);
         if (merchant.OnboardingStatus != MerchantOnboardingStatus.Draft)
         {
             throw new ConflictException("This merchant has already been submitted.");
@@ -222,6 +244,7 @@ public sealed class MerchantOnboardingService
     /// <summary>Makes a submitted merchant active, so it can have users.</summary>
     public async Task<MerchantOnboardingResponse> ApproveAsync(Guid actorId, Guid id, CancellationToken cancellationToken)
     {
+        MerchantScope.EnsureFintara(await GetCallerAsync(actorId, cancellationToken));
         var merchant = await GetMerchantAsync(id, cancellationToken);
         if (merchant.OnboardingStatus != MerchantOnboardingStatus.Submitted)
         {
@@ -255,11 +278,24 @@ public sealed class MerchantOnboardingService
     }
 
     /// <summary>
+    /// A merchant the caller may see and edit; anything outside their scope is not found.
     /// Onboarding details stay editable after approval: they are where a merchant's details are
     /// changed ("Edit details" on the Merchants page opens them). Saving keeps the status.
     /// </summary>
-    private Task<Tenant> GetEditableAsync(Guid id, CancellationToken cancellationToken) =>
-        GetMerchantAsync(id, cancellationToken);
+    private async Task<Tenant> GetScopedMerchantAsync(Guid actorId, Guid id, CancellationToken cancellationToken)
+    {
+        var caller = await GetCallerAsync(actorId, cancellationToken);
+        await _scope.EnsureCanManageMerchantAsync(caller, id, cancellationToken);
+        return await GetMerchantAsync(id, cancellationToken);
+    }
+
+    private async Task<User> GetCallerAsync(Guid actorId, CancellationToken cancellationToken) =>
+        await _users.GetByIdAsync(actorId, cancellationToken)
+        ?? throw new ForbiddenAccessException("Unknown user.");
+
+    /// <summary>Approved, or added before onboarding existed.</summary>
+    private static bool IsApproved(Tenant merchant) =>
+        merchant.OnboardingStatus is null or MerchantOnboardingStatus.Active;
 
     private static ConflictException Field(string field, string message) =>
         new(new Dictionary<string, string> { [field] = message });

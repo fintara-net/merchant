@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using PermissionApp.Application.Common;
+using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Organisations;
 using PermissionApp.Application.Features.Transactions;
 using PermissionApp.Domain.Entities;
@@ -15,7 +16,7 @@ public sealed class MerchantOnboardingTests : IDisposable
     private readonly AppDbContext _db;
     private readonly StubTransactions _transactions = new();
     private readonly MerchantOnboardingService _service;
-    private readonly Guid _actor = Guid.NewGuid();
+    private readonly Guid _actor;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -27,10 +28,15 @@ public sealed class MerchantOnboardingTests : IDisposable
         _db.Database.EnsureCreated();
 
         _db.Tenants.Add(Tenant.CreateMerchant("Himal Traders", "MER-001", "123456789", "9800000000", "owner@himal.test"));
+        var superAdmin = new User("root", "root@example.test", "hash", "Test", "User", "9800000001", UserType.SuperAdmin, null);
+        _db.Users.Add(superAdmin);
         _db.SaveChanges();
+        _actor = superAdmin.Id;
 
+        var tenants = new EfTenantRepository(_db);
         _service = new MerchantOnboardingService(
-            new EfTenantRepository(_db), new EfMerchantOnboardingStore(_db), _transactions, new EfAuditLog(_db));
+            tenants, new EfMerchantOnboardingStore(_db), _transactions, new EfAuditLog(_db),
+            new EfUserRepository(_db), new MerchantScope(tenants));
     }
 
     // ── Sample input ───────────────────────────────────────────
@@ -231,7 +237,7 @@ public sealed class MerchantOnboardingTests : IDisposable
     {
         var existing = await _db.Tenants.SingleAsync(t => t.Code == "MER-001", Token);
 
-        Assert.Equal("active", (await _service.GetAsync(existing.Id, Token)).Status);
+        Assert.Equal("active", (await _service.GetAsync(_actor, existing.Id, Token)).Status);
     }
 
     [Fact]
@@ -241,7 +247,7 @@ public sealed class MerchantOnboardingTests : IDisposable
         _db.Tenants.Add(bank);
         await _db.SaveChangesAsync(Token);
 
-        await Assert.ThrowsAsync<NotFoundException>(() => _service.GetAsync(bank.Id, Token));
+        await Assert.ThrowsAsync<NotFoundException>(() => _service.GetAsync(_actor, bank.Id, Token));
     }
 
     // ── Validation ─────────────────────────────────────────────

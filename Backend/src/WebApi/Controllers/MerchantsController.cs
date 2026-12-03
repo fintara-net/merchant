@@ -27,7 +27,7 @@ public sealed class MerchantsController : DashboardControllerBase
     [HttpGet]
     [RequirePermission(DashboardResources.Merchants, PermissionAction.Read)]
     public async Task<IActionResult> List(CancellationToken cancellationToken) =>
-        Ok(await _organisations.ListMerchantsAsync(cancellationToken));
+        Ok(await _organisations.ListMerchantsAsync(CallerId, cancellationToken));
 
     /// <summary>Switches an onboarded merchant back on.</summary>
     [HttpPost("{id:guid}/activate")]
@@ -58,7 +58,7 @@ public sealed class MerchantsController : DashboardControllerBase
     [HttpGet("{id:guid}/onboarding")]
     [RequirePermission(DashboardResources.Merchants, PermissionAction.Read)]
     public async Task<IActionResult> GetOnboarding(Guid id, CancellationToken cancellationToken) =>
-        Ok(await _onboarding.GetAsync(id, cancellationToken));
+        Ok(await _onboarding.GetAsync(CallerId, id, cancellationToken));
 
     [HttpPut("{id:guid}/onboarding/company")]
     [RequirePermission(DashboardResources.Merchants, PermissionAction.Update)]
