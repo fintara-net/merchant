@@ -12,6 +12,8 @@ public static class DashboardResources
     public const string Users = "users";
     public const string Roles = "role";
     public const string Lending = "lending";
+    public const string Products = "products";
+    public const string ProductCategories = "product_categories";
 
     public static readonly (string Code, string Name)[] All =
     [
@@ -20,7 +22,9 @@ public static class DashboardResources
         (IssuingBanks, "Issuing banks"),
         (Merchants, "Merchants"),
         (Users, "Users"),
-        (Lending, "Digital Lending")
+        (Lending, "Digital Lending"),
+        (Products, "Products"),
+        (ProductCategories, "Categories")
     ];
 }
 
@@ -43,6 +47,7 @@ public static class PermissionCatalogue
     private static readonly PermissionActionDefinition View = new("read", "View", PermissionAction.Read);
     private static readonly PermissionActionDefinition Add = new("create", "Add", PermissionAction.Create);
     private static readonly PermissionActionDefinition Edit = new("update", "Edit", PermissionAction.Update);
+    private static readonly PermissionActionDefinition Delete = new("delete", "Delete", PermissionAction.Delete);
 
     public static readonly IReadOnlyList<PermissionAreaDefinition> Areas =
     [
@@ -50,6 +55,8 @@ public static class PermissionCatalogue
         new(DashboardResources.Transactions, "Transactions", true,
             [View, new("export", "Export", PermissionAction.Export)]),
         new(DashboardResources.Lending, "Digital Lending", true, [View, Add]),
+        new(DashboardResources.Products, "Products", true, [View, Add, Edit, Delete]),
+        new(DashboardResources.ProductCategories, "Categories", false, [View, Add, Edit, Delete]),
         new(DashboardResources.Users, "Users", true,
         [
             View, Add, Edit,
@@ -60,8 +67,7 @@ public static class PermissionCatalogue
         ]),
         new(DashboardResources.Merchants, "Merchants", false, [View, Add, Edit]),
         new(DashboardResources.IssuingBanks, "Issuing banks", false, [View, Add, Edit]),
-        new(DashboardResources.Roles, "Roles", false,
-            [View, Add, Edit, new("delete", "Delete", PermissionAction.Delete)])
+        new(DashboardResources.Roles, "Roles", false, [View, Add, Edit, Delete])
     ];
 }
 
@@ -120,24 +126,27 @@ public static class DashboardRoles
     /// </summary>
     public static readonly IReadOnlyList<DashboardRoleDefinition> MerchantRoles =
     [
-        new(Merchant, "Merchant Admin", "Sees and exports transactions, runs Digital Lending, and manages this merchant's users.", new Dictionary<string, PermissionAction>
+        new(Merchant, "Merchant Admin", "Sees and exports transactions, runs Digital Lending, manages this merchant's products and users.", new Dictionary<string, PermissionAction>
         {
             [DashboardResources.Transactions] = PermissionAction.Read | PermissionAction.Export,
             [DashboardResources.Lending] = PermissionAction.Read | PermissionAction.Create,
+            [DashboardResources.Products] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete,
             [DashboardResources.Users] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete
                 | PermissionAction.Lock | PermissionAction.ResetPassword | PermissionAction.ResetTwoFactor
         }),
         // Not OrganisationGrants: that is also the bank role's, and banks don't run Digital Lending
-        new(MerchantManager, "Manager", "Sees and exports transactions, runs Digital Lending, and sees this merchant's users.", new Dictionary<string, PermissionAction>
+        new(MerchantManager, "Manager", "Sees and exports transactions, runs Digital Lending, adds and edits this merchant's products, and sees its users.", new Dictionary<string, PermissionAction>
         {
             [DashboardResources.Transactions] = PermissionAction.Read | PermissionAction.Export,
             [DashboardResources.Users] = PermissionAction.Read,
-            [DashboardResources.Lending] = PermissionAction.Read | PermissionAction.Create
+            [DashboardResources.Lending] = PermissionAction.Read | PermissionAction.Create,
+            [DashboardResources.Products] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update
         }),
-        new(MerchantViewer, "Viewer", "Sees transactions and Digital Lending.", new Dictionary<string, PermissionAction>
+        new(MerchantViewer, "Viewer", "Sees transactions, Digital Lending and products.", new Dictionary<string, PermissionAction>
         {
             [DashboardResources.Transactions] = PermissionAction.Read,
-            [DashboardResources.Lending] = PermissionAction.Read
+            [DashboardResources.Lending] = PermissionAction.Read,
+            [DashboardResources.Products] = PermissionAction.Read
         })
     ];
 }
