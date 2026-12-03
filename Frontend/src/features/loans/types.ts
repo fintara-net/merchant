@@ -90,6 +90,8 @@ export interface Product {
   model?: string
   /** Key specifications, shown on the new application page (sample data) */
   specs?: string[]
+  /** A photo of the product, from Products */
+  imageUrl?: string
   /** What the store records at the down payment for this product */
   deviceLabel?: DeviceLabel
 }

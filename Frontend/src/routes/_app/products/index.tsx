@@ -256,7 +256,7 @@ function ProductsPage() {
                 <tr key={p.id} className="hover:bg-accent/60">
                   <Td className="max-w-72">
                     <span className="flex items-center gap-3">
-                      <ProductThumb categorySlug={p.categorySlug} />
+                      <ProductThumb categorySlug={p.categorySlug} imageUrl={p.imageUrl} />
                       <span className="min-w-0">
                         <span className="block truncate font-medium" title={p.name}>
                           {p.name}

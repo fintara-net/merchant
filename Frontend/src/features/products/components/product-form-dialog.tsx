@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import { useProductMutations } from '../api'
 import { ProductError } from '../sample-store'
 import type { Category, Product, ProductInput } from '../types'
+import { ProductImageInput } from './product-image-input'
 
 const MRP_MESSAGE = 'Enter the MRP in whole rupees.'
 
@@ -28,6 +29,7 @@ const productFormSchema = z.object({
     .refine((v) => Number(v) > 0, MRP_MESSAGE),
   model: z.string().trim().max(60, 'The model is too long.'),
   specs: z.string(),
+  imageUrl: z.string().optional(),
 })
 type ProductFormValues = z.infer<typeof productFormSchema>
 
@@ -38,6 +40,7 @@ const valuesOf = (p: Product | null): ProductFormValues => ({
   mrp: p ? String(p.mrpPaisa / 100) : '',
   model: p?.model ?? '',
   specs: p?.specs?.join('\n') ?? '',
+  imageUrl: p?.imageUrl,
 })
 
 const inputOf = (v: ProductFormValues): ProductInput => ({
@@ -50,6 +53,7 @@ const inputOf = (v: ProductFormValues): ProductInput => ({
     .split('\n')
     .map((s) => s.trim())
     .filter(Boolean),
+  imageUrl: v.imageUrl,
 })
 
 /** The server names the MRP field mrpPaisa; the form calls it mrp */
@@ -199,6 +203,22 @@ function ProductForm({
           />
         </Field>
       </div>
+
+      <Field id="product-image" label="Image" optional error={errors.imageUrl}>
+        <Controller
+          control={form.control}
+          name="imageUrl"
+          render={({ field }) => (
+            <ProductImageInput
+              id="product-image"
+              value={field.value}
+              onChange={field.onChange}
+              invalid={!!errors.imageUrl}
+              disabled={isSubmitting}
+            />
+          )}
+        />
+      </Field>
 
       <Field
         id="product-specs"

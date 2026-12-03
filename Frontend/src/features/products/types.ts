@@ -24,6 +24,8 @@ export interface Product {
   model?: string
   /** Key specifications, shown on the new loan application page */
   specs?: string[]
+  /** A photo of the product; a data URL until the products API stores the file */
+  imageUrl?: string
   /** Inactive products stay for past sales and reports but can't be sold */
   active: boolean
   createdAt: string
@@ -38,6 +40,7 @@ export interface ProductInput {
   mrpPaisa: number
   model?: string
   specs?: string[]
+  imageUrl?: string
 }
 
 export interface ProductCatalog {

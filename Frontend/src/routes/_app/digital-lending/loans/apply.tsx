@@ -332,7 +332,7 @@ function ApplyForm({
                     sub: `${p.categoryName} · ${p.brand}`,
                     aside: rs(p.mrpPaisa),
                     search: `${p.name} ${p.brand} ${p.sku} ${p.categoryName}`,
-                    thumb: <ProductThumb categorySlug={p.categorySlug} />,
+                    thumb: <ProductThumb categorySlug={p.categorySlug} imageUrl={p.imageUrl} />,
                   }))}
                 />
               </FormField>

@@ -441,7 +441,13 @@ function AllApplications() {
                 label: p.name,
                 sub: `${p.categoryName} · ${p.brand}`,
                 search: `${p.name} ${p.brand} ${p.sku} ${p.categoryName}`,
-                thumb: <ProductThumb categorySlug={p.categorySlug} className="size-7" />,
+                thumb: (
+                  <ProductThumb
+                    categorySlug={p.categorySlug}
+                    imageUrl={p.imageUrl}
+                    className="size-7"
+                  />
+                ),
               })),
             ]}
           />

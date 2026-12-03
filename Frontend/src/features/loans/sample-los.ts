@@ -161,6 +161,7 @@ function losProduct(p: StoreProduct): Product {
     plans: TENURES.map((t) => planFor(p.mrpPaisa, FINANCE_BPS, t)),
     model: p.model,
     specs: p.specs,
+    imageUrl: p.imageUrl,
     deviceLabel: category?.needsImei === false ? 'Serial Number' : 'IMEI Number',
   }
 }

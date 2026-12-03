@@ -133,14 +133,6 @@ function load(): State {
   return fresh()
 }
 
-function save() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
-  } catch {
-    // Storage blocked: changes last until the page reloads
-  }
-}
-
 let state = load()
 let delayMs = 250
 let isSold: (productId: string) => boolean = () => false
@@ -164,6 +156,28 @@ export function resetSampleProducts() {
     // Nothing saved to clear
   }
 }
+
+const STORAGE_FULL =
+  'There’s no room left in this browser for this image. Try a smaller one, or remove images from other products.'
+
+/** Kept only when it fits; blocked storage keeps changes until the page reloads */
+function commit(next: State, withImage = false) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'QuotaExceededError') {
+      throw new ProductError(
+        507,
+        withImage ? 'Check the highlighted fields.' : 'This browser’s storage is full.',
+        'STORAGE_FULL',
+        withImage ? { imageUrl: STORAGE_FULL } : {},
+      )
+    }
+  }
+  state = next
+}
+
+const IMAGE_URL = /^(data:image\/(webp|jpeg|png);base64,|https?:\/\/)/
 
 const respond = <T>(work: () => T) =>
   new Promise<T>((resolve, reject) => {
@@ -192,6 +206,7 @@ function checked(id: string, input: ProductInput) {
   const brand = input.brand.trim()
   const model = input.model?.trim() ?? ''
   const specs = (input.specs ?? []).map((s) => s.trim()).filter(Boolean)
+  const imageUrl = input.imageUrl || undefined
   const fields: Record<string, string> = {}
   if (!name) fields.name = 'Enter the product name.'
   else if (state.products.some((p) => p.id !== id && p.name.toLowerCase() === name.toLowerCase())) {
@@ -204,6 +219,7 @@ function checked(id: string, input: ProductInput) {
   if (!Number.isInteger(input.mrpPaisa / 100) || input.mrpPaisa <= 0) {
     fields.mrpPaisa = 'Enter the MRP in whole rupees.'
   }
+  if (imageUrl && !IMAGE_URL.test(imageUrl)) fields.imageUrl = 'Choose a JPG, PNG or WebP image.'
   if (Object.keys(fields).length > 0) {
     throw new ProductError(422, 'Check the highlighted fields.', 'VALIDATION', fields)
   }
@@ -214,6 +230,7 @@ function checked(id: string, input: ProductInput) {
     mrpPaisa: input.mrpPaisa,
     model: model || undefined,
     specs: specs.length > 0 ? specs : undefined,
+    imageUrl,
   }
 }
 
@@ -244,9 +261,10 @@ export const sampleProducts = {
         createdAt: now,
         updatedAt: now,
       }
-      state.nextNo += 1
-      state.products.push(p)
-      save()
+      commit(
+        { ...state, products: [...state.products, p], nextNo: state.nextNo + 1 },
+        Boolean(p.imageUrl),
+      )
       return withCategory(p)
     }),
 
@@ -258,8 +276,10 @@ export const sampleProducts = {
         ...checked(id, input),
         updatedAt: new Date(clock()).toISOString(),
       }
-      state.products[i] = p
-      save()
+      commit(
+        { ...state, products: state.products.map((x, j) => (j === i ? p : x)) },
+        Boolean(p.imageUrl),
+      )
       return withCategory(p)
     }),
 
@@ -271,8 +291,7 @@ export const sampleProducts = {
         active,
         updatedAt: new Date(clock()).toISOString(),
       }
-      state.products[i] = p
-      save()
+      commit({ ...state, products: state.products.map((x, j) => (j === i ? p : x)) })
       return withCategory(p)
     }),
 
@@ -286,7 +305,6 @@ export const sampleProducts = {
           'PRODUCT_SOLD',
         )
       }
-      state.products.splice(i, 1)
-      save()
+      commit({ ...state, products: state.products.filter((_, j) => j !== i) })
     }),
 }
