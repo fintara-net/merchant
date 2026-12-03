@@ -12,6 +12,7 @@ import {
   Package,
   ShieldCheck,
   Store,
+  Tags,
   UserCog,
   Users,
   Wallet,
@@ -101,6 +102,12 @@ export const NAV_ENTRIES: NavEntry[] = [
     alwaysFold: true,
     children: [
       { to: '/products', label: 'Products', icon: Package, permission: PERMISSIONS.LENDING_READ },
+      {
+        to: '/categories',
+        label: 'Categories',
+        icon: Tags,
+        permission: PERMISSIONS.LENDING_READ,
+      },
     ],
   },
   {

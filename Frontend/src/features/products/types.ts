@@ -11,6 +11,12 @@ export interface Category {
   needsImei: boolean
 }
 
+/** What the store fills in to add or edit a category; the slug is made from the name once */
+export interface CategoryInput {
+  name: string
+  needsImei: boolean
+}
+
 export interface Product {
   id: string
   sku: string

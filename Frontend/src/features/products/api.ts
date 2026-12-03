@@ -1,9 +1,10 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { sampleProducts } from './sample-store'
-import type { ProductInput } from './types'
+import { sampleCategories, sampleProducts } from './sample-store'
+import type { CategoryInput, ProductInput } from './types'
 
 /** Swap for the products API client once the backend has it; the screens don't change */
 export const productsApi = sampleProducts
+export const categoriesApi = sampleCategories
 
 export const productKeys = {
   all: ['products'] as const,
@@ -41,6 +42,31 @@ export function useProductMutations() {
     }),
     remove: useMutation({
       mutationFn: (id: string) => productsApi.remove(id),
+      onSuccess,
+    }),
+  }
+}
+
+export function useCategoryMutations() {
+  const queryClient = useQueryClient()
+  const onSuccess = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: productKeys.all }),
+      queryClient.invalidateQueries({ queryKey: ['loans'] }),
+    ])
+
+  return {
+    create: useMutation({
+      mutationFn: (input: CategoryInput) => categoriesApi.create(input),
+      onSuccess,
+    }),
+    update: useMutation({
+      mutationFn: ({ slug, input }: { slug: string; input: CategoryInput }) =>
+        categoriesApi.update(slug, input),
+      onSuccess,
+    }),
+    remove: useMutation({
+      mutationFn: (slug: string) => categoriesApi.remove(slug),
       onSuccess,
     }),
   }

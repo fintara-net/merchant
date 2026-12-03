@@ -17,6 +17,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppDigitalLendingRouteRouteImport } from './routes/_app/digital-lending/route'
 import { Route as AppForbiddenRouteImport } from './routes/_app/forbidden'
 import { Route as AppTwoFactorRouteImport } from './routes/_app/two-factor'
+import { Route as AppCategoriesIndexRouteImport } from './routes/_app/categories/index'
 import { Route as AppDigitalLendingIndexRouteImport } from './routes/_app/digital-lending/index'
 import { Route as AppDigitalLendingReportsRouteImport } from './routes/_app/digital-lending/reports'
 import { Route as AppIssuingBanksIndexRouteImport } from './routes/_app/issuing-banks/index'
@@ -72,6 +73,11 @@ const AppForbiddenRoute = AppForbiddenRouteImport.update({
 const AppTwoFactorRoute = AppTwoFactorRouteImport.update({
   id: '/two-factor',
   path: '/two-factor',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCategoriesIndexRoute = AppCategoriesIndexRouteImport.update({
+  id: '/categories/',
+  path: '/categories/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppDigitalLendingIndexRoute = AppDigitalLendingIndexRouteImport.update({
@@ -178,6 +184,7 @@ export interface FileRoutesByFullPath {
   '/two-factor': typeof AppTwoFactorRoute
   '/digital-lending/reports': typeof AppDigitalLendingReportsRoute
   '/merchants/onboarding': typeof AppMerchantsOnboardingRoute
+  '/categories/': typeof AppCategoriesIndexRoute
   '/digital-lending/': typeof AppDigitalLendingIndexRoute
   '/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/merchants/': typeof AppMerchantsIndexRoute
@@ -203,6 +210,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/digital-lending/reports': typeof AppDigitalLendingReportsRoute
   '/merchants/onboarding': typeof AppMerchantsOnboardingRoute
+  '/categories': typeof AppCategoriesIndexRoute
   '/digital-lending': typeof AppDigitalLendingIndexRoute
   '/issuing-banks': typeof AppIssuingBanksIndexRoute
   '/merchants': typeof AppMerchantsIndexRoute
@@ -231,6 +239,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/digital-lending/reports': typeof AppDigitalLendingReportsRoute
   '/_app/merchants/onboarding': typeof AppMerchantsOnboardingRoute
+  '/_app/categories/': typeof AppCategoriesIndexRoute
   '/_app/digital-lending/': typeof AppDigitalLendingIndexRoute
   '/_app/issuing-banks/': typeof AppIssuingBanksIndexRoute
   '/_app/merchants/': typeof AppMerchantsIndexRoute
@@ -259,6 +268,7 @@ export interface FileRouteTypes {
     | '/two-factor'
     | '/digital-lending/reports'
     | '/merchants/onboarding'
+    | '/categories/'
     | '/digital-lending/'
     | '/issuing-banks/'
     | '/merchants/'
@@ -284,6 +294,7 @@ export interface FileRouteTypes {
     | '/'
     | '/digital-lending/reports'
     | '/merchants/onboarding'
+    | '/categories'
     | '/digital-lending'
     | '/issuing-banks'
     | '/merchants'
@@ -311,6 +322,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/digital-lending/reports'
     | '/_app/merchants/onboarding'
+    | '/_app/categories/'
     | '/_app/digital-lending/'
     | '/_app/issuing-banks/'
     | '/_app/merchants/'
@@ -391,6 +403,13 @@ declare module '@tanstack/react-router' {
       path: '/two-factor'
       fullPath: '/two-factor'
       preLoaderRoute: typeof AppTwoFactorRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/categories/': {
+      id: '/_app/categories/'
+      path: '/categories'
+      fullPath: '/categories/'
+      preLoaderRoute: typeof AppCategoriesIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/digital-lending/': {
@@ -553,6 +572,7 @@ interface AppRouteChildren {
   AppTwoFactorRoute: typeof AppTwoFactorRoute
   AppIndexRoute: typeof AppIndexRoute
   AppMerchantsOnboardingRoute: typeof AppMerchantsOnboardingRoute
+  AppCategoriesIndexRoute: typeof AppCategoriesIndexRoute
   AppIssuingBanksIndexRoute: typeof AppIssuingBanksIndexRoute
   AppMerchantsIndexRoute: typeof AppMerchantsIndexRoute
   AppProductsIndexRoute: typeof AppProductsIndexRoute
@@ -569,6 +589,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppTwoFactorRoute: AppTwoFactorRoute,
   AppIndexRoute: AppIndexRoute,
   AppMerchantsOnboardingRoute: AppMerchantsOnboardingRoute,
+  AppCategoriesIndexRoute: AppCategoriesIndexRoute,
   AppIssuingBanksIndexRoute: AppIssuingBanksIndexRoute,
   AppMerchantsIndexRoute: AppMerchantsIndexRoute,
   AppProductsIndexRoute: AppProductsIndexRoute,

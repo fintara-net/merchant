@@ -1,4 +1,4 @@
-import type { Category, Product, ProductCatalog, ProductInput } from './types'
+import type { Category, CategoryInput, Product, ProductCatalog, ProductInput } from './types'
 
 /** Products kept in the browser until the products API exists */
 
@@ -306,5 +306,68 @@ export const sampleProducts = {
         )
       }
       commit({ ...state, products: state.products.filter((_, j) => j !== i) })
+    }),
+}
+
+function categoryIndexOf(slug: string) {
+  const i = state.categories.findIndex((c) => c.slug === slug)
+  if (i < 0) throw new ProductError(404, 'This category doesn’t exist.', 'NOT_FOUND')
+  return i
+}
+
+function checkedCategory(slug: string, input: CategoryInput): Category {
+  const name = input.name.trim()
+  const fields: Record<string, string> = {}
+  if (!name) fields.name = 'Enter the category name.'
+  else if (
+    state.categories.some((c) => c.slug !== slug && c.name.toLowerCase() === name.toLowerCase())
+  ) {
+    fields.name = 'A category with this name already exists.'
+  }
+  if (Object.keys(fields).length > 0) {
+    throw new ProductError(422, 'Check the highlighted fields.', 'VALIDATION', fields)
+  }
+  return { slug, name, needsImei: input.needsImei }
+}
+
+function slugFor(name: string) {
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'category'
+  const taken = new Set(state.categories.map((c) => c.slug))
+  let slug = base
+  for (let n = 2; taken.has(slug); n += 1) slug = `${base}-${n}`
+  return slug
+}
+
+export const sampleCategories = {
+  create: (input: CategoryInput): Promise<Category> =>
+    respond(() => {
+      const c = checkedCategory(slugFor(input.name.trim()), input)
+      commit({ ...state, categories: [...state.categories, c] })
+      return structuredClone(c)
+    }),
+
+  update: (slug: string, input: CategoryInput): Promise<Category> =>
+    respond(() => {
+      const i = categoryIndexOf(slug)
+      const c = checkedCategory(slug, input)
+      commit({ ...state, categories: state.categories.map((x, j) => (j === i ? c : x)) })
+      return structuredClone(c)
+    }),
+
+  remove: (slug: string): Promise<void> =>
+    respond(() => {
+      const i = categoryIndexOf(slug)
+      if (state.products.some((p) => p.categorySlug === slug)) {
+        throw new ProductError(
+          409,
+          'This category has products, so it can’t be deleted. Move or delete its products first.',
+          'CATEGORY_IN_USE',
+        )
+      }
+      commit({ ...state, categories: state.categories.filter((_, j) => j !== i) })
     }),
 }
