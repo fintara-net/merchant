@@ -750,7 +750,7 @@ function ApplyForm({
                   missing.length > 0 || !plan || Boolean(bankProblem) || Boolean(discount.error)
                 }
                 loading={submitting}
-                className="h-11 px-6 text-[15px] [&_svg]:size-[18px]"
+                className="h-11 px-6 text-base [&_svg]:size-[18px]"
               >
                 <ShieldCheck aria-hidden />
                 {submitting ? 'Sending…' : 'Verify details'}
@@ -805,7 +805,7 @@ function ApplyForm({
               </p>
               {product.specs && product.specs.length > 0 && (
                 <>
-                  <h3 className="mt-4 text-[13px] font-semibold text-muted">Specifications</h3>
+                  <h3 className="mt-4 text-sm font-semibold text-muted">Specifications</h3>
                   <ul className="mt-2 flex flex-col gap-2 text-sm">
                     {product.specs.map((spec) => (
                       <li key={spec} className="flex items-start gap-2">
@@ -978,7 +978,7 @@ function PlanCard({
             className="h-9 max-w-[58%] min-w-[76px] shadow-[0_2px_8px_rgb(15_23_42/0.18)]"
           />
         ) : (
-          <span className="grid h-9 min-w-[76px] place-items-center rounded-lg border border-dashed border-white/60 bg-white/10 px-2.5 text-[11px] font-semibold text-white/90">
+          <span className="grid h-9 min-w-[76px] place-items-center rounded-lg border border-dashed border-white/60 bg-white/10 px-2.5 text-xs font-semibold text-white">
             Customer&apos;s Bank
           </span>
         )}
@@ -991,7 +991,7 @@ function PlanCard({
         aria-label="Account number"
         className={cn(
           'relative text-[clamp(12px,4.6cqi,17px)] leading-[22px] font-semibold tracking-[0.14em] whitespace-nowrap tabular-nums [text-shadow:0_1px_1px_rgb(0_0_0/0.2)]',
-          !accountNumber && 'text-white/60',
+          !accountNumber && 'text-white/80',
         )}
       >
         {cardNumber(accountNumber)}
@@ -1001,16 +1001,16 @@ function PlanCard({
         <div className="min-w-0">
           <p
             className={cn(
-              'truncate text-[13px] leading-[18px] font-semibold tracking-[0.06em]',
-              !name && 'text-white/60',
+              'truncate text-sm font-semibold tracking-[0.06em]',
+              !name && 'text-white/80',
             )}
           >
             {name || 'CUSTOMER NAME'}
           </p>
-          <p className="mt-0.5 text-[10.5px] leading-[14px] opacity-85">*Subject to approval</p>
+          <p className="mt-0.5 text-xs">*Subject to approval</p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="text-[11px] leading-[14px] tracking-[0.02em] opacity-80">Loan Amount*</p>
+          <p className="text-xs tracking-[0.02em]">Loan Amount*</p>
           <p className="text-[clamp(14px,5.2cqi,19px)] leading-6 font-bold whitespace-nowrap tabular-nums">
             {loanAmount}
           </p>

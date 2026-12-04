@@ -232,7 +232,7 @@ export function SearchSelect({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pick(i)}
                   className={cn(
-                    'flex cursor-pointer items-center gap-3 rounded-lg px-2 py-[7px] text-[13.5px] font-semibold transition-colors duration-100',
+                    'flex cursor-pointer items-center gap-3 rounded-lg px-2 py-[7px] text-sm font-semibold transition-colors duration-100',
                     isSelected
                       ? 'bg-[#e9e7ff] text-primary-hover'
                       : i === active && 'bg-primary-soft',

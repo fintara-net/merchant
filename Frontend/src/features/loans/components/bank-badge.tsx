@@ -20,7 +20,7 @@ export function BankBadge({
       {logo ? (
         <img src={logo} alt="" className="block max-h-full max-w-full object-contain" />
       ) : (
-        <span aria-hidden className="text-[11px] font-extrabold text-primary">
+        <span aria-hidden className="text-xs font-extrabold text-primary">
           {bankInitials(bank.name)}
         </span>
       )}

@@ -14,7 +14,7 @@
   --surface: #ffffff;
   --surface-sunken: #f8f9fc; /* table header row, read-only fields */
   --foreground: #16182a;
-  --muted: #464c5e; /* secondary text: 8:1 on white, never washed out */
+  --muted: #363b4a; /* secondary text: 11:1 on white, never washed out */
   --border: #dfe2ea;
   --rule: #eaecf2; /* table row rules, lighter than borders */
   --accent: #f0f1f6; /* hover fill */
@@ -98,18 +98,18 @@
   --radius-lg: 6px;
 
   /* Fixed product type scale (no fluid sizes) */
-  --text-xs: 0.75rem;
-  --text-xs--line-height: 1rem;
-  --text-sm: 0.8125rem;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
   --text-sm--line-height: 1.25rem;
-  --text-base: 0.875rem;
-  --text-base--line-height: 1.375rem;
-  --text-lg: 1rem;
-  --text-lg--line-height: 1.5rem;
-  --text-xl: 1.125rem;
-  --text-xl--line-height: 1.625rem;
-  --text-2xl: 1.375rem;
-  --text-2xl--line-height: 1.875rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
 }
 
 @layer base {

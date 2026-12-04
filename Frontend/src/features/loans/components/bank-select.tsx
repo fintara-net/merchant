@@ -218,7 +218,7 @@ export function BankSelect({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pick(i)}
                   className={cn(
-                    'flex items-center gap-3 rounded-lg px-2 py-[7px] text-[13.5px] font-semibold transition-colors duration-100',
+                    'flex items-center gap-3 rounded-lg px-2 py-[7px] text-sm font-semibold transition-colors duration-100',
                     off ? 'cursor-not-allowed opacity-45' : 'cursor-pointer',
                     isSelected
                       ? 'bg-[#e9e7ff] text-primary-hover'

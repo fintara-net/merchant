@@ -232,10 +232,7 @@ function SettlementDetails({
             },
             { label: `VAT on Service Fee (${pct(VAT_BPS)})`, value: `− ${rs(money.vatPaisa)}` },
           ].map((row) => (
-            <div
-              key={row.label}
-              className="flex items-baseline justify-between gap-4 px-4 py-1 opacity-85"
-            >
+            <div key={row.label} className="flex items-baseline justify-between gap-4 px-4 py-1">
               <dt>{row.label}</dt>
               <dd className="text-right font-medium tabular-nums">{row.value}</dd>
             </div>

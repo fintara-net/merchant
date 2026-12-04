@@ -200,7 +200,7 @@ export function DownPaymentStep(props: StepProps) {
         <div className="min-w-0">
           <p className="mb-2.5 text-sm font-semibold">Down Payment Options</p>
           {deviceLocked && (
-            <p className="mb-2.5 flex items-center gap-2 rounded-md bg-warning-soft px-3 py-2 text-[13px] leading-[18px] text-warning">
+            <p className="mb-2.5 flex items-center gap-2 rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">
               <Info aria-hidden className="size-4 shrink-0" />
               {imeiRequired
                 ? `Verify the ${what} above, or continue without it, to choose an option.`
