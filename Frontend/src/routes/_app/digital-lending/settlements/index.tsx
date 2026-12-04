@@ -20,10 +20,10 @@ import {
   rs,
   SETTLEMENT_STATE_LABELS,
   SETTLEMENT_STATES,
-  type SettlementState,
 } from '@/features/loans'
 import { PERMISSIONS, usePermissions } from '@/features/permissions'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from '@/features/transactions'
+import { parseOption } from '@/lib/parse-option'
 
 const RANGES = LENDING_SETTLEMENT_RANGES.map((r) => r.value)
 type LendingRange = (typeof RANGES)[number]
@@ -138,7 +138,9 @@ function LoanSettlementsPage() {
             <Select
               aria-label="Period"
               value={range}
-              onChange={(e) => update({ range: e.target.value as LendingRange })}
+              onChange={(e) =>
+                update({ range: parseOption(searchSchema.shape.range, e.target.value) })
+              }
             >
               {RANGE_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -162,7 +164,7 @@ function LoanSettlementsPage() {
             aria-label="Status"
             value={search.state ?? ''}
             onChange={(e) =>
-              update({ state: (e.target.value || undefined) as SettlementState | undefined })
+              update({ state: parseOption(searchSchema.shape.state, e.target.value) })
             }
             className="sm:w-44"
           >

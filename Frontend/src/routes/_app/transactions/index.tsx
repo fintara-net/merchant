@@ -33,6 +33,7 @@ import {
   type Transaction,
   type TransactionSearch,
 } from '@/features/transactions'
+import { parseOption } from '@/lib/parse-option'
 
 export const Route = createFileRoute('/_app/transactions/')({
   validateSearch: transactionSearchSchema,
@@ -153,7 +154,9 @@ function TransactionsPage() {
             <Select
               aria-label="Period"
               value={range}
-              onChange={(e) => update({ range: e.target.value as DateRange })}
+              onChange={(e) =>
+                update({ range: parseOption(transactionSearchSchema.shape.range, e.target.value) })
+              }
             >
               {RANGE_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>

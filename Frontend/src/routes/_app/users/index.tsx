@@ -29,9 +29,9 @@ import {
   useUserCommand,
   type ManagedUser,
   type UserFormValues,
-  type UserType,
 } from '@/features/users'
 import { formErrorsFrom } from '@/lib/form-errors'
+import { parseOption } from '@/lib/parse-option'
 
 export const Route = createFileRoute('/_app/users/')({
   validateSearch: usersSearchSchema,
@@ -257,7 +257,7 @@ function UsersPage() {
                   void navigate({
                     search: (prev) => ({
                       ...prev,
-                      type: (e.target.value || undefined) as UserType | undefined,
+                      type: parseOption(usersSearchSchema.shape.type, e.target.value),
                       page: undefined,
                     }),
                   })

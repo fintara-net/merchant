@@ -18,7 +18,6 @@ import {
   SettlementsTable,
   settlementsQueryOptions,
   type SettlementSearch,
-  type SettlementStatus,
 } from '@/features/settlements'
 import {
   DATE_RANGE_LABELS,
@@ -26,8 +25,8 @@ import {
   DEFAULT_DATE_RANGE,
   DEFAULT_PAGE_SIZE,
   PAGE_SIZES,
-  type DateRange,
 } from '@/features/transactions'
+import { parseOption } from '@/lib/parse-option'
 
 export const Route = createFileRoute('/_app/settlements/')({
   validateSearch: settlementSearchSchema,
@@ -113,7 +112,9 @@ function SettlementsPage() {
             <Select
               aria-label="Period"
               value={range}
-              onChange={(e) => update({ range: e.target.value as DateRange })}
+              onChange={(e) =>
+                update({ range: parseOption(settlementSearchSchema.shape.range, e.target.value) })
+              }
             >
               {RANGE_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -138,7 +139,7 @@ function SettlementsPage() {
               aria-label="Status"
               value={search.status ?? ''}
               onChange={(e) =>
-                update({ status: (e.target.value || undefined) as SettlementStatus | undefined })
+                update({ status: parseOption(settlementSearchSchema.shape.status, e.target.value) })
               }
               className="sm:w-44"
             >

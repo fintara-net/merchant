@@ -12,11 +12,10 @@ import {
   SEARCH_FIELDS,
   TRANSACTION_STATUS_LABELS,
   TRANSACTION_STATUSES,
-  type PaymentMode,
-  type SearchField,
   type TransactionSearch,
-  type TransactionStatus,
+  transactionSearchSchema,
 } from '../schemas'
+import { parseOption } from '@/lib/parse-option'
 
 interface TransactionFiltersProps {
   value: TransactionSearch
@@ -39,7 +38,11 @@ export function TransactionSearchBar({
         <Select
           aria-label="Search by"
           value={searchBy}
-          onChange={(e) => onChange({ searchBy: e.target.value as SearchField })}
+          onChange={(e) =>
+            onChange({
+              searchBy: parseOption(transactionSearchSchema.shape.searchBy, e.target.value),
+            })
+          }
         >
           {SEARCH_FIELDS.map((f) => (
             <option key={f} value={f}>
@@ -78,7 +81,7 @@ export function TransactionFilters({
         className="sm:w-40"
         value={value.status ?? ''}
         onChange={(e) =>
-          onChange({ status: (e.target.value || undefined) as TransactionStatus | undefined })
+          onChange({ status: parseOption(transactionSearchSchema.shape.status, e.target.value) })
         }
       >
         <option value="">All statuses</option>
@@ -94,7 +97,7 @@ export function TransactionFilters({
         className="sm:w-48"
         value={value.mode ?? ''}
         onChange={(e) =>
-          onChange({ mode: (e.target.value || undefined) as PaymentMode | undefined })
+          onChange({ mode: parseOption(transactionSearchSchema.shape.mode, e.target.value) })
         }
       >
         <option value="">All modes</option>

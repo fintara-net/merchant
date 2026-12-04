@@ -1,39 +1,14 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { z } from 'zod'
 import { api } from '@/lib/api-client'
 import { markProductCatalogStale } from './catalog-cache'
-import type { CategoryInput, ProductCatalog, ProductInput } from './types'
-
-const categorySchema = z.object({ slug: z.string(), name: z.string(), needsImei: z.boolean() })
-
-const productSchema = z.object({
-  id: z.string(),
-  sku: z.string(),
-  name: z.string(),
-  brand: z.string(),
-  categorySlug: z.string(),
-  categoryName: z.string(),
-  mrpPaisa: z.number(),
-  model: z
-    .string()
-    .nullish()
-    .transform((v) => v ?? undefined),
-  specs: z.array(z.string()),
-  imageUrl: z
-    .string()
-    .nullish()
-    .transform((v) => v ?? undefined),
-  active: z.boolean(),
-  deviceLockEnabled: z.boolean().default(false),
-  ownerMerchantId: z.string().nullable(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-})
-
-const catalogSchema = z.object({
-  categories: z.array(categorySchema),
-  products: z.array(productSchema),
-})
+import {
+  categorySchema,
+  catalogSchema,
+  productSchema,
+  type CategoryInput,
+  type ProductCatalog,
+  type ProductInput,
+} from './types'
 
 export const productsApi = {
   catalog: (signal?: AbortSignal): Promise<ProductCatalog> =>

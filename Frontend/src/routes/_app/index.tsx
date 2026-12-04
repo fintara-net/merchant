@@ -30,6 +30,7 @@ import {
   TransactionStatusBadge,
   type DateRange,
 } from '@/features/transactions'
+import { parseOption } from '@/lib/parse-option'
 
 export const Route = createFileRoute('/_app/')({
   validateSearch: overviewSearchSchema,
@@ -98,7 +99,9 @@ function OverviewPage() {
             <Select
               aria-label="Period"
               value={range}
-              onChange={(e) => update({ range: e.target.value as DateRange })}
+              onChange={(e) =>
+                update({ range: parseOption(overviewSearchSchema.shape.range, e.target.value) })
+              }
             >
               {RANGE_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
