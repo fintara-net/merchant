@@ -1,4 +1,5 @@
 import { loadProductCatalog, productCatalogCache } from '@/features/products/catalog-cache'
+import { imeiWaiverText } from './labels'
 import type { Product as StoreProduct } from '@/features/products/types'
 import { hasPendingRevisedOffer, planWithLoan } from './format'
 import { isListedStatus, STAGE_LABELS, stageRef, statusOf } from './labels'
@@ -11,6 +12,7 @@ import type {
   Catalog,
   CloseReason,
   DeviceLabel,
+  DeviceWaiver,
   DownPaymentMode,
   EmiSales,
   ListedStatus,
@@ -174,6 +176,7 @@ function losProduct(p: StoreProduct): Product {
     specs: p.specs,
     imageUrl: p.imageUrl,
     deviceLabel: category?.needsImei === false ? 'Serial Number' : 'IMEI Number',
+    deviceLockEnabled: p.deviceLockEnabled,
   }
 }
 
@@ -293,6 +296,7 @@ function listItemOf(r: StoredApplication): ApplicationListItem {
     bank: { code: app.bank.code, name: app.bank.name, shortName: app.bank.shortName },
     accountName: app.customer.accountName,
     mobileMasked: app.customer.mobileMasked,
+    soldWithoutImei: app.deviceWaiver !== null,
     tenure: app.plan.tenure,
     emiPaisa: app.plan.emiPaisa,
     loanPaisa: app.plan.loanPaisa,
@@ -451,7 +455,12 @@ function create(input: NewApplication, createdAtMs: number): StoredApplication {
       createdAt: iso(createdAtMs),
       updatedAt: createdAtMs,
       store: STORE,
-      product: { id: p.id, name: p.name, deviceLabel: deviceLabelOf(p) },
+      product: {
+        id: p.id,
+        name: p.name,
+        deviceLabel: deviceLabelOf(p),
+        deviceLockEnabled: p.deviceLockEnabled ?? false,
+      },
       eligibilityNo: null,
       bank,
       customer: {
@@ -476,6 +485,7 @@ function create(input: NewApplication, createdAtMs: number): StoredApplication {
       qr: null,
       booking: null,
       device: null,
+      deviceWaiver: null,
       settlement: null,
       rules: RULES,
       mockTools: bank.isMock,
@@ -576,14 +586,21 @@ function seed() {
       cashReceiptNo: null,
       cashConfirmedAt: null,
     }
-    // The item the store verified with the down payment
-    app.device =
-      app.product.deviceLabel === 'Serial Number'
-        ? {
-            imei: `${(storeProduct(app.product.id)?.sku ?? 'SN').replace(/-/g, '')}${731_045 + i * 977}`,
-            label: 'Serial Number',
-          }
-        : { imei: sampleImei(i), label: 'IMEI Number' }
+    // The item the store verified with the down payment; one phone was sold without its IMEI
+    if (i === 5) {
+      app.deviceWaiver = {
+        agreedAt: iso(at + 4 * MINUTE),
+        agreedBy: STORE.name,
+        text: imeiWaiverText(STORE.name),
+      }
+    } else
+      app.device =
+        app.product.deviceLabel === 'Serial Number'
+          ? {
+              imei: `${(storeProduct(app.product.id)?.sku ?? 'SN').replace(/-/g, '')}${731_045 + i * 977}`,
+              label: 'Serial Number',
+            }
+          : { imei: sampleImei(i), label: 'IMEI Number' }
     app.booking = {
       loanAccountNo: `${app.bank.code}-LN-${app.reference.slice(3)}`,
       bookedAt: iso(at + 6 * MINUTE),
@@ -712,6 +729,8 @@ export interface ApplicationFilters {
   from?: string
   /** Started on or before this day, YYYY-MM-DD in Nepal Time */
   to?: string
+  /** Only loans sold without the IMEI */
+  withoutImei?: boolean
   page?: number
   pageSize?: number
 }
@@ -823,6 +842,7 @@ export const sampleLos = {
     mode: DownPaymentMode,
     cashPaisa?: number,
     device?: { label: DeviceLabel; value: string } | null,
+    waiver?: DeviceWaiver | null,
   ) =>
     respond((): Application => {
       const r = find(id)
@@ -854,6 +874,7 @@ export const sampleLos = {
       }
       // Recorded only when the store entered and verified it
       if (device?.value.trim()) r.app.device = { imei: device.value.trim(), label: device.label }
+      else if (waiver) r.app.deviceWaiver = { ...waiver }
       newQr(r)
       setStage(r, 'DOWN_PAYMENT_PENDING')
       return publicOf(r)
@@ -1036,7 +1057,8 @@ export const sampleLos = {
             (!params.brand || product?.brand === params.brand) &&
             (!params.productId || r.app.product.id === params.productId) &&
             (!params.tenure || r.app.plan.tenure === params.tenure) &&
-            (!params.bankId || r.app.bank.id === params.bankId)
+            (!params.bankId || r.app.bank.id === params.bankId) &&
+            (!params.withoutImei || r.app.deviceWaiver !== null)
           )
         })
         .filter((r) => {

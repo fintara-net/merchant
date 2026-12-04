@@ -133,6 +133,23 @@ public sealed class ProductServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Only_phones_can_have_device_lock_and_an_edit_without_it_keeps_it()
+    {
+        var phone = await _products.CreateAsync(_kingswayUser.Id, Phone() with { DeviceLockEnabled = true }, Token);
+        var tv = await _products.CreateAsync(_fintara.Id,
+            Phone("LG TV") with { CategorySlug = "tv", DeviceLockEnabled = true }, Token);
+
+        var renamed = await _products.UpdateAsync(_kingswayUser.Id, phone.Id, Phone("iPhone 16 bundle"), Token);
+        var movedToTv = await _products.UpdateAsync(_kingswayUser.Id, phone.Id,
+            Phone("iPhone 16 bundle") with { CategorySlug = "tv" }, Token);
+
+        Assert.True(phone.DeviceLockEnabled);
+        Assert.False(tv.DeviceLockEnabled);
+        Assert.True(renamed.DeviceLockEnabled);
+        Assert.False(movedToTv.DeviceLockEnabled);
+    }
+
+    [Fact]
     public async Task An_unknown_category_is_a_field_error()
     {
         var error = await Assert.ThrowsAsync<ConflictException>(() =>

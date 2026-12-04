@@ -19,6 +19,7 @@ const plan = {
 const phone = {
   product: { id: 'ip-16', name: 'Apple iPhone 16 (128 GB)' },
   bank: { id: 'BANK001', code: 'SIDDNPKA', name: 'Siddhartha Bank' },
+  store: { id: 'store', code: 'MER00217', name: 'Kingsway Mobiles' },
   plan,
 } as unknown as Application
 const tv = {
@@ -34,7 +35,7 @@ const catalog = {
   ],
 } as unknown as Catalog
 
-function Harness({ app }: { app: Application }) {
+function Harness({ app, skippable = false }: { app: Application; skippable?: boolean }) {
   // As the down payment step starts it: a phone's IMEI is required (on), a serial number off
   const [imei, setImei] = useState<ImeiState>({
     value: '',
@@ -43,20 +44,41 @@ function Harness({ app }: { app: Application }) {
   })
   return (
     <>
-      <ProductDetails app={app} imei={imei} onImeiChange={setImei} />
+      <ProductDetails
+        app={app}
+        imei={imei}
+        onImeiChange={setImei}
+        onSkipImei={
+          skippable
+            ? () =>
+                setImei({
+                  value: '',
+                  verified: false,
+                  enabled: true,
+                  label: 'IMEI Number',
+                  waived: true,
+                })
+            : undefined
+        }
+      />
       <output data-testid="state">
-        {JSON.stringify({ verified: imei.verified, enabled: imei.enabled, label: imei.label })}
+        {JSON.stringify({
+          verified: imei.verified,
+          enabled: imei.enabled,
+          label: imei.label,
+          waived: imei.waived ?? false,
+        })}
       </output>
     </>
   )
 }
 
-function renderWith(app: Application) {
+function renderWith(app: Application, skippable = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(catalogQueryOptions.queryKey, catalog)
   return render(
     <QueryClientProvider client={client}>
-      <Harness app={app} />
+      <Harness app={app} skippable={skippable} />
     </QueryClientProvider>,
   )
 }
@@ -89,6 +111,26 @@ describe('ProductDetails', () => {
     await user.click(screen.getByRole('button', { name: 'Change' }))
     expect(state()).toMatchObject({ verified: false })
     expect(screen.getByRole('button', { name: 'Verify' })).toBeEnabled()
+  })
+
+  it('lets the store continue without the IMEI, and go back to entering it', async () => {
+    const user = userEvent.setup()
+    renderWith(phone, true)
+
+    await user.click(screen.getByRole('button', { name: /Continue without IMEI/ }))
+    expect(state()).toMatchObject({ waived: true, verified: false })
+    expect(screen.getByText('Selling without the IMEI')).toBeInTheDocument()
+    expect(screen.getByText(/Kingsway Mobiles pays Fintara/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('IMEI Number')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Enter the IMEI instead' }))
+    expect(state()).toMatchObject({ waived: false })
+    expect(screen.getByLabelText('IMEI Number')).toBeInTheDocument()
+  })
+
+  it('offers no way round the IMEI unless the page allows it', () => {
+    renderWith(phone)
+    expect(screen.queryByRole('button', { name: /Continue without IMEI/ })).toBeNull()
   })
 
   it('keeps a serial number optional: the box shows only once ticked', async () => {

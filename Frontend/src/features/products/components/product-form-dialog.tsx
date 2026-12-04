@@ -1,14 +1,15 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
 import { FormActions } from '@/components/ui/form-actions'
 import { FormError } from '@/components/ui/form-error'
-import { fieldControl, Input } from '@/components/ui/input'
+import { fieldControl, Input, Label } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
 import { applyFormErrors, formErrorsFrom, type FormErrors } from '@/lib/form-errors'
 import { blobFromDataUrl } from '@/lib/image'
@@ -31,6 +32,7 @@ const productFormSchema = z.object({
   model: z.string().trim().max(60, 'The model is too long.'),
   specs: z.string(),
   imageUrl: z.string().optional(),
+  deviceLockEnabled: z.boolean(),
 })
 type ProductFormValues = z.infer<typeof productFormSchema>
 
@@ -42,9 +44,11 @@ const valuesOf = (p: Product | null): ProductFormValues => ({
   model: p?.model ?? '',
   specs: p?.specs?.join('\n') ?? '',
   imageUrl: p?.imageUrl,
+  deviceLockEnabled: p?.deviceLockEnabled ?? false,
 })
 
-const inputOf = (v: ProductFormValues): ProductInput => ({
+/** Only phones (categories that record an IMEI) can be locked */
+const inputOf = (v: ProductFormValues, isPhone: boolean): ProductInput => ({
   name: v.name,
   brand: v.brand,
   categorySlug: v.categorySlug,
@@ -54,6 +58,7 @@ const inputOf = (v: ProductFormValues): ProductInput => ({
     .split('\n')
     .map((s) => s.trim())
     .filter(Boolean),
+  deviceLockEnabled: isPhone && v.deviceLockEnabled,
 })
 
 /** The server names the MRP field mrpPaisa; the form calls it mrp */
@@ -123,11 +128,13 @@ function ProductForm({
     defaultValues: valuesOf(product),
   })
   const { errors, isSubmitting } = form.formState
+  const categorySlug = useWatch({ control: form.control, name: 'categorySlug' })
+  const isPhone = categories.find((c) => c.slug === categorySlug)?.needsImei ?? false
   // Once a new product is saved, trying again (e.g. after a failed photo upload) edits it
   const [savedId, setSavedId] = useState<string | null>(product?.id ?? null)
 
   const save = async (values: ProductFormValues) => {
-    const input = inputOf(values)
+    const input = inputOf(values, isPhone)
     let id = savedId
     try {
       if (id) await update.mutateAsync({ id, input })
@@ -227,6 +234,28 @@ function ProductForm({
           />
         </Field>
       </div>
+
+      {isPhone && (
+        <Controller
+          control={form.control}
+          name="deviceLockEnabled"
+          render={({ field }) => (
+            <div className="flex items-center justify-between gap-4 rounded-md border border-border p-4">
+              <div>
+                <Label htmlFor="product-device-lock">Device lock</Label>
+                <p className="mt-0.5 text-xs text-muted">
+                  The phone can be locked if the customer misses EMIs. Needs its IMEI.
+                </p>
+              </div>
+              <Switch
+                id="product-device-lock"
+                checked={field.value}
+                onCheckedChange={field.onChange}
+              />
+            </div>
+          )}
+        />
+      )}
 
       <Field id="product-image" label="Image" optional error={errors.imageUrl}>
         <Controller

@@ -382,6 +382,9 @@ namespace PermissionApp.Infrastructure.Migrations
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("DeviceLockEnabled")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("ImageKey")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");

@@ -24,6 +24,7 @@ const productSchema = z.object({
     .nullish()
     .transform((v) => v ?? undefined),
   active: z.boolean(),
+  deviceLockEnabled: z.boolean().default(false),
   ownerMerchantId: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),

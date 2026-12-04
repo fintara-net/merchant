@@ -55,6 +55,7 @@ public sealed class ProductService(
         var (category, name, brand, model, specs) = await CleanAsync(request, owner, exceptId: null, cancellationToken);
         var product = new Product(owner, category.Id, await NewSkuAsync(cancellationToken), name, brand,
             request.MrpPaisa!.Value / 100m, model, specs);
+        product.SetDeviceLock(category.NeedsImei && request.DeviceLockEnabled == true);
         await store.AddProductAsync(product, cancellationToken);
         await store.SaveChangesAsync(cancellationToken);
 
@@ -69,10 +70,12 @@ public sealed class ProductService(
         var (category, name, brand, model, specs) = await CleanAsync(request, product.OwnerMerchantId, product.Id, cancellationToken);
 
         product.Update(category.Id, name, brand, request.MrpPaisa!.Value / 100m, model, specs);
+        // Only phones can be locked: moving to a category without IMEI switches it off
+        product.SetDeviceLock(category.NeedsImei && (request.DeviceLockEnabled ?? product.DeviceLockEnabled));
         await store.SaveChangesAsync(cancellationToken);
 
         await audit.WriteAsync(actorId, "product.updated", "Product", product.Id,
-            new { product.Sku, product.Name, product.Mrp }, cancellationToken);
+            new { product.Sku, product.Name, product.Mrp, product.DeviceLockEnabled }, cancellationToken);
         return ToResponse(product, await CategoryNamesAsync(cancellationToken));
     }
 
@@ -218,7 +221,7 @@ public sealed class ProductService(
         var category = categories.GetValueOrDefault(p.CategoryId);
         return new ProductResponse(
             p.Id, p.Sku, p.Name, p.Brand, category?.Slug ?? "", category?.Name ?? "", (long)(p.Mrp * 100), p.Model,
-            p.Specs, p.ImageKey is null ? null : files.PublicUrl(p.ImageKey), p.IsActive, p.OwnerMerchantId,
+            p.Specs, p.ImageKey is null ? null : files.PublicUrl(p.ImageKey), p.IsActive, p.DeviceLockEnabled, p.OwnerMerchantId,
             p.CreatedAt, p.UpdatedAt);
     }
 

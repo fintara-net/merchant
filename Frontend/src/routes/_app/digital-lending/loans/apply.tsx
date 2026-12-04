@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Check, CircleAlert, Landmark, ShieldCheck, Smartphone } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Page } from '@/components/layout/page'
+import { DeviceLockTag } from '@/features/products/components/device-lock-tag'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -781,11 +782,23 @@ function ApplyForm({
             aria-label="Product"
             className="sticky top-[72px] hidden overflow-hidden rounded-lg border border-border bg-surface lg:block"
           >
+            {product.imageUrl && (
+              <img
+                src={product.imageUrl}
+                alt={product.name}
+                className="aspect-[4/3] w-full border-b border-border bg-white object-contain p-4"
+              />
+            )}
             <div className="px-5 pt-4 pb-5">
               <p className="text-xs text-muted">
                 {product.brand} · {product.categoryName}
               </p>
               <h2 className="mt-1 text-lg font-semibold text-balance">{product.name}</h2>
+              {product.deviceLockEnabled && (
+                <p className="mt-1.5">
+                  <DeviceLockTag />
+                </p>
+              )}
               {product.model && <p className="text-xs text-muted">Model {product.model}</p>}
               <p className="mt-2.5 text-xl font-bold text-primary tabular-nums">
                 <span className="text-xs font-normal text-muted">MRP</span> {rs(product.mrpPaisa)}

@@ -170,7 +170,16 @@ function SettlementDetails({
         title="Product"
         rows={[
           { label: 'Product', value: app.product.name },
-          { label: deviceLabel, value: app.device?.imei ?? notRecorded },
+          {
+            label: deviceLabel,
+            value:
+              app.device?.imei ??
+              (app.deviceWaiver ? (
+                <span className="text-warning">Sold without IMEI (commission paid directly)</span>
+              ) : (
+                notRecorded
+              )),
+          },
           { label: 'MRP', value: rs(plan.mrpPaisa) },
           ...(discount > 0 ? [{ label: 'Discount', value: rs(discount) }] : []),
         ]}

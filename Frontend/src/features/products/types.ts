@@ -34,6 +34,8 @@ export interface Product {
   imageUrl?: string
   /** Inactive products stay for past sales and reports but can't be sold */
   active: boolean
+  /** Phones only: can be locked if the customer misses EMIs (needs its IMEI) */
+  deviceLockEnabled: boolean
   /** The merchant that owns it; null for a global (Fintara) product every merchant sells */
   ownerMerchantId: string | null
   createdAt: string
@@ -48,6 +50,7 @@ export interface ProductInput {
   mrpPaisa: number
   model?: string
   specs?: string[]
+  deviceLockEnabled?: boolean
 }
 
 export interface ProductCatalog {

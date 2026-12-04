@@ -162,7 +162,13 @@ export function DoneStep({ app }: StepProps) {
           { label: 'Product', value: app.product.name },
           {
             label: deviceLabel,
-            value: app.device?.imei ?? <span className="font-normal text-muted">Not recorded</span>,
+            value:
+              app.device?.imei ??
+              (app.deviceWaiver ? (
+                <span className="text-warning">Sold without IMEI (commission paid directly)</span>
+              ) : (
+                <span className="font-normal text-muted">Not recorded</span>
+              )),
           },
           { label: 'MRP', value: rs(plan.mrpPaisa) },
           ...(discount > 0 ? [{ label: 'Discount', value: rs(discount) }] : []),

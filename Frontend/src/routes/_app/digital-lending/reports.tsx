@@ -21,6 +21,7 @@ import {
   LISTED_LOAN_STATUSES,
   LOAN_STATUS_LABELS,
   LoanStatusBadge,
+  NoImeiBadge,
   ProductThumb,
   SearchSelect,
   loanSummaryQueryOptions,
@@ -49,6 +50,8 @@ const searchSchema = z.object({
   productId: z.string().optional().catch(undefined),
   tenure: z.number().int().positive().optional().catch(undefined),
   bankId: z.string().optional().catch(undefined),
+  /** Only loans sold without the IMEI */
+  withoutImei: z.boolean().optional().catch(undefined),
   /** Started from / to these days (YYYY-MM-DD) */
   from: z.string().regex(DAY).optional().catch(undefined),
   to: z.string().regex(DAY).optional().catch(undefined),
@@ -253,6 +256,7 @@ function AllApplications() {
       productId: search.productId,
       tenure: search.tenure,
       bankId: search.bankId,
+      withoutImei: search.withoutImei,
       from: search.from,
       to: search.to,
       page,
@@ -303,6 +307,7 @@ function AllApplications() {
     search.productId ||
     search.tenure ||
     search.bankId ||
+    search.withoutImei ||
     search.from ||
     search.to,
   )
@@ -348,6 +353,7 @@ function AllApplications() {
                 productId: search.productId,
                 tenure: search.tenure,
                 bankId: search.bankId,
+                withoutImei: search.withoutImei,
                 from: search.from,
                 to: search.to,
               })
@@ -481,6 +487,18 @@ function AllApplications() {
             ]}
           />
         </Filter>
+        <Filter id="filter-imei" label="IMEI">
+          <SearchSelect
+            id="filter-imei"
+            value={search.withoutImei ? 'without' : ''}
+            onChange={(v) => update({ withoutImei: v === 'without' || undefined })}
+            searchPlaceholder="Search"
+            options={[
+              { value: '', label: 'All' },
+              { value: 'without', label: 'Sold without IMEI' },
+            ]}
+          />
+        </Filter>
       </div>
 
       {isError ? (
@@ -610,7 +628,10 @@ function ApplicationsTable({ items, loading }: { items: ApplicationListItem[]; l
                     {formatMoney(a.loanPaisa)}
                   </Td>
                   <Td>
-                    <LoanStatusBadge status={a.status} />
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <LoanStatusBadge status={a.status} />
+                      {a.soldWithoutImei && <NoImeiBadge />}
+                    </span>
                   </Td>
                   <Td className="text-right">
                     <Button variant="outline" size="sm" onClick={() => setViewing(a)}>
@@ -641,6 +662,7 @@ function ApplicationsTable({ items, loading }: { items: ApplicationListItem[]; l
               <span className="flex flex-col items-end gap-1">
                 <span className="font-semibold tabular-nums">{rs(a.loanPaisa)}</span>
                 <LoanStatusBadge status={a.status} />
+                {a.soldWithoutImei && <NoImeiBadge />}
               </span>
             </button>
           </li>

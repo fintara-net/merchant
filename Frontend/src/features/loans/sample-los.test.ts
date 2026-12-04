@@ -36,6 +36,7 @@ const product = (
   mrpPaisa: rupees * 100,
   specs: [],
   active: true,
+  deviceLockEnabled: categorySlug === 'mobiles',
   ownerMerchantId: null,
   createdAt: '2026-11-01T00:00:00.000Z',
   updatedAt: '2026-11-01T00:00:00.000Z',
@@ -217,10 +218,33 @@ describe('the loan process', () => {
     expect(split.device).toEqual({ imei: '352099012345678', label: 'IMEI Number' })
   })
 
+  it('remembers whether the product can be locked, from Products', async () => {
+    const phone = await los.createApplication(NEW)
+    const tv = await los.createApplication({ ...NEW, productId: 'lg-55uhd' })
+    expect(phone.product.deviceLockEnabled).toBe(true)
+    expect(tv.product.deviceLockEnabled).toBe(false)
+  })
+
   it('records no device when the store skips it', async () => {
     const app = await approved()
     const chosen = await los.chooseDownPayment(app.id, 'QR', undefined, null)
     expect(chosen.device).toBeNull()
+  })
+
+  it("keeps the store's agreement when it sells without the IMEI, and lists those loans", async () => {
+    const app = await approved()
+    const waiver = {
+      agreedAt: '2026-12-04T06:00:00.000Z',
+      agreedBy: 'Sita (sita)',
+      text: 'I agree…',
+    }
+    const chosen = await los.chooseDownPayment(app.id, 'QR', undefined, null, waiver)
+    expect(chosen.device).toBeNull()
+    expect(chosen.deviceWaiver).toEqual(waiver)
+
+    const without = await los.listApplications({ withoutImei: true })
+    expect(without.items.map((i) => i.id)).toContain(app.id)
+    expect(without.items.every((i) => i.soldWithoutImei)).toBe(true)
   })
 
   it('gives each stage its number: application, eligibility, pre-approval, invoice', async () => {

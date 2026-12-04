@@ -27,6 +27,7 @@ import { sessionQueryOptions } from '@/features/auth/api'
 import { ProductThumb, rs, SearchSelect } from '@/features/loans'
 import { PERMISSIONS, requirePermission, usePermissions } from '@/features/permissions'
 import { productCatalogQueryOptions, useProductMutations } from '@/features/products/api'
+import { DeviceLockTag } from '@/features/products/components/device-lock-tag'
 import { ProductFormDialog } from '@/features/products/components/product-form-dialog'
 import type { Product } from '@/features/products/types'
 import { formatTransactionDate } from '@/features/transactions'
@@ -291,8 +292,11 @@ function ProductsPage() {
                     <span className="flex items-center gap-3">
                       <ProductThumb categorySlug={p.categorySlug} imageUrl={p.imageUrl} />
                       <span className="min-w-0">
-                        <span className="block truncate font-medium" title={p.name}>
-                          {p.name}
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate font-medium" title={p.name}>
+                            {p.name}
+                          </span>
+                          {p.deviceLockEnabled && <DeviceLockTag />}
                         </span>
                         <span className="block text-xs text-muted">
                           {p.model ? `${p.model} · ` : ''}

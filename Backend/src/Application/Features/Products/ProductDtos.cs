@@ -17,13 +17,16 @@ public sealed record ProductResponse(
     IReadOnlyList<string> Specs,
     string? ImageUrl,
     bool Active,
+    bool DeviceLockEnabled,
     Guid? OwnerMerchantId,
     DateTime CreatedAt,
     DateTime UpdatedAt);
 
 public sealed record ProductCatalogResponse(IReadOnlyList<CategoryResponse> Categories, IReadOnlyList<ProductResponse> Products);
 
+/// <param name="DeviceLockEnabled">Phones only; left out of an edit, it stays as it was.</param>
 public sealed record ProductRequest(
-    string Name, string Brand, string CategorySlug, long? MrpPaisa, string? Model, IReadOnlyList<string>? Specs);
+    string Name, string Brand, string CategorySlug, long? MrpPaisa, string? Model, IReadOnlyList<string>? Specs,
+    bool? DeviceLockEnabled = null);
 
 public sealed record CategoryRequest(string Name, bool? NeedsImei);

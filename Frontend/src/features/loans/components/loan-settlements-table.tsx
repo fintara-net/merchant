@@ -1,3 +1,4 @@
+import { NoImeiBadge } from './no-imei-badge'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -113,6 +114,7 @@ export function LoanSettlementsTable({
                     <span className="block truncate" title={s.productName}>
                       {s.productName}
                     </span>
+                    {s.soldWithoutImei && <NoImeiBadge />}
                   </Td>
                   <Td>
                     <span className="inline-flex" title={s.bank.name}>

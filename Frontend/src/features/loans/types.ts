@@ -94,6 +94,8 @@ export interface Product {
   imageUrl?: string
   /** What the store records at the down payment for this product */
   deviceLabel?: DeviceLabel
+  /** The phone can be locked if the customer misses EMIs (needs its IMEI) */
+  deviceLockEnabled?: boolean
 }
 
 export interface Catalog {
@@ -134,7 +136,7 @@ export interface Application {
   /** Loan Eligibility No. (LA-…), given once the customer verifies the OTP; a draft has none */
   eligibilityNo?: string | null
   store: { id: string; code: string; name: string }
-  product: { id: string; name: string; deviceLabel?: DeviceLabel }
+  product: { id: string; name: string; deviceLabel?: DeviceLabel; deviceLockEnabled?: boolean }
   bank: Bank
   customer: { accountName: string; accountNoMasked: string; mobileMasked: string }
   plan: Plan & { mrpPaisa: number; financeBps: number }
@@ -193,6 +195,8 @@ export interface Application {
    * `label` says which (absent: IMEI). Optional in the demo: the store may skip it.
    */
   device: null | { imei: string; label?: DeviceLabel }
+  /** The store sold it without the IMEI and agreed to pay Fintara's commission directly */
+  deviceWaiver: DeviceWaiver | null
   /**
    * The store settled the booked loan with its VAT bill and the signed Delivery Order Invoice
    * (demo only: not in the LOS API yet)
@@ -201,6 +205,13 @@ export interface Application {
   rules: Rules
   /** The bank is a demo bank: the screens offer buttons that act as the customer */
   mockTools: boolean
+}
+
+/** A store's agreement to sell without the IMEI: who, when, and the words they agreed to */
+export interface DeviceWaiver {
+  agreedAt: string
+  agreedBy: string
+  text: string
 }
 
 export interface ApplicationListItem {
@@ -215,6 +226,8 @@ export interface ApplicationListItem {
   bank: { code: string; name: string; shortName: string }
   accountName: string
   mobileMasked: string
+  /** Sold without the IMEI, on the store's agreement */
+  soldWithoutImei: boolean
   tenure: number
   emiPaisa: number
   loanPaisa: number

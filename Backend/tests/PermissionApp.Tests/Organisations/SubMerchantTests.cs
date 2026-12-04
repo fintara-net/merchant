@@ -217,6 +217,6 @@ public sealed class SubMerchantTests : IDisposable
 
         var options = await _organisations.ListOptionsAsync(_distributorAdmin.Id, Token);
 
-        Assert.Equal([_distributor.Id, sub], options.Merchants.Select(m => m.Id).Order());
+        Assert.Equal(new[] { _distributor.Id, sub }.Order(), options.Merchants.Select(m => m.Id).Order());
     }
 }

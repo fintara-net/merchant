@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { BadgeCheck } from 'lucide-react'
+import { BadgeCheck, ShieldOff, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -20,6 +20,8 @@ export interface ImeiState {
   enabled?: boolean
   /** Which one it is (set once the box is ticked), so other parts of the page can say so */
   label?: DeviceLabel
+  /** The store chose to sell without the IMEI and agreed to pay the commission directly */
+  waived?: boolean
 }
 
 /** A serial number from the product label: 6–20 letters, digits or dashes (as in the demo) */
@@ -41,10 +43,13 @@ export function ProductDetails({
   app,
   imei,
   onImeiChange,
+  onSkipImei,
 }: {
   app: Application
   imei: ImeiState
   onImeiChange: (next: ImeiState) => void
+  /** Asks the store to agree to sell without the IMEI */
+  onSkipImei?: () => void
 }) {
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -131,7 +136,29 @@ export function ProductDetails({
             </label>
           )}
 
-          {enabled && (
+          {imei.waived && (
+            <div className="flex items-start gap-3 rounded-lg border border-warning/40 bg-warning-soft p-4">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-warning">
+                <ShieldOff aria-hidden className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-warning">Selling without the IMEI</p>
+                <p className="mt-0.5 text-sm text-muted">
+                  {app.store.name} pays Fintara&apos;s commission for this loan directly.
+                </p>
+                <Button
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => onImeiChange({ value: '', verified: false, enabled: true, label })}
+                >
+                  <Undo2 aria-hidden />
+                  Enter the IMEI instead
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {enabled && !imei.waived && (
             <div>
               <Label htmlFor="imei">{label}</Label>
               <div className="mt-1.5 flex gap-2">
@@ -197,6 +224,26 @@ export function ProductDetails({
                     ? `The ${what} is verified.`
                     : `Verify the ${what} to unlock the payment mode.`)}
               </p>
+              {isImei && !imei.verified && onSkipImei && (
+                <>
+                  <div className="my-3 flex items-center gap-3 text-xs text-muted">
+                    <span className="h-px flex-1 bg-border" />
+                    or
+                    <span className="h-px flex-1 bg-border" />
+                  </div>
+                  <Button
+                    variant="outline"
+                    onClick={onSkipImei}
+                    className="w-full border-transparent bg-highlight text-highlight-ink hover:border-transparent hover:bg-highlight hover:brightness-95 active:bg-highlight active:brightness-90"
+                  >
+                    <ShieldOff aria-hidden />
+                    Continue without IMEI
+                  </Button>
+                  <p className="mt-1.5 text-center text-xs text-muted">
+                    The store pays Fintara&apos;s commission directly.
+                  </p>
+                </>
+              )}
             </div>
           )}
         </div>

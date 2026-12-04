@@ -55,6 +55,7 @@ const APPLICATION_COLUMNS: ExcelColumn<ApplicationListItem>[] = [
   },
   { header: 'Status', value: (a) => LOAN_STATUS_LABELS[a.status], width: 14 },
   { header: 'Stage', value: (a) => a.stageLabel, width: 34 },
+  { header: 'Sold Without IMEI', value: (a) => (a.soldWithoutImei ? 'Yes' : ''), width: 18 },
   { header: 'DOI No.', value: (a) => a.deliveryInvoiceNo, width: 14 },
 ]
 
@@ -64,6 +65,7 @@ const SETTLEMENT_COLUMNS: ExcelColumn<LoanSettlement>[] = [
   { header: 'Application No.', value: (s) => s.reference, width: 18 },
   { header: 'Customer', value: (s) => s.accountName, width: 26 },
   { header: 'Product', value: (s) => s.productName, width: 32 },
+  { header: 'Sold Without IMEI', value: (s) => (s.soldWithoutImei ? 'Yes' : ''), width: 18 },
   { header: 'Bank', value: (s) => s.bank.name, width: 26 },
   { header: 'Loan Account No.', value: (s) => s.loanAccountNo, width: 18 },
   { header: 'EMI Loan Amount (NPR)', value: (s) => rupees(s.loanPaisa), money: true, width: 22 },

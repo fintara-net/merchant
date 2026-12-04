@@ -44,6 +44,9 @@ public sealed class Product : BaseEntity
     /// <summary>Inactive products stay listed but can't be sold.</summary>
     public bool IsActive { get; private set; }
 
+    /// <summary>The phone can be locked if the customer misses EMIs (needs its IMEI).</summary>
+    public bool DeviceLockEnabled { get; private set; }
+
     /// <summary>Set when archived (our delete): hidden everywhere but kept.</summary>
     public DateTime? ArchivedAt { get; private set; }
 
@@ -63,6 +66,11 @@ public sealed class Product : BaseEntity
     public void SetActive(bool active)
     {
         IsActive = active;
+    }
+
+    public void SetDeviceLock(bool enabled)
+    {
+        DeviceLockEnabled = enabled;
     }
 
     /// <summary>Replaces or removes the photo; the old file is deleted by the caller.</summary>

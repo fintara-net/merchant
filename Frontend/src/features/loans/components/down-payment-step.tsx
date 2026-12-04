@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { CircleCheck, Info } from 'lucide-react'
 import { useState } from 'react'
+import { sessionQueryOptions } from '@/features/auth/api'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
 import { Table, TBody, Td } from '@/components/ui/table'
@@ -8,6 +10,7 @@ import { loansApi } from '../api'
 import { pct, rs, rupeesToPaisa } from '../format'
 import type { DownPaymentMode } from '../types'
 import { CancelApplication } from './cancel-application'
+import { ImeiWaiverDialog } from './imei-waiver-dialog'
 import { ProductDetails, type ImeiState } from './product-details'
 import { Notice, NumberedHeading, StepCard } from './step-ui'
 import { errorMessage, type StepProps } from './step-props'
@@ -38,11 +41,16 @@ export function DownPaymentStep(props: StepProps) {
     enabled: imeiRequired,
     label: imeiRequired ? 'IMEI Number' : 'Serial Number',
   })
+  // Selling without the IMEI: the store agrees to pay the commission directly (who, when, wording)
+  const [waiverOpen, setWaiverOpen] = useState(false)
+  const [waiverText, setWaiverText] = useState('')
+  const { data: user } = useQuery(sessionQueryOptions)
   // Ticked but not verified yet: the payment options stay locked, as in the demo
-  const deviceLocked = (imeiRequired || imei.enabled === true) && !imei.verified
+  const deviceLocked =
+    (imeiRequired || imei.enabled === true) && !imei.verified && imei.waived !== true
   const what = imeiRequired ? 'IMEI number' : 'serial number'
   // How to unlock the options: verify the IMEI, or verify or untick the serial number
-  const unlockHint = imeiRequired ? '' : ', or untick the box'
+  const unlockHint = imeiRequired ? ', or continue without it' : ', or untick the box'
 
   const cash = rupeesToPaisa(cashText)
   const cashEntered = cashText.trim() !== ''
@@ -69,6 +77,13 @@ export function DownPaymentStep(props: StepProps) {
           // Recorded only when the store ticked the box and verified it
           (imeiRequired || imei.enabled) && imei.verified
             ? { label: imei.label ?? 'IMEI Number', value: imei.value }
+            : null,
+          imei.waived
+            ? {
+                agreedAt: new Date().toISOString(),
+                agreedBy: user ? `${user.name} (${user.username})` : app.store.name,
+                text: waiverText,
+              }
             : null,
         ),
       )
@@ -147,7 +162,23 @@ export function DownPaymentStep(props: StepProps) {
         </>
       }
     >
-      <ProductDetails app={app} imei={imei} onImeiChange={setImei} />
+      <ProductDetails
+        app={app}
+        imei={imei}
+        onImeiChange={setImei}
+        onSkipImei={() => setWaiverOpen(true)}
+      />
+      <ImeiWaiverDialog
+        open={waiverOpen}
+        merchantName={app.store.name}
+        productLocks={app.product.deviceLockEnabled ?? false}
+        onClose={() => setWaiverOpen(false)}
+        onAgree={(text) => {
+          setWaiverText(text)
+          setWaiverOpen(false)
+          setImei({ value: '', verified: false, enabled: true, label: 'IMEI Number', waived: true })
+        }}
+      />
 
       <div className="mb-6 flex items-start gap-3 rounded-md bg-success-soft px-4 py-3 text-sm">
         <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
@@ -172,7 +203,7 @@ export function DownPaymentStep(props: StepProps) {
             <p className="mb-2.5 flex items-center gap-2 rounded-md bg-warning-soft px-3 py-2 text-[13px] leading-[18px] text-warning">
               <Info aria-hidden className="size-4 shrink-0" />
               {imeiRequired
-                ? `Verify the ${what} above to choose an option.`
+                ? `Verify the ${what} above, or continue without it, to choose an option.`
                 : `Verify the ${what} above, or untick the box, to choose an option.`}
             </p>
           )}

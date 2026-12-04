@@ -128,3 +128,8 @@ export const DOWN_PAYMENT_MODE_LABELS: Record<DownPaymentMode, string> = {
   CASH_AND_QR: 'Cash + Mobile Banking',
   CASH: 'Cash',
 }
+
+/** What the store agrees to when it sells without the IMEI; kept word for word on the loan */
+export const imeiWaiverText = (merchantName: string) =>
+  `I agree to sell this product without its IMEI number. Because the phone can't be identified ` +
+  `or locked, ${merchantName} will pay Fintara's commission for this loan directly.`
