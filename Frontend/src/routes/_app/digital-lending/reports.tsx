@@ -32,7 +32,8 @@ import {
 } from '@/features/loans'
 import { Can, PERMISSIONS, usePermissions } from '@/features/permissions'
 import { formatMoney, formatTransactionDate } from '@/features/transactions'
-import { cn } from '@/lib/utils'
+import { Filter } from '@/components/ui/filter'
+import { byName, cn } from '@/lib/utils'
 
 const PAGE_SIZES = [10, 20, 50] as const
 
@@ -73,7 +74,6 @@ const COUNT = new Intl.NumberFormat('en-IN')
 const count = (n: number) => COUNT.format(n)
 
 /** A–Z, ignoring case */
-const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' })
 
 const formatDateTime = (value: string) =>
   new Date(value).toLocaleString('en-GB', {
@@ -551,17 +551,6 @@ function AllApplications() {
         </>
       )}
     </section>
-  )
-}
-
-function Filter({ id, label, children }: { id: string; label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
-      </label>
-      {children}
-    </div>
   )
 }
 

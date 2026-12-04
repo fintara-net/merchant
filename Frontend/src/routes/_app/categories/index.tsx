@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { CircleAlert, Plus, SearchX, SquarePen, Tags, Trash2, type LucideIcon } from 'lucide-react'
+import { CircleAlert, Plus, SearchX, SquarePen, Tags, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Page } from '@/components/layout/page'
 import { Badge } from '@/components/ui/badge'
@@ -12,9 +12,14 @@ import { EmptyState, Table, TBody, Td, Th, THead } from '@/components/ui/table'
 import { toast } from '@/components/ui/toast'
 import { ProductThumb } from '@/features/loans'
 import { PERMISSIONS, requirePermission, usePermissions } from '@/features/permissions'
-import { productCatalogQueryOptions, useCategoryMutations } from '@/features/products/api'
-import { CategoryFormDialog } from '@/features/products/components/category-form-dialog'
-import type { Category } from '@/features/products/types'
+import {
+  CategoryFormDialog,
+  productCatalogQueryOptions,
+  useCategoryMutations,
+  type Category,
+} from '@/features/products'
+import { IconAction } from '@/components/ui/icon-action'
+import { byName } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/categories/')({
   beforeLoad: ({ context }) => requirePermission(context.queryClient, PERMISSIONS.CATEGORIES_READ),
@@ -23,7 +28,6 @@ export const Route = createFileRoute('/_app/categories/')({
 
 type Panel = { mode: 'add' } | { mode: 'edit'; category: Category } | null
 
-const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' })
 const productsLabel = (n: number) => `${n} ${n === 1 ? 'product' : 'products'}`
 
 function CategoriesPage() {
@@ -215,33 +219,4 @@ function CategoriesPage() {
       />
     </Page>
   )
-}
-
-function IconAction({
-  label,
-  icon: Icon,
-  onClick,
-  danger = false,
-  disabled = false,
-}: {
-  label: string
-  icon: LucideIcon
-  onClick: () => void
-  danger?: boolean
-  disabled?: boolean
-}) {
-  const button = (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
-      title={disabled ? undefined : label}
-      disabled={disabled}
-      onClick={onClick}
-      className={danger ? 'text-danger hover:bg-danger-soft' : 'text-muted hover:text-primary'}
-    >
-      <Icon aria-hidden />
-    </Button>
-  )
-  return disabled ? <span title={label}>{button}</span> : button
 }

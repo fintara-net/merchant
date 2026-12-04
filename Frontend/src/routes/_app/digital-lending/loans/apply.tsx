@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Check, CircleAlert, Landmark, ShieldCheck, Smartphone } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Page } from '@/components/layout/page'
-import { DeviceLockTag } from '@/features/products/components/device-lock-tag'
+import { DeviceLockTag } from '@/features/products'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -35,8 +35,8 @@ import {
   type CustomerFields,
 } from '@/features/loans'
 import onebnplLogo from '@/assets/brand/onebnpl-logo.png'
-import { cn } from '@/lib/utils'
 import { PERMISSIONS, requirePermission } from '@/features/permissions'
+import { byName, cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_app/digital-lending/loans/apply')({
   // Running an application needs "Add" on Digital Lending
@@ -925,7 +925,6 @@ function readDiscount(text: string, mrpPaisa: number): { paisa: number; error: s
 }
 
 /** A–Z, ignoring case and accents */
-const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' })
 
 /** The account number as on a card: all but the last 4 digits hidden, in groups of 4 from the end */
 function cardNumber(accountNumber: string) {

@@ -5,6 +5,9 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+/** A–Z, ignoring case and accents */
+export const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' })
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** ISO date → "2026-Nov-28 11:07 AM" in the viewer's local time (the dashboard's one format) */

@@ -3,7 +3,6 @@ import { z } from 'zod'
 import { api } from '@/lib/api-client'
 
 const optionSchema = z.object({ id: z.string(), name: z.string() })
-export type OrganisationOption = z.infer<typeof optionSchema>
 
 const optionsSchema = z.object({ banks: z.array(optionSchema), merchants: z.array(optionSchema) })
 

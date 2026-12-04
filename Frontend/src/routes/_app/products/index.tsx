@@ -10,9 +10,8 @@ import {
   SquarePen,
   Trash2,
   X,
-  type LucideIcon,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { z } from 'zod'
 import { Page } from '@/components/layout/page'
 import { Badge } from '@/components/ui/badge'
@@ -26,11 +25,17 @@ import { toast } from '@/components/ui/toast'
 import { sessionQueryOptions } from '@/features/auth/api'
 import { ProductThumb, rs, SearchSelect } from '@/features/loans'
 import { PERMISSIONS, requirePermission, usePermissions } from '@/features/permissions'
-import { productCatalogQueryOptions, useProductMutations } from '@/features/products/api'
-import { DeviceLockTag } from '@/features/products/components/device-lock-tag'
-import { ProductFormDialog } from '@/features/products/components/product-form-dialog'
-import type { Product } from '@/features/products/types'
+import {
+  DeviceLockTag,
+  ProductFormDialog,
+  productCatalogQueryOptions,
+  useProductMutations,
+  type Product,
+} from '@/features/products'
 import { formatTransactionDate } from '@/features/transactions'
+import { Filter } from '@/components/ui/filter'
+import { IconAction } from '@/components/ui/icon-action'
+import { byName } from '@/lib/utils'
 
 const searchSchema = z.object({
   category: z.string().optional().catch(undefined),
@@ -51,8 +56,6 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: 'active', label: 'Active' },
   { value: 'inactive', label: 'Inactive' },
 ]
-
-const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' })
 
 type Panel = { mode: 'add' } | { mode: 'edit'; product: Product } | null
 type Confirm = { action: 'deactivate' | 'delete'; product: Product } | null
@@ -347,41 +350,5 @@ function ProductsPage() {
         pending={setActive.isPending || remove.isPending}
       />
     </Page>
-  )
-}
-
-function Filter({ id, label, children }: { id: string; label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
-      </label>
-      {children}
-    </div>
-  )
-}
-
-function IconAction({
-  label,
-  icon: Icon,
-  onClick,
-  danger = false,
-}: {
-  label: string
-  icon: LucideIcon
-  onClick: () => void
-  danger?: boolean
-}) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className={danger ? 'text-danger hover:bg-danger-soft' : 'text-muted hover:text-primary'}
-    >
-      <Icon aria-hidden />
-    </Button>
   )
 }

@@ -25,16 +25,6 @@ export const TBody = (p: ComponentProps<'tbody'>) => (
     )}
   />
 )
-/** Closing total row, double-ruled like the foot of a statement */
-export const TFoot = (p: ComponentProps<'tfoot'>) => (
-  <tfoot
-    {...p}
-    className={cn(
-      'border-t-2 border-foreground/80 bg-surface font-semibold [&_td]:border-b-[3px] [&_td]:border-double [&_td]:border-b-foreground/70',
-      p.className,
-    )}
-  />
-)
 export const Th = (p: ComponentProps<'th'>) => (
   <th
     {...p}
@@ -44,25 +34,6 @@ export const Th = (p: ComponentProps<'th'>) => (
 export const Td = (p: ComponentProps<'td'>) => (
   <td {...p} className={cn('h-11 px-4 whitespace-nowrap', p.className)} />
 )
-
-/** Message shown in place of table rows when there are none. */
-export function TableEmpty({
-  icon,
-  title,
-  description,
-  action,
-}: {
-  icon: ReactNode
-  title: string
-  description?: string
-  action?: ReactNode
-}) {
-  return (
-    <div className="border-b border-rule">
-      <EmptyState icon={icon} title={title} description={description} action={action} />
-    </div>
-  )
-}
 
 /** Empty, not-connected or no-results message that says what to do next. */
 export function EmptyState({

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { USER_TYPE_LABELS } from '@/features/users/schemas'
 import { Badge } from '@/components/ui/badge'
+import { useClickOutside } from '@/lib/use-click-outside'
 import { cn } from '@/lib/utils'
 
 export function UserMenu() {
@@ -29,16 +30,12 @@ export function UserMenu() {
   })
 
   // Close on outside click or Escape
+  useClickOutside(ref, open, () => setOpen(false))
   useEffect(() => {
     if (!open) return
-    const onClick = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false)
-    }
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    document.addEventListener('mousedown', onClick)
     document.addEventListener('keydown', onKey)
     return () => {
-      document.removeEventListener('mousedown', onClick)
       document.removeEventListener('keydown', onKey)
     }
   }, [open])

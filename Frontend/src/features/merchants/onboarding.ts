@@ -39,7 +39,6 @@ export const onboardingSearchSchema = z.object({
   id: z.string().optional().catch(undefined),
   step: z.enum(ONBOARDING_STEP_KEYS).optional().catch(undefined),
 })
-export type OnboardingSearch = z.infer<typeof onboardingSearchSchema>
 
 export const MAX_SHAREHOLDERS = 20
 export const MAX_BRANCHES = 50
@@ -181,7 +180,6 @@ export const CONTACT_ROLES = [
   { key: 'operations', label: 'Operations' },
   { key: 'finance', label: 'Finance' },
 ] as const
-export type ContactRole = (typeof CONTACT_ROLES)[number]['key']
 
 const contact = z.object({ name: personName, phoneNumber: phoneField, email: emailField })
 export const contactsFormSchema = z.object({

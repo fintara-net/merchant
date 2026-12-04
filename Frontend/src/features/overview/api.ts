@@ -10,7 +10,6 @@ import { api } from '@/lib/api-client'
 
 /** Amounts are in minor units (paisa) */
 const amount = z.object({ count: z.number().int(), amount: z.number().int() })
-export type OverviewAmount = z.infer<typeof amount>
 
 export const overviewSchema = z.object({
   range: z.enum(DATE_RANGES),

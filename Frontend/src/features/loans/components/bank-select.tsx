@@ -1,5 +1,6 @@
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useClickOutside } from '@/lib/use-click-outside'
 import { cn } from '@/lib/utils'
 import { BankBadge } from './bank-badge'
 
@@ -60,14 +61,7 @@ export function BankSelect({
   }
 
   // Close on a click outside
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [open])
+  useClickOutside(root, open, () => setOpen(false))
 
   // Typing goes straight to the search box
   useEffect(() => {

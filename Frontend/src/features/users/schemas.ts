@@ -21,7 +21,6 @@ export const USER_TYPE_LABELS: Record<UserType, string> = {
 export const CREATABLE_USER_TYPES: readonly UserType[] = ['bank', 'merchant']
 
 export const USER_STATUSES = ['active', 'inactive'] as const
-export type UserStatus = (typeof USER_STATUSES)[number]
 
 export const managedUserSchema = z.object({
   id: z.string(),
@@ -60,7 +59,6 @@ export const merchantRoleSchema = z.object({
   name: z.string(),
   description: z.string(),
 })
-export type MerchantRole = z.infer<typeof merchantRoleSchema>
 
 export const userFormSchema = z
   .object({

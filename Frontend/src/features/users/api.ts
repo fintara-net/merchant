@@ -64,7 +64,6 @@ const createdUserSchema = z.object({
   /** Shown once to the admin; the backend keeps only its hash */
   temporaryPassword: z.string(),
 })
-export type CreatedUser = z.infer<typeof createdUserSchema>
 
 /** New temporary password for an existing user; they are signed out everywhere */
 export function useResetPassword() {
