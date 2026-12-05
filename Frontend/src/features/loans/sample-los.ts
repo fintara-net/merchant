@@ -2,7 +2,7 @@ import { loadProductCatalog, productCatalogCache } from '@/features/products/cat
 import { imeiWaiverText } from './labels'
 import type { Product as StoreProduct } from '@/features/products/types'
 import { hasPendingRevisedOffer, planWithLoan } from './format'
-import { isListedStatus, STAGE_LABELS, stageRef, statusOf } from './labels'
+import { isListedStatus, REVISED_OFFER_LABEL, STAGE_LABELS, stageRef, statusOf } from './labels'
 import { DEMO_MERCHANT, settlementOf } from './merchant'
 import type {
   Application,
@@ -115,8 +115,6 @@ const RULES: Rules = {
  * Demo rule: the Apple iPhone 16 always gets a partial approval. The bank approves a loan of
  * Rs 1,00,000 instead of the one asked for, and the store accepts or declines the revised offer.
  */
-/** The stage label while a revised offer waits for the store */
-const REVISED_OFFER_LABEL = 'Revised offer, waiting for the store'
 
 const PARTIAL_APPROVAL = { sku: 'IP-16', loanPaisa: 10_000_000 }
 

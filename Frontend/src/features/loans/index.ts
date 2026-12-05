@@ -13,6 +13,7 @@ export {
   IMEI_PATTERN,
   verifyImei,
   LOANS_USE_SAMPLE_DATA,
+  LOAN_STEPS,
   loanKeys,
   loansApi,
   loanSummaryQueryOptions,

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Lending;
+using PermissionApp.Application.Features.Lending.Applications;
 using PermissionApp.Domain.Enums;
 using PermissionApp.WebApi.Authorization;
 using PermissionApp.WebApi.RateLimiting;
@@ -13,6 +14,9 @@ namespace PermissionApp.WebApi.Controllers;
 [Route("api/v1/lending")]
 public sealed class LendingController(
     LendingService lending,
+    LoanApplicationService applications,
+    IValidator<NewLoanApplicationRequest> newApplicationValidator,
+    IValidator<VerifyOtpRequest> otpValidator,
     IValidator<LoanRequest> loanRequestValidator,
     IValidator<LoanConfirmationRequest> confirmationValidator)
     : DashboardControllerBase
@@ -52,4 +56,72 @@ public sealed class LendingController(
         if (await ValidateAsync(confirmationValidator, request, cancellationToken) is { } invalid) return invalid;
         return Ok(await lending.ConfirmLoanAsync(CallerId, referenceNumber.Trim(), request.Code, cancellationToken));
     }
+
+    // ── Applications: saved here; the Plus Gateway's steps are simulated for now ──
+
+    /// <summary>Starts an application; the customer is sent a code (a dummy, shown on screen)</summary>
+    [HttpPost("applications")]
+    [RequirePermission(DashboardResources.Lending, PermissionAction.Create)]
+    public async Task<IActionResult> CreateApplication(NewLoanApplicationRequest request, CancellationToken cancellationToken)
+    {
+        if (await ValidateAsync(newApplicationValidator, request, cancellationToken) is { } invalid) return invalid;
+        var created = await applications.CreateAsync(CallerId, request, cancellationToken);
+        return Created($"/api/v1/lending/applications/{created.Id}", created);
+    }
+
+    /// <summary>Applications in progress or approved, with filters and paging</summary>
+    [HttpGet("applications")]
+    [RequirePermission(DashboardResources.Lending, PermissionAction.Read)]
+    public async Task<IActionResult> ListApplications([FromQuery] LoanListQuery query, CancellationToken cancellationToken) =>
+        Ok(await applications.ListAsync(CallerId, query, cancellationToken));
+
+    /// <summary>Today's figures, loans still to settle, the latest applications and EMI sales by period</summary>
+    [HttpGet("applications/summary")]
+    [RequirePermission(DashboardResources.Lending, PermissionAction.Read)]
+    public async Task<IActionResult> Summary(CancellationToken cancellationToken) =>
+        Ok(await applications.SummaryAsync(CallerId, cancellationToken));
+
+    /// <summary>Booked loans in a period, with what the bank pays the store (read from the applications)</summary>
+    [HttpGet("applications/settlements")]
+    [RequirePermission(DashboardResources.Lending, PermissionAction.Read)]
+    public async Task<IActionResult> Settlements([FromQuery] LoanSettlementQuery query, CancellationToken cancellationToken) =>
+        Ok(await applications.SettlementsAsync(CallerId, query, cancellationToken));
+
+    [HttpGet("applications/{id:guid}")]
+    [RequirePermission(DashboardResources.Lending, PermissionAction.Read)]
+    public async Task<IActionResult> GetApplication(Guid id, CancellationToken cancellationToken) =>
+        Ok(await applications.GetAsync(CallerId, id, cancellationToken));
+
+    /// <summary>The customer's code (any 6 digits while simulated); the bank answers shortly after</summary>
+    [HttpPost("applications/{id:guid}/otp/verify")]
+    [RequirePermission(DashboardResources.Lending, PermissionAction.Create)]
+    public async Task<IActionResult> VerifyOtp(Guid id, VerifyOtpRequest request, CancellationToken cancellationToken)
+    {
+        if (await ValidateAsync(otpValidator, request, cancellationToken) is { } invalid) return invalid;
+        return Ok(await applications.VerifyOtpAsync(CallerId, id, request, cancellationToken));
+    }
+
+    /// <summary>Takes a partial approval's lower loan; the down payment grows by the difference</summary>
+    [HttpPost("applications/{id:guid}/revised-offer/accept")]
+    [RequirePermission(DashboardResources.Lending, PermissionAction.Create)]
+    public async Task<IActionResult> AcceptRevisedOffer(Guid id, CancellationToken cancellationToken) =>
+        Ok(await applications.AcceptRevisedOfferAsync(CallerId, id, cancellationToken));
+
+    /// <summary>How the down payment is paid, with the IMEI or serial number (or the agreement to go without)</summary>
+    [HttpPost("applications/{id:guid}/down-payment")]
+    [RequirePermission(DashboardResources.Lending, PermissionAction.Create)]
+    public async Task<IActionResult> ChooseDownPayment(Guid id, DownPaymentRequest request, CancellationToken cancellationToken) =>
+        Ok(await applications.ChooseDownPaymentAsync(CallerId, id, request, cancellationToken));
+
+    /// <summary>The dummy payment: pays the QR, or with a receipt confirms the cash; then the loan is booked</summary>
+    [HttpPost("applications/{id:guid}/complete")]
+    [RequirePermission(DashboardResources.Lending, PermissionAction.Create)]
+    public async Task<IActionResult> CompletePayment(Guid id, CompletePaymentRequest request, CancellationToken cancellationToken) =>
+        Ok(await applications.CompletePaymentAsync(CallerId, id, request, cancellationToken));
+
+    /// <summary>Closes the application (it is kept)</summary>
+    [HttpPost("applications/{id:guid}/cancel")]
+    [RequirePermission(DashboardResources.Lending, PermissionAction.Create)]
+    public async Task<IActionResult> Cancel(Guid id, CancelLoanRequest request, CancellationToken cancellationToken) =>
+        Ok(await applications.CancelAsync(CallerId, id, request, cancellationToken));
 }

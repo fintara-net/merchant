@@ -16,6 +16,7 @@ using PermissionApp.Application.Features.Roles;
 using PermissionApp.Application.Features.Tenants;
 using PermissionApp.Application.Features.Users;
 using PermissionApp.Application.Features.Lending;
+using PermissionApp.Application.Features.Lending.Applications;
 using PermissionApp.Infrastructure.Authentication;
 using PermissionApp.Infrastructure.Lending;
 using PermissionApp.Infrastructure.Persistence;
@@ -37,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantRepository, EfTenantRepository>();
         services.AddScoped<IMerchantOnboardingStore, EfMerchantOnboardingStore>();
         services.AddScoped<IProductStore, EfProductStore>();
+        services.AddScoped<ILoanStore, EfLoanStore>();
         services.AddScoped<ITerminalDirectory, EfTerminalDirectory>();
         services.AddSingleton<ISpreadsheetWriter, ClosedXmlSpreadsheetWriter>();
         services.AddScoped<IPermissionRepository, EfPermissionRepository>();
@@ -81,6 +83,15 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(los.TimeoutSeconds);
             client.DefaultRequestHeaders.Accept.Add(new("application/json"));
         });
+
+        // The Plus Gateway's application steps: simulated until the gateway can take applications
+        var plusGateway = configuration.GetSection(PlusGatewayOptions.Section).Get<PlusGatewayOptions>() ?? new PlusGatewayOptions();
+        if (!plusGateway.Mode.Equals("Simulated", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"PlusGateway:Mode \"{plusGateway.Mode}\" isn't available yet. Use \"Simulated\".");
+        }
+        services.AddSingleton<IPlusGatewayClient, SimulatedPlusGateway>();
 
         return services;
     }

@@ -14,6 +14,7 @@ import {
   DocumentField,
   lendingBanksQueryOptions,
   DOWN_PAYMENT_MODE_LABELS,
+  LOAN_STEPS,
   loansApi,
   Notice,
   pct,
@@ -99,8 +100,10 @@ function SettlePage() {
         <SettlementDetails app={app} money={money} />
         {app.settlement ? (
           <Settled app={app} />
-        ) : (
+        ) : LOAN_STEPS.settle ? (
           <SettleForm app={app} settlementPaisa={money.settlementPaisa} />
+        ) : (
+          <Notice tone="info">This loan is waiting to be settled by the bank.</Notice>
         )}
       </div>
     </Page>

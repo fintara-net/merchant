@@ -1,3 +1,4 @@
+using PermissionApp.Application.Features.Lending.Applications;
 using PermissionApp.Application.Features.Products;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using FluentValidation;
@@ -61,6 +62,9 @@ public static class DependencyInjection
         services.AddScoped<IValidator<SaveRoleRequest>, SaveRoleRequestValidator>();
         services.AddScoped<TransactionService>();
         services.AddScoped<LendingService>();
+        services.AddScoped<LoanApplicationService>();
+        services.AddScoped<IValidator<NewLoanApplicationRequest>, NewLoanApplicationValidator>();
+        services.AddScoped<IValidator<VerifyOtpRequest>, VerifyOtpValidator>();
         services.AddSingleton<LoanRequestGuard>();
         services.AddSingleton<LoanSessions>();
         services.AddScoped<IValidator<LoanConfirmationRequest>, LoanConfirmationValidator>();

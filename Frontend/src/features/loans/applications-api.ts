@@ -1,0 +1,436 @@
+import { z } from 'zod'
+import { api, ApiError } from '@/lib/api-client'
+import { hasPendingRevisedOffer } from './format'
+import { REVISED_OFFER_LABEL, STAGE_LABELS, stageRef, statusOf } from './labels'
+import { LosError, type ApplicationFilters } from './sample-los'
+import type {
+  Application,
+  ApplicationList,
+  ApplicationListItem,
+  DeviceLabel,
+  DeviceWaiver,
+  DownPaymentMode,
+  EmiSales,
+  LoanSettlement,
+  LoanSettlementList,
+  LoanSummary,
+  NewApplication,
+  PaymentOutcome,
+  SettlementRange,
+  SettlementState,
+  Stage,
+} from './types'
+
+/**
+ * Loan applications through our backend, which saves them. The steps that belong to the Plus
+ * Gateway (the code, the bank's decision, the QR, booking) are simulated there for now. Each
+ * function has the sample engine's name and returns the same shape, so the screens don't change.
+ */
+
+const STAGES = [
+  'OTP_SENT',
+  'BANK_REVIEW',
+  'PRE_APPROVED',
+  'DOWN_PAYMENT_PENDING',
+  'CASH_PENDING',
+  'BOOKING',
+  'BOOKED',
+  'REJECTED',
+  'CANCELLED',
+] as const satisfies readonly Stage[]
+const DEVICE_LABELS = ['IMEI Number', 'Serial Number'] as const satisfies readonly DeviceLabel[]
+const MODES = ['QR', 'CASH_AND_QR', 'CASH'] as const satisfies readonly DownPaymentMode[]
+const CLOSE_REASONS = [
+  'BANK_REJECTED',
+  'CANCELLED_BY_STORE',
+  'EDITED_BY_STORE',
+  'OTP_ATTEMPTS',
+  'BOOKING_FAILED',
+] as const
+
+const bankSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  name: z.string(),
+  shortName: z.string(),
+  isMock: z.boolean(),
+})
+
+const applicationSchema = z.object({
+  id: z.string(),
+  reference: z.string(),
+  stage: z.enum(STAGES),
+  closeReason: z.enum(CLOSE_REASONS).nullable(),
+  closeReasonText: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  serverTime: z.string(),
+  eligibilityNo: z.string().nullable(),
+  store: z.object({ id: z.string(), code: z.string(), name: z.string() }),
+  product: z.object({
+    id: z.string(),
+    name: z.string(),
+    deviceLabel: z.enum(DEVICE_LABELS),
+    deviceLockEnabled: z.boolean(),
+  }),
+  bank: bankSchema,
+  customer: z.object({
+    accountName: z.string(),
+    accountNoMasked: z.string(),
+    mobileMasked: z.string(),
+  }),
+  plan: z.object({
+    tenure: z.number(),
+    loanPaisa: z.number(),
+    downPaymentPaisa: z.number(),
+    emiPaisa: z.number(),
+    lastEmiPaisa: z.number(),
+    discountPaisa: z.number(),
+    mrpPaisa: z.number(),
+    financeBps: z.number(),
+  }),
+  instalments: z.array(z.object({ seq: z.number(), dueDate: z.string(), amountPaisa: z.number() })),
+  otp: z
+    .object({
+      length: z.number(),
+      sentAt: z.string(),
+      resendAvailableAt: z.string(),
+      resendsLeft: z.number(),
+      attemptsLeft: z.number(),
+      expiresAt: z.string(),
+      demoCode: z.string().nullable(),
+    })
+    .nullable(),
+  consent: z.object({ text: z.string(), givenAt: z.string().nullable() }),
+  offer: z
+    .object({
+      loanOfferRef: z.string(),
+      preApprovalNo: z.string().nullable(),
+      expiresAt: z.string().nullable(),
+      decidedAt: z.string().nullable(),
+      eligibleLoanPaisa: z.number().nullable(),
+      revisedAcceptedAt: z.string().nullable(),
+    })
+    .nullable(),
+  downPayment: z
+    .object({
+      mode: z.enum(MODES),
+      cashPaisa: z.number(),
+      qrPaisa: z.number(),
+      qrPaidAt: z.string().nullable(),
+      cashReceiptNo: z.string().nullable(),
+      cashConfirmedAt: z.string().nullable(),
+    })
+    .nullable(),
+  qr: z
+    .object({
+      qrRef: z.string(),
+      purpose: z.enum(['DOWN_PAYMENT', 'ACCOUNT_VERIFICATION']),
+      amountPaisa: z.number(),
+      status: z.enum(['WAITING', 'SCANNED', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED']),
+      expiresAt: z.string(),
+      paidAt: z.string().nullable(),
+    })
+    .nullable(),
+  booking: z
+    .object({
+      loanAccountNo: z.string().nullable(),
+      bookedAt: z.string().nullable(),
+      deliveryInvoiceNo: z.string().nullable(),
+    })
+    .nullable(),
+  device: z.object({ imei: z.string(), label: z.enum(DEVICE_LABELS) }).nullable(),
+  deviceWaiver: z
+    .object({ agreedAt: z.string(), agreedBy: z.string(), text: z.string() })
+    .nullable(),
+  rules: z.object({
+    minQrPaisa: z.number(),
+    verifyPaisa: z.number(),
+    qrExpirySec: z.number(),
+    otpLength: z.number(),
+  }),
+  mockTools: z.boolean(),
+})
+
+const listItemSchema = z.object({
+  id: z.string(),
+  reference: z.string(),
+  createdAt: z.string(),
+  stage: z.enum(STAGES),
+  revisedOfferPending: z.boolean(),
+  storeName: z.string(),
+  productName: z.string(),
+  bank: bankSchema,
+  accountName: z.string(),
+  mobileMasked: z.string(),
+  soldWithoutImei: z.boolean(),
+  tenure: z.number(),
+  emiPaisa: z.number(),
+  loanPaisa: z.number(),
+  mrpPaisa: z.number(),
+  loanOfferRef: z.string().nullable(),
+  productId: z.string(),
+  categoryName: z.string(),
+  brand: z.string(),
+  eligibilityNo: z.string().nullable(),
+  preApprovalNo: z.string().nullable(),
+  deliveryInvoiceNo: z.string().nullable(),
+})
+
+const listSchema = z.object({
+  items: z.array(listItemSchema),
+  total: z.number(),
+  counts: z.object({
+    all: z.number(),
+    draft: z.number(),
+    preApproved: z.number(),
+    approved: z.number(),
+  }),
+  page: z.number(),
+  pageSize: z.number(),
+})
+
+const settlementListSchema = z.object({
+  items: z.array(
+    z.object({
+      loan: listItemSchema,
+      approvedAt: z.string(),
+      loanAccountNo: z.string().nullable(),
+      downPaymentPaisa: z.number(),
+      qrPaisa: z.number(),
+      serviceFeePaisa: z.number(),
+      vatPaisa: z.number(),
+      settlementPaisa: z.number(),
+    }),
+  ),
+  total: z.number(),
+  totalLoanPaisa: z.number(),
+  totalSettlementPaisa: z.number(),
+  page: z.number(),
+  pageSize: z.number(),
+})
+
+const statsSchema = z.object({
+  started: z.number(),
+  inProgress: z.number(),
+  booked: z.number(),
+  rejected: z.number(),
+  cancelled: z.number(),
+  bookedLoanPaisa: z.number(),
+  bookedSalesPaisa: z.number(),
+})
+
+const summarySchema = z.object({
+  today: statsSchema,
+  settlementDue: z.object({
+    count: z.number(),
+    loanPaisa: z.number(),
+    settlementPaisa: z.number(),
+    oldestBookedAt: z.string().nullable(),
+  }),
+  recent: z.array(listItemSchema),
+  emiSales: z.array(z.object({ range: z.string(), count: z.number(), salesPaisa: z.number() })),
+})
+
+// ── From the server's shapes to the screens' ───────────────
+
+function applicationOf(s: z.infer<typeof applicationSchema>): Application {
+  const app: Application = {
+    ...s,
+    stageLabel: STAGE_LABELS[s.stage],
+    status: statusOf({ stage: s.stage, settlement: null }),
+    bankMessage: null,
+    plan: { ...s.plan, serviceFeePaisa: null },
+    qr: s.qr && { ...s.qr, scannedAt: null, failureReason: null, failureText: null },
+    settlement: null,
+  }
+  if (hasPendingRevisedOffer(app)) app.stageLabel = REVISED_OFFER_LABEL
+  return app
+}
+
+function listItemOf(s: z.infer<typeof listItemSchema>): ApplicationListItem {
+  const { revisedOfferPending, ...item } = s
+  return {
+    ...item,
+    stageLabel: revisedOfferPending ? REVISED_OFFER_LABEL : STAGE_LABELS[s.stage],
+    status: statusOf({ stage: s.stage, settlement: null }),
+    settledAt: null,
+    ref: stageRef(s),
+  }
+}
+
+/** The backend's errors read like the sample engine's, so the screens show them the same way */
+async function call<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error
+    const fields = (error.body as { errors?: Record<string, string> } | undefined)?.errors ?? {}
+    // A step screen shows only the message, so it carries the field's own words
+    throw new LosError(error.status, Object.values(fields)[0] ?? error.message, 'API', fields)
+  }
+}
+
+const notYet = (): Promise<Application> =>
+  Promise.reject(new LosError(501, 'This step isn’t available yet.', 'NOT_AVAILABLE'))
+
+const path = (id: string, step = '') => `/lending/applications/${id}${step}`
+
+export const applicationsApi = {
+  createApplication: (input: NewApplication) =>
+    call(async () =>
+      applicationOf(
+        await api.post('/lending/applications', applicationSchema, {
+          body: {
+            productId: input.productId,
+            tenure: input.tenure,
+            bankId: input.bankId,
+            accountNumber: input.accountNumber,
+            accountName: input.accountName,
+            mobile: input.mobile,
+            discountPaisa: input.discountPaisa ?? null,
+          },
+        }),
+      ),
+    ),
+
+  getApplication: (id: string) =>
+    call(async () => applicationOf(await api.get(path(id), applicationSchema))),
+
+  verifyOtp: (id: string, code: string) =>
+    call(async () =>
+      applicationOf(await api.post(path(id, '/otp/verify'), applicationSchema, { body: { code } })),
+    ),
+
+  acceptRevisedOffer: (id: string) =>
+    call(async () =>
+      applicationOf(await api.post(path(id, '/revised-offer/accept'), applicationSchema)),
+    ),
+
+  chooseDownPayment: (
+    id: string,
+    mode: DownPaymentMode,
+    cashPaisa?: number,
+    device?: { label: DeviceLabel; value: string } | null,
+    waiver?: DeviceWaiver | null,
+  ) =>
+    call(async () =>
+      applicationOf(
+        await api.post(path(id, '/down-payment'), applicationSchema, {
+          body: {
+            mode,
+            cashPaisa: cashPaisa ?? null,
+            device: device?.value ? { value: device.value } : null,
+            // Who agreed and when are taken from the signed-in user on the server
+            waiver: waiver ? { text: waiver.text } : null,
+          },
+        }),
+      ),
+    ),
+
+  /** Only "Pay" for now: the other demo outcomes aren't simulated on the server */
+  simulatePayment: (id: string, outcome: PaymentOutcome) =>
+    outcome === 'PAID'
+      ? call(async () =>
+          applicationOf(
+            await api.post(path(id, '/complete'), applicationSchema, {
+              body: { cashReceiptNo: null },
+            }),
+          ),
+        )
+      : notYet(),
+
+  confirmCash: (id: string, receiptNo: string) =>
+    call(async () =>
+      applicationOf(
+        await api.post(path(id, '/complete'), applicationSchema, {
+          body: { cashReceiptNo: receiptNo },
+        }),
+      ),
+    ),
+
+  cancel: (id: string, reason: 'CANCELLED_BY_STORE' | 'EDITED_BY_STORE' = 'CANCELLED_BY_STORE') =>
+    call(async () =>
+      applicationOf(await api.post(path(id, '/cancel'), applicationSchema, { body: { reason } })),
+    ),
+
+  // Not on the backend yet: the screens hide these (see LOAN_STEPS)
+  resendOtp: (_id: string) => notYet(),
+  changeDownPayment: (_id: string) => notYet(),
+  newQr: (_id: string) => notYet(),
+  settle: (_id: string, _files: { doiFileName: string; billFileName: string }) => notYet(),
+
+  listApplications: (filters: ApplicationFilters): Promise<ApplicationList> =>
+    call(async () => {
+      const list = await api.get('/lending/applications', listSchema, {
+        query: {
+          q: filters.q,
+          status: filters.status,
+          category: filters.category,
+          brand: filters.brand,
+          productId: filters.productId,
+          tenure: filters.tenure,
+          bankId: filters.bankId,
+          from: filters.from,
+          to: filters.to,
+          withoutImei: filters.withoutImei,
+          page: filters.page,
+          pageSize: filters.pageSize,
+        },
+      })
+      return {
+        items: list.items.map(listItemOf),
+        total: list.total,
+        counts: {
+          ALL: list.counts.all,
+          DRAFT: list.counts.draft,
+          PRE_APPROVED: list.counts.preApproved,
+          APPROVED: list.counts.approved,
+        },
+        page: list.page,
+        pageSize: list.pageSize,
+      }
+    }),
+
+  listSettlements: (params: {
+    range?: SettlementRange
+    bank?: string
+    state?: SettlementState
+    page?: number
+    pageSize?: number
+  }): Promise<LoanSettlementList> =>
+    call(async () => {
+      const list = await api.get('/lending/applications/settlements', settlementListSchema, {
+        query: params,
+      })
+      return {
+        ...list,
+        items: list.items.map(({ loan, ...money }): LoanSettlement => ({
+          ...listItemOf(loan),
+          ...money,
+          settlementState: 'PENDING',
+          billFileName: null,
+          doiFileName: null,
+        })),
+      }
+    }),
+
+  emiSales: (ranges: readonly SettlementRange[]): Promise<EmiSales[]> =>
+    call(async () => {
+      const summary = await api.get('/lending/applications/summary', summarySchema)
+      return ranges.map((range) => {
+        const found = summary.emiSales.find((s) => s.range === range)
+        return { range, count: found?.count ?? 0, salesPaisa: found?.salesPaisa ?? 0 }
+      })
+    }),
+
+  summary: (): Promise<LoanSummary> =>
+    call(async () => {
+      const summary = await api.get('/lending/applications/summary', summarySchema)
+      return {
+        today: summary.today,
+        settlementDue: summary.settlementDue,
+        recent: summary.recent.map(listItemOf),
+      }
+    }),
+}

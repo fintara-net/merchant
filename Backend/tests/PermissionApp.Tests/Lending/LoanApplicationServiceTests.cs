@@ -1,0 +1,348 @@
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using PermissionApp.Application.Common;
+using PermissionApp.Application.Features.Authentication.TwoFactor;
+using PermissionApp.Application.Features.Authorization;
+using PermissionApp.Application.Features.Lending.Applications;
+using PermissionApp.Domain.Entities;
+using PermissionApp.Domain.Enums;
+using PermissionApp.Infrastructure.Authentication;
+using PermissionApp.Infrastructure.Lending;
+using PermissionApp.Infrastructure.Persistence;
+using PermissionApp.Infrastructure.Persistence.Interceptors;
+using PermissionApp.Tests.Support;
+
+namespace PermissionApp.Tests.Lending;
+
+public sealed class LoanApplicationServiceTests : IDisposable
+{
+    private readonly SqliteConnection _connection;
+    private readonly AppDbContext _db;
+    private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
+    private readonly LoanApplicationService _loans;
+    private readonly Tenant _kingsway;
+    private readonly User _fintara;
+    private readonly User _kingswayUser;
+    private readonly User _himalUser;
+    private readonly Product _iphone;
+    private readonly Product _samsung;
+    private readonly Product _tv;
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    public LoanApplicationServiceTests()
+    {
+        _connection = new SqliteConnection("DataSource=:memory:");
+        _connection.Open();
+        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite(_connection)
+            .AddInterceptors(new AuditableEntitySaveChangesInterceptor(new HttpContextAccessor()))
+            .Options);
+        _db.Database.EnsureCreated();
+
+        _kingsway = Tenant.CreateMerchant("Kingsway Mobiles", "MER-001", "123456789", "9800000000", "owner@kingsway.test");
+        var himal = Tenant.CreateMerchant("Himal Traders", "MER-002", "987654321", "9800000001", "owner@himal.test");
+        _db.Tenants.AddRange(_kingsway, himal);
+        _fintara = NewUser("root", UserType.SuperAdmin, null);
+        _kingswayUser = NewUser("kingsway", UserType.Merchant, _kingsway.Id);
+        _himalUser = NewUser("himal", UserType.Merchant, himal.Id);
+        _db.Users.AddRange(_fintara, _kingswayUser, _himalUser);
+
+        var mobiles = new ProductCategory("mobiles", "Mobile phones", needsImei: true);
+        var tvs = new ProductCategory("tv", "Televisions", needsImei: false);
+        _db.ProductCategories.AddRange(mobiles, tvs);
+        _iphone = new Product(null, mobiles.Id, "IP-16", "Apple iPhone 16 (128 GB)", "Apple", 187_499m, "A3287", []);
+        _samsung = new Product(null, mobiles.Id, "SM-A56", "Samsung Galaxy A56", "Samsung", 69_999m, null, []);
+        _tv = new Product(null, tvs.Id, "LG-55UHD", "LG 55\" UHD Smart TV", "LG", 112_499m, null, []);
+        _db.Products.AddRange(_iphone, _samsung, _tv);
+        _db.SaveChanges();
+
+        var protector = new AesGcmSecretProtector(Options.Create(new TwoFactorSettings
+        {
+            EncryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+            Issuer = "Fintara"
+        }));
+        _loans = new LoanApplicationService(
+            new EfLoanStore(_db), new SimulatedPlusGateway(), new FakeLosClient(), new EfProductStore(_db),
+            new EfUserRepository(_db), new EfTenantRepository(_db), protector, new EfAuditLog(_db), _clock);
+    }
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        _connection.Dispose();
+    }
+
+    private static User NewUser(string username, UserType type, Guid? organisationId) =>
+        new(username, $"{username}@example.test", "hash", "Test", "User", "9800000009", type, organisationId);
+
+    private static NewLoanApplicationRequest Request(Product product, string account = "00115161234", int tenure = 6, long? discount = null) =>
+        new(product.Id, tenure, "BANK001", account, "Ram Bahadur Thapa", "9841234521", discount);
+
+    private Task<LoanApplicationResponse> CreateAsync(Product product, User? by = null, string account = "00115161234") =>
+        _loans.CreateAsync((by ?? _kingswayUser).Id, Request(product, account), Token);
+
+    /// <summary>Verified, and the bank's few seconds have passed</summary>
+    private async Task<LoanApplicationResponse> DecidedAsync(Product product, string account = "00115161234")
+    {
+        var created = await CreateAsync(product, account: account);
+        await _loans.VerifyOtpAsync(_kingswayUser.Id, created.Id, new VerifyOtpRequest("123456"), Token);
+        _clock.Advance(TimeSpan.FromSeconds(3));
+        return await _loans.GetAsync(_kingswayUser.Id, created.Id, Token);
+    }
+
+    private Task<LoanApplicationResponse> PayByQrAsync(Guid id, string imei = "352099012345678") =>
+        _loans.ChooseDownPaymentAsync(_kingswayUser.Id, id, new DownPaymentRequest("QR", null, new DeviceInput(imei), null), Token);
+
+    // ── Creating ───────────────────────────────────────────────
+
+    [Fact]
+    public async Task A_new_application_is_saved_with_the_plan_and_a_dummy_code()
+    {
+        var app = await CreateAsync(_samsung);
+
+        Assert.Equal("OTP_SENT", app.Stage);
+        Assert.Matches(@"^AP-\d{6}-0001$", app.Reference);
+        // 80% of Rs 69,999 in whole rupees is Rs 55,999; 6 EMIs of Rs 9,333
+        Assert.Equal((5_599_900L, 1_400_000L, 933_300L), (app.Plan.LoanPaisa, app.Plan.DownPaymentPaisa, app.Plan.EmiPaisa));
+        Assert.Matches(@"^\d{6}$", app.Otp!.DemoCode!);
+        Assert.Equal(("•••• 1234", "98XXXXX521"), (app.Customer.AccountNoMasked, app.Customer.MobileMasked));
+        Assert.Equal(("MER-001", "Kingsway Mobiles"), (app.Store.Code, app.Store.Name));
+        Assert.True(app.MockTools);
+    }
+
+    [Fact]
+    public async Task The_account_number_and_mobile_are_stored_encrypted()
+    {
+        var app = await CreateAsync(_samsung);
+
+        var row = await _db.LoanApplications.AsNoTracking().SingleAsync(a => a.Id == app.Id, Token);
+        Assert.DoesNotContain("00115161234", row.AccountNumberEnc);
+        Assert.DoesNotContain("9841234521", row.MobileEnc);
+    }
+
+    [Fact]
+    public async Task A_discount_comes_off_the_price_before_the_plan_is_worked_out()
+    {
+        var app = await _loans.CreateAsync(_kingswayUser.Id, Request(_samsung, discount: 999_900), Token);
+
+        // Rs 69,999 less Rs 9,999 is Rs 60,000, of which 80% is financed
+        Assert.Equal((4_800_000L, 1_200_000L, 999_900L), (app.Plan.LoanPaisa, app.Plan.DownPaymentPaisa, app.Plan.DiscountPaisa));
+    }
+
+    [Fact]
+    public async Task An_inactive_product_and_an_unknown_bank_are_refused()
+    {
+        _samsung.SetActive(false);
+        await _db.SaveChangesAsync(Token);
+
+        var inactive = await Assert.ThrowsAsync<ConflictException>(() => CreateAsync(_samsung));
+        var bank = await Assert.ThrowsAsync<ConflictException>(() =>
+            _loans.CreateAsync(_kingswayUser.Id, Request(_iphone) with { BankId = "BANK999" }, Token));
+
+        Assert.Contains("productId", inactive.FieldErrors.Keys);
+        Assert.Contains("bankId", bank.FieldErrors.Keys);
+    }
+
+    // ── The bank's decision ────────────────────────────────────
+
+    [Fact]
+    public async Task The_bank_answers_a_few_seconds_after_the_code_is_verified()
+    {
+        var created = await CreateAsync(_samsung);
+        var verified = await _loans.VerifyOtpAsync(_kingswayUser.Id, created.Id, new VerifyOtpRequest("654321"), Token);
+        var tooSoon = await _loans.GetAsync(_kingswayUser.Id, created.Id, Token);
+        _clock.Advance(TimeSpan.FromSeconds(3));
+        var decided = await _loans.GetAsync(_kingswayUser.Id, created.Id, Token);
+
+        Assert.Equal(("BANK_REVIEW", "BANK_REVIEW", "PRE_APPROVED"), (verified.Stage, tooSoon.Stage, decided.Stage));
+        Assert.Matches(@"^LA-\d+$", decided.EligibilityNo!);
+        Assert.Matches(@"^PA-\d{6}-\d{4}$", decided.Offer!.PreApprovalNo!);
+        Assert.Null(decided.Offer.EligibleLoanPaisa);
+    }
+
+    [Fact]
+    public async Task An_account_number_ending_in_0_is_not_eligible()
+    {
+        var app = await DecidedAsync(_samsung, account: "00115161230");
+
+        Assert.Equal(("REJECTED", "BANK_REJECTED"), (app.Stage, app.CloseReason));
+    }
+
+    [Fact]
+    public async Task Verifying_twice_is_refused()
+    {
+        var created = await CreateAsync(_samsung);
+        await _loans.VerifyOtpAsync(_kingswayUser.Id, created.Id, new VerifyOtpRequest("123456"), Token);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            _loans.VerifyOtpAsync(_kingswayUser.Id, created.Id, new VerifyOtpRequest("123456"), Token));
+    }
+
+    // ── Partial approval ───────────────────────────────────────
+
+    [Fact]
+    public async Task A_partial_approval_waits_for_the_store_and_raises_the_down_payment_when_accepted()
+    {
+        var offered = await DecidedAsync(_iphone);
+        Assert.Equal(("PRE_APPROVED", 10_000_000L), (offered.Stage, offered.Offer!.EligibleLoanPaisa!.Value));
+
+        await Assert.ThrowsAsync<ConflictException>(() => PayByQrAsync(offered.Id));
+        var accepted = await _loans.AcceptRevisedOfferAsync(_kingswayUser.Id, offered.Id, Token);
+
+        Assert.Equal(10_000_000L, accepted.Plan.LoanPaisa);
+        Assert.Equal(18_749_900L - 10_000_000L, accepted.Plan.DownPaymentPaisa);
+        Assert.NotNull(accepted.Offer!.RevisedAcceptedAt);
+        var row = await _db.LoanApplications.AsNoTracking().SingleAsync(a => a.Id == offered.Id, Token);
+        Assert.Equal(14_999_900L, row.RequestedLoanPaisa);
+
+        await Assert.ThrowsAsync<ConflictException>(() => _loans.AcceptRevisedOfferAsync(_kingswayUser.Id, offered.Id, Token));
+        Assert.Equal("DOWN_PAYMENT_PENDING", (await PayByQrAsync(offered.Id)).Stage);
+    }
+
+    // ── Down payment and booking ───────────────────────────────
+
+    [Fact]
+    public async Task Paying_the_qr_books_the_loan_with_its_numbers_and_schedule()
+    {
+        var approved = await DecidedAsync(_samsung);
+        var pending = await PayByQrAsync(approved.Id);
+        var booked = await _loans.CompletePaymentAsync(_kingswayUser.Id, approved.Id, new CompletePaymentRequest(null), Token);
+
+        Assert.Equal(("DOWN_PAYMENT_PENDING", "WAITING"), (pending.Stage, pending.Qr!.Status));
+        Assert.Equal("BOOKED", booked.Stage);
+        Assert.Matches(@"^DOI-\d{6}-\d{4}$", booked.Booking!.DeliveryInvoiceNo!);
+        Assert.Equal("SIDDNPKA-LN-" + approved.Reference[3..], booked.Booking.LoanAccountNo);
+        Assert.Equal(("352099012345678", "PAID"), (booked.Device!.Imei, booked.Qr!.Status));
+        Assert.Equal(6, booked.Instalments.Count);
+        Assert.Equal(booked.Plan.LoanPaisa, booked.Instalments.Sum(i => i.AmountPaisa));
+    }
+
+    [Fact]
+    public async Task With_cash_to_take_the_qr_first_then_the_receipt_books_the_loan()
+    {
+        var approved = await DecidedAsync(_samsung);
+        await _loans.ChooseDownPaymentAsync(_kingswayUser.Id, approved.Id,
+            new DownPaymentRequest("CASH_AND_QR", 1_000_000, new DeviceInput("352099012345678"), null), Token);
+
+        var cashPending = await _loans.CompletePaymentAsync(_kingswayUser.Id, approved.Id, new CompletePaymentRequest(null), Token);
+        var noReceipt = await Assert.ThrowsAsync<ConflictException>(() =>
+            _loans.CompletePaymentAsync(_kingswayUser.Id, approved.Id, new CompletePaymentRequest(" "), Token));
+        var booked = await _loans.CompletePaymentAsync(_kingswayUser.Id, approved.Id, new CompletePaymentRequest("R-1204"), Token);
+
+        Assert.Equal("CASH_PENDING", cashPending.Stage);
+        Assert.Contains("receiptNo", noReceipt.FieldErrors.Keys);
+        Assert.Equal(("BOOKED", "R-1204", 400_000L), (booked.Stage, booked.DownPayment!.CashReceiptNo, booked.DownPayment.QrPaisa));
+    }
+
+    [Fact]
+    public async Task A_phone_needs_its_imei_or_the_stores_agreement_to_go_without()
+    {
+        var approved = await DecidedAsync(_samsung);
+
+        var missing = await Assert.ThrowsAsync<ConflictException>(() =>
+            _loans.ChooseDownPaymentAsync(_kingswayUser.Id, approved.Id, new DownPaymentRequest("QR", null, null, null), Token));
+        var badImei = await Assert.ThrowsAsync<ConflictException>(() => PayByQrAsync(approved.Id, imei: "1234"));
+        var waived = await _loans.ChooseDownPaymentAsync(_kingswayUser.Id, approved.Id,
+            new DownPaymentRequest("QR", null, null, new WaiverInput("I agree to sell this product without its IMEI number.")), Token);
+
+        Assert.Contains("imei", missing.FieldErrors.Keys);
+        Assert.Contains("imei", badImei.FieldErrors.Keys);
+        Assert.Null(waived.Device);
+        Assert.Equal("Test User (kingsway)", waived.DeviceWaiver!.AgreedBy);
+    }
+
+    [Fact]
+    public async Task A_tv_can_go_without_its_serial_number()
+    {
+        var approved = await DecidedAsync(_tv);
+
+        var chosen = await _loans.ChooseDownPaymentAsync(_kingswayUser.Id, approved.Id, new DownPaymentRequest("QR", null, null, null), Token);
+
+        Assert.Equal(("DOWN_PAYMENT_PENDING", "Serial Number"), (chosen.Stage, chosen.Product.DeviceLabel));
+    }
+
+    // ── Cancelling and scope ───────────────────────────────────
+
+    [Fact]
+    public async Task Cancelling_keeps_the_application_and_a_booked_loan_cant_be_cancelled()
+    {
+        var first = await CreateAsync(_samsung);
+        var cancelled = await _loans.CancelAsync(_kingswayUser.Id, first.Id, new CancelLoanRequest("EDITED_BY_STORE"), Token);
+
+        Assert.Equal(("CANCELLED", "EDITED_BY_STORE"), (cancelled.Stage, cancelled.CloseReason));
+        Assert.True(await _db.LoanApplications.AnyAsync(a => a.Id == first.Id, Token));
+
+        var approved = await DecidedAsync(_samsung);
+        await PayByQrAsync(approved.Id);
+        await _loans.CompletePaymentAsync(_kingswayUser.Id, approved.Id, new CompletePaymentRequest(null), Token);
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            _loans.CancelAsync(_kingswayUser.Id, approved.Id, new CancelLoanRequest(null), Token));
+    }
+
+    [Fact]
+    public async Task A_merchant_sees_only_its_own_applications_and_fintara_sees_all()
+    {
+        var kingsway = await CreateAsync(_samsung);
+        var himal = await CreateAsync(_samsung, by: _himalUser);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => _loans.GetAsync(_himalUser.Id, kingsway.Id, Token));
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            _loans.CancelAsync(_himalUser.Id, kingsway.Id, new CancelLoanRequest(null), Token));
+
+        var mine = await _loans.ListAsync(_kingswayUser.Id, new LoanListQuery(null, null, null, null, null, null, null, null, null, null, null, null), Token);
+        var all = await _loans.ListAsync(_fintara.Id, new LoanListQuery(null, null, null, null, null, null, null, null, null, null, null, null), Token);
+        Assert.Equal([kingsway.Id], mine.Items.Select(i => i.Id));
+        Assert.Equal(new[] { kingsway.Id, himal.Id }.Order(), all.Items.Select(i => i.Id).Order());
+        Assert.NotEqual(kingsway.Reference, himal.Reference);
+    }
+
+    // ── Lists, settlements and the summary ─────────────────────
+
+    [Fact]
+    public async Task Lists_count_by_status_and_leave_out_closed_applications()
+    {
+        await CreateAsync(_samsung);
+        await DecidedAsync(_samsung);
+        await DecidedAsync(_samsung, account: "00115161230"); // not eligible
+
+        var list = await _loans.ListAsync(_kingswayUser.Id, new LoanListQuery(null, "PRE_APPROVED", null, null, null, null, null, null, null, null, null, null), Token);
+
+        Assert.Equal(new LoanStatusCounts(2, 1, 1, 0), list.Counts);
+        Assert.Single(list.Items);
+        Assert.Equal("Mobile phones", list.Items[0].CategoryName);
+    }
+
+    [Fact]
+    public async Task Booked_loans_are_due_for_settlement_with_the_service_fee_and_vat()
+    {
+        var approved = await DecidedAsync(_samsung);
+        await PayByQrAsync(approved.Id);
+        await _loans.CompletePaymentAsync(_kingswayUser.Id, approved.Id, new CompletePaymentRequest(null), Token);
+
+        var settlements = await _loans.SettlementsAsync(_kingswayUser.Id, new LoanSettlementQuery("today", null, null, null, null), Token);
+        var settled = await _loans.SettlementsAsync(_kingswayUser.Id, new LoanSettlementQuery("today", null, "SETTLED", null, null), Token);
+        var summary = await _loans.SummaryAsync(_kingswayUser.Id, Token);
+
+        var row = Assert.Single(settlements.Items);
+        // Loan Rs 55,999 + QR Rs 14,000 − 10% fee Rs 5,599.90 − 13% VAT on it Rs 727.99
+        Assert.Equal((559_990L, 72_799L, 5_599_900L + 1_400_000L - 559_990L - 72_799L), (row.ServiceFeePaisa, row.VatPaisa, row.SettlementPaisa));
+        Assert.Empty(settled.Items);
+        Assert.Equal((1, 5_599_900L), (summary.SettlementDue.Count, summary.SettlementDue.LoanPaisa));
+        Assert.Equal((1, 1), (summary.Today.Booked, summary.EmiSales.Single(s => s.Range == "today").Count));
+    }
+
+    [Theory]
+    [InlineData("9841234521", true)]
+    [InlineData("9741234521", true)]
+    [InlineData("9641234521", false)]
+    [InlineData("984123452", false)]
+    public void The_mobile_must_be_a_10_digit_98_or_97_number(string mobile, bool valid)
+    {
+        var request = new NewLoanApplicationRequest(Guid.NewGuid(), 6, "BANK001", "00115161234", "Ram Thapa", mobile, null);
+        Assert.Equal(valid, new NewLoanApplicationValidator().Validate(request).IsValid);
+    }
+}

@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { sessionQueryOptions } from '@/features/auth/api'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { loansApi } from '../api'
+import { LOAN_STEPS, loansApi } from '../api'
 import { mmss, rs } from '../format'
 import type { PaymentOutcome } from '../types'
 import { CancelApplication } from './cancel-application'
@@ -65,24 +65,25 @@ export function QrStep(props: StepProps) {
   const simulate = (outcome: PaymentOutcome) =>
     act(() => run(() => loansApi.simulatePayment(app.id, outcome)))
 
+  const next = LOAN_STEPS.newQr ? 'Create a new QR.' : 'Cancel and start again.'
   const overlay = !qr
-    ? 'The QR couldn’t be created. Create a new QR.'
+    ? `The QR couldn’t be created. ${next}`
     : unusable
-      ? 'This QR can’t be used any more. Create a new QR.'
-      : 'This QR has expired. Create a new QR.'
+      ? `This QR can’t be used any more. ${next}`
+      : `This QR has expired. ${next}`
 
   return (
     <StepCard
       footer={
         <>
-          {!paid && (
+          {!paid && LOAN_STEPS.changeDownPayment && (
             <Button variant="outline" size="sm" onClick={() => void change()} disabled={busy}>
               Change option
             </Button>
           )}
           {!paid && <CancelApplication {...props} />}
           <span className="flex-1" />
-          {needsNewQr && (
+          {needsNewQr && LOAN_STEPS.newQr && (
             <Button onClick={() => void createQr()} loading={busy}>
               Create new QR
             </Button>

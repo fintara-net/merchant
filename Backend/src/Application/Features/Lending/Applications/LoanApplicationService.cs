@@ -1,0 +1,486 @@
+using System.Text;
+using PermissionApp.Application.Common;
+using PermissionApp.Application.Features.Authentication.TwoFactor;
+using PermissionApp.Application.Features.Authorization;
+using PermissionApp.Application.Features.Products;
+using PermissionApp.Application.Features.Tenants;
+using PermissionApp.Application.Features.Users;
+using PermissionApp.Domain.Entities;
+using PermissionApp.Domain.Enums;
+
+namespace PermissionApp.Application.Features.Lending.Applications;
+
+/// <summary>
+/// EMI loan applications, saved for good. The steps that belong to the Plus Gateway (the code,
+/// the bank's decision, the QR, booking) go through <see cref="IPlusGatewayClient"/>, simulated
+/// for now. Fintara sees every application; a merchant only its own (others are not found).
+/// Applications are never deleted.
+/// </summary>
+public sealed class LoanApplicationService(
+    ILoanStore store,
+    IPlusGatewayClient gateway,
+    ILosClient los,
+    IProductStore products,
+    IUserRepository users,
+    ITenantRepository tenants,
+    ISecretProtector protector,
+    IAuditLog audit,
+    TimeProvider time)
+{
+    private const int MaxPageSize = 100;
+
+    // ── Create and read ────────────────────────────────────────
+
+    public async Task<LoanApplicationResponse> CreateAsync(Guid callerId, NewLoanApplicationRequest request, CancellationToken cancellationToken)
+    {
+        var caller = await GetCallerAsync(callerId, cancellationToken);
+        var merchantId = caller.Type == UserType.Merchant ? caller.OrganisationId : null;
+        var now = Now();
+
+        var product = request.ProductId is { } productId ? await products.GetProductAsync(productId, cancellationToken) : null;
+        if (product is null || (!product.IsGlobal && product.OwnerMerchantId != merchantId && caller.Type != UserType.SuperAdmin))
+        {
+            throw Field("productId", "Choose a product.");
+        }
+        if (!product.IsActive) throw Field("productId", "This product is no longer sold.");
+        var category = (await products.GetCategoriesAsync(includeArchived: true, cancellationToken))
+            .FirstOrDefault(c => c.Id == product.CategoryId);
+
+        var mrpPaisa = (long)(product.Mrp * 100);
+        var discountPaisa = request.DiscountPaisa ?? 0;
+        if (discountPaisa < 0 || discountPaisa >= mrpPaisa) throw Field("discount", "Enter a discount less than the MRP.");
+
+        var bank = (await los.GetBanksAsync(cancellationToken)).FirstOrDefault(b => b.Id == request.BankId.Trim())
+            ?? throw Field("bankId", "This bank isn't available for loans right now. Choose another.");
+
+        var reference = $"AP-{LoanRules.NepalYmd(now)}-{await store.NextNumberAsync("application", cancellationToken):D4}";
+        var accountNumber = request.AccountNumber.Trim();
+        var mobile = request.Mobile.Trim();
+        var application = new LoanApplication(
+            reference, merchantId, caller.Id,
+            product.Id, product.Name, product.Sku, product.Brand,
+            category?.Slug ?? "", category?.Name ?? "",
+            category?.NeedsImei == false ? "Serial Number" : "IMEI Number",
+            product.DeviceLockEnabled,
+            LoanRules.PlanFor(mrpPaisa, discountPaisa, request.Tenure),
+            bank.Id, bank.Code, bank.Name,
+            request.AccountName.Trim(), LoanRules.MaskAccount(accountNumber), LoanRules.MaskMobile(mobile),
+            LoanRules.Consent, otpDemoCode: "", otpExpiresAt: now);
+        // Encrypted against the application's own id
+        application.SetCustomerContact(Protect(accountNumber, application.Id), Protect(mobile, application.Id));
+        var otp = await gateway.SendOtpAsync(application, now, cancellationToken);
+        application.SetOtp(otp.DemoCode, otp.ExpiresAt);
+
+        await store.AddAsync(application, cancellationToken);
+        await store.SaveChangesAsync(cancellationToken);
+        await audit.WriteAsync(callerId, "loan.created", "LoanApplication", application.Id,
+            new { application.Reference, application.ProductName, application.BankCode, application.LoanPaisa }, cancellationToken);
+        return await RespondAsync(application, cancellationToken);
+    }
+
+    public async Task<LoanApplicationResponse> GetAsync(Guid callerId, Guid id, CancellationToken cancellationToken)
+    {
+        var caller = await GetCallerAsync(callerId, cancellationToken);
+        var application = await GetScopedAsync(caller, id, cancellationToken);
+        await DecideIfDueAsync([application], cancellationToken);
+        return await RespondAsync(application, cancellationToken);
+    }
+
+    // ── Steps ──────────────────────────────────────────────────
+
+    /// <summary>The customer read out the code: the bank reviews, then answers after a short wait.</summary>
+    public async Task<LoanApplicationResponse> VerifyOtpAsync(Guid callerId, Guid id, VerifyOtpRequest request, CancellationToken cancellationToken)
+    {
+        var (caller, application) = await LoadAsync(callerId, id, LoanStage.OtpSent, cancellationToken);
+        var code = request.Code.Trim();
+        if (!await gateway.VerifyOtpAsync(application, code, cancellationToken))
+        {
+            throw Field("code", $"Enter the {LoanRules.OtpLength}-digit code.");
+        }
+        var number = await store.NextNumberAsync("eligibility", cancellationToken);
+        Step(() => application.VerifyOtp($"LA-{number}", Now()));
+        await SaveAsync(caller, application, "loan.otp_verified", cancellationToken);
+        return await RespondAsync(application, cancellationToken);
+    }
+
+    /// <summary>A partial approval: the store takes the lower loan, and the down payment grows by the difference.</summary>
+    public async Task<LoanApplicationResponse> AcceptRevisedOfferAsync(Guid callerId, Guid id, CancellationToken cancellationToken)
+    {
+        var (caller, application) = await LoadAsync(callerId, id, LoanStage.PreApproved, cancellationToken);
+        if (!application.HasPendingRevisedOffer || application.EligibleLoanPaisa is not { } eligible)
+        {
+            throw new ConflictException("There’s no revised offer to accept.");
+        }
+        if (application.OfferExpiresAt is { } expires && Now() >= expires)
+        {
+            throw new ConflictException("This offer has expired. Start a new application.");
+        }
+        var revised = LoanRules.WithLoan(application.MrpPaisa, application.DiscountPaisa, application.Tenure, eligible);
+        Step(() => application.AcceptRevisedOffer(revised, Now()));
+        await SaveAsync(caller, application, "loan.revised_offer_accepted", cancellationToken);
+        return await RespondAsync(application, cancellationToken);
+    }
+
+    /// <summary>How the down payment is paid, with the item's IMEI or serial number (or the agreement to go without one).</summary>
+    public async Task<LoanApplicationResponse> ChooseDownPaymentAsync(Guid callerId, Guid id, DownPaymentRequest request, CancellationToken cancellationToken)
+    {
+        var (caller, application) = await LoadAsync(callerId, id, LoanStage.PreApproved, cancellationToken);
+        if (application.HasPendingRevisedOffer) throw new ConflictException("Accept the revised offer first.");
+
+        var mode = LoanRules.ParseMode(request.Mode) ?? throw Field("mode", "Choose a down payment option.");
+        var downPayment = application.DownPaymentPaisa;
+        var cash = mode switch
+        {
+            LoanPaymentMode.Cash => downPayment - LoanRules.VerifyPaisa,
+            LoanPaymentMode.CashAndQr => request.CashPaisa ?? 0,
+            _ => 0
+        };
+        if (mode == LoanPaymentMode.CashAndQr && cash < 100) throw Field("cash", "Enter at least Rs. 1.00 in cash.");
+        if (mode == LoanPaymentMode.CashAndQr && cash > downPayment - LoanRules.MinQrPaisa)
+        {
+            throw Field("cash", "Leave at least Rs. 1.00 to pay from the mobile app.");
+        }
+        if (mode == LoanPaymentMode.Cash && cash <= 0) throw Field("mode", "This down payment is too small to pay in cash.");
+
+        var device = request.Device?.Value.Trim();
+        var isImei = application.DeviceLabel == "IMEI Number";
+        if (!string.IsNullOrEmpty(device))
+        {
+            var valid = isImei ? device.Length == 15 && device.All(char.IsAsciiDigit) : device.Length is >= 6 and <= 20;
+            if (!valid) throw Field("imei", isImei ? "Enter the 15-digit IMEI number." : "Enter the serial number from the product label.");
+        }
+        (string, DateTime, string)? waiver = null;
+        if (string.IsNullOrEmpty(device) && request.Waiver is { } agreed)
+        {
+            var text = agreed.Text.Trim();
+            if (!isImei || text.Length is 0 or > 1000) throw Field("imei", "Agree to sell without the IMEI first.");
+            waiver = ($"{caller.FirstName} {caller.LastName} ({caller.Username})".Trim(), Now(), text);
+        }
+        if (isImei && string.IsNullOrEmpty(device) && waiver is null)
+        {
+            throw Field("imei", "Verify the IMEI number, or continue without it.");
+        }
+
+        var qr = await gateway.CreateQrAsync(application, downPayment - cash, Now(), cancellationToken);
+        Step(() => application.ChooseDownPayment(mode, cash, string.IsNullOrEmpty(device) ? null : device, waiver, qr.Ref, qr.Payload, qr.ExpiresAt));
+        await SaveAsync(caller, application, "loan.down_payment_chosen", cancellationToken);
+        return await RespondAsync(application, cancellationToken);
+    }
+
+    /// <summary>
+    /// The dummy payment: without a receipt it pays the QR; with one it confirms the cash. Once
+    /// everything is paid the bank books the loan.
+    /// </summary>
+    public async Task<LoanApplicationResponse> CompletePaymentAsync(Guid callerId, Guid id, CompletePaymentRequest request, CancellationToken cancellationToken)
+    {
+        var caller = await GetCallerAsync(callerId, cancellationToken);
+        var application = await GetScopedAsync(caller, id, cancellationToken);
+        var now = Now();
+        bool paid;
+        if (application.Stage == LoanStage.DownPaymentPending)
+        {
+            paid = Step(() => application.PayQr(now));
+        }
+        else if (application.Stage == LoanStage.CashPending)
+        {
+            var receipt = request.CashReceiptNo?.Trim();
+            if (string.IsNullOrEmpty(receipt) || receipt.Length > 60) throw Field("receiptNo", "Enter the cash receipt number.");
+            Step(() => application.ConfirmCash(receipt, now));
+            paid = true;
+        }
+        else
+        {
+            throw MovedOn(application);
+        }
+
+        if (paid)
+        {
+            var account = await gateway.BookAsync(application, cancellationToken);
+            var invoice = await store.NextNumberAsync("delivery_invoice", cancellationToken);
+            Step(() => application.Book(account, $"DOI-{LoanRules.NepalYmd(now)}-{invoice:D4}", now, LoanRules.Schedule(application.Plan, now)));
+        }
+        await SaveAsync(caller, application, paid ? "loan.booked" : "loan.qr_paid", cancellationToken);
+        return await RespondAsync(application, cancellationToken);
+    }
+
+    /// <summary>Closed by the store (or to try another bank); the application is kept.</summary>
+    public async Task<LoanApplicationResponse> CancelAsync(Guid callerId, Guid id, CancelLoanRequest request, CancellationToken cancellationToken)
+    {
+        var caller = await GetCallerAsync(callerId, cancellationToken);
+        var application = await GetScopedAsync(caller, id, cancellationToken);
+        var edited = request.Reason == "EDITED_BY_STORE";
+        if (application.Stage is LoanStage.Booked or LoanStage.Rejected or LoanStage.Cancelled) throw MovedOn(application);
+        Step(() => application.Cancel(
+            edited ? LoanCloseReason.EditedByStore : LoanCloseReason.CancelledByStore,
+            edited ? "The store changed the details and started again." : "The store cancelled the application."));
+        await SaveAsync(caller, application, "loan.cancelled", cancellationToken);
+        return await RespondAsync(application, cancellationToken);
+    }
+
+    // ── Lists, settlements and the summary ─────────────────────
+
+    /// <summary>Applications in progress or approved (not rejected or cancelled), newest first.</summary>
+    public async Task<LoanListResponse> ListAsync(Guid callerId, LoanListQuery query, CancellationToken cancellationToken)
+    {
+        var scope = ScopeOf(await GetCallerAsync(callerId, cancellationToken));
+        await DecideDueAsync(scope, cancellationToken);
+        var rows = (await store.ListAsync(new LoanFilter(
+                scope,
+                Text: string.IsNullOrWhiteSpace(query.Q) ? null : query.Q.Trim(),
+                CategorySlug: query.Category,
+                Brand: query.Brand,
+                ProductId: query.ProductId,
+                Tenure: query.Tenure,
+                BankId: query.BankId,
+                CreatedFrom: query.From is { } from ? LoanRules.NepalDayStart(from) : null,
+                CreatedBefore: query.To is { } to ? LoanRules.NepalDayStart(to).AddDays(1) : null,
+                WithoutImei: query.WithoutImei == true), cancellationToken))
+            .Where(a => LoanRules.StatusOf(a.Stage) is "DRAFT" or "PRE_APPROVED" or "APPROVED")
+            .ToList();
+        var counts = new LoanStatusCounts(
+            rows.Count,
+            rows.Count(a => LoanRules.StatusOf(a.Stage) == "DRAFT"),
+            rows.Count(a => LoanRules.StatusOf(a.Stage) == "PRE_APPROVED"),
+            rows.Count(a => LoanRules.StatusOf(a.Stage) == "APPROVED"));
+        var matching = rows
+            .Where(a => string.IsNullOrEmpty(query.Status) || LoanRules.StatusOf(a.Stage) == query.Status)
+            .OrderByDescending(a => a.CreatedAt)
+            .ToList();
+        var (page, pageSize) = Paging(query.Page, query.PageSize, 20);
+        var stores = await StoreNamesAsync(cancellationToken);
+        return new LoanListResponse(
+            matching.Skip((page - 1) * pageSize).Take(pageSize).Select(a => ListItem(a, stores)).ToList(),
+            matching.Count, counts, page, pageSize);
+    }
+
+    /// <summary>Booked loans in a period, newest first, with what the bank pays the store.</summary>
+    public async Task<LoanSettlementListResponse> SettlementsAsync(Guid callerId, LoanSettlementQuery query, CancellationToken cancellationToken)
+    {
+        var scope = ScopeOf(await GetCallerAsync(callerId, cancellationToken));
+        var (from, to) = LoanRules.Period(query.Range ?? "30d", Now());
+        // Nothing is settled yet (no settle step), so every booked loan is still to settle
+        var rows = query.State == "SETTLED"
+            ? []
+            : (await store.ListAsync(new LoanFilter(scope, BankCode: query.Bank, BookedOnly: true,
+                BookedFrom: from, BookedBefore: to == DateTime.MaxValue ? null : to), cancellationToken))
+                .OrderByDescending(a => a.BookedAt)
+                .ToList();
+        var (page, pageSize) = Paging(query.Page, query.PageSize, 10);
+        var stores = await StoreNamesAsync(cancellationToken);
+        return new LoanSettlementListResponse(
+            rows.Skip((page - 1) * pageSize).Take(pageSize).Select(a => SettlementOf(a, stores)).ToList(),
+            rows.Count,
+            rows.Sum(a => a.LoanPaisa),
+            rows.Sum(a => LoanRules.Settlement(a.LoanPaisa, a.QrPaisa).Settlement),
+            page, pageSize);
+    }
+
+    /// <summary>Today's figures, the loans still to settle, the latest applications and EMI sales by period.</summary>
+    public async Task<LoanSummaryResponse> SummaryAsync(Guid callerId, CancellationToken cancellationToken)
+    {
+        var scope = ScopeOf(await GetCallerAsync(callerId, cancellationToken));
+        await DecideDueAsync(scope, cancellationToken);
+        var now = Now();
+        var all = await store.ListAsync(new LoanFilter(scope), cancellationToken);
+        var today = all.Where(a => a.CreatedAt >= LoanRules.StartOfNepalDay(now)).ToList();
+        var booked = all.Where(a => a.Stage == LoanStage.Booked).ToList();
+        var stores = await StoreNamesAsync(cancellationToken);
+
+        return new LoanSummaryResponse(
+            new LoanStatsResponse(
+                today.Count,
+                today.Count(a => LoanRules.StatusOf(a.Stage) is "DRAFT" or "PRE_APPROVED"),
+                today.Count(a => a.Stage == LoanStage.Booked),
+                today.Count(a => a.Stage == LoanStage.Rejected),
+                today.Count(a => a.Stage == LoanStage.Cancelled),
+                today.Where(a => a.Stage == LoanStage.Booked).Sum(a => a.LoanPaisa),
+                today.Where(a => a.Stage == LoanStage.Booked).Sum(a => a.Plan.PricePaisa)),
+            new LoanSettlementDueResponse(
+                booked.Count,
+                booked.Sum(a => a.LoanPaisa),
+                booked.Sum(a => LoanRules.Settlement(a.LoanPaisa, a.QrPaisa).Settlement),
+                booked.Min(a => a.BookedAt)),
+            all.Where(a => LoanRules.StatusOf(a.Stage) is "DRAFT" or "PRE_APPROVED" or "APPROVED")
+                .OrderByDescending(a => a.CreatedAt).Take(5).Select(a => ListItem(a, stores)).ToList(),
+            LoanRules.Ranges.Select(range =>
+            {
+                var (from, to) = LoanRules.Period(range, now);
+                var inPeriod = booked.Where(a => a.BookedAt >= from && a.BookedAt < to).ToList();
+                return new LoanEmiSalesResponse(range, inPeriod.Count, inPeriod.Sum(a => a.Plan.PricePaisa));
+            }).ToList());
+    }
+
+    // ── The bank's decision (it answers a little after the code is verified) ──
+
+    private async Task DecideDueAsync(LoanScope scope, CancellationToken cancellationToken) =>
+        await DecideIfDueAsync(await store.AwaitingDecisionAsync(scope, Now() - gateway.ReviewTime, cancellationToken), cancellationToken);
+
+    private async Task DecideIfDueAsync(IEnumerable<LoanApplication> applications, CancellationToken cancellationToken)
+    {
+        var now = Now();
+        var decided = false;
+        foreach (var application in applications)
+        {
+            if (application.Stage != LoanStage.BankReview || application.BankReviewStartedAt + gateway.ReviewTime > now) continue;
+            var decision = await gateway.DecideAsync(application, Unprotect(application.AccountNumberEnc, application.Id), cancellationToken);
+            if (decision.Approved)
+            {
+                var number = await store.NextNumberAsync("pre_approval", cancellationToken);
+                application.Approve(
+                    $"PA-{LoanRules.NepalYmd(now)}-{number:D4}",
+                    $"LO-{application.BankCode}-{application.Reference[3..]}",
+                    decision.EligibleLoanPaisa, now, now + LoanRules.OfferValidFor);
+            }
+            else
+            {
+                application.Reject(decision.Message ?? LoanRules.NotEligible, now);
+            }
+            decided = true;
+        }
+        if (decided) await store.SaveChangesAsync(cancellationToken);
+    }
+
+    // ── Responses ──────────────────────────────────────────────
+
+    private async Task<LoanApplicationResponse> RespondAsync(LoanApplication a, CancellationToken cancellationToken)
+    {
+        var now = Now();
+        var store = await StoreOfAsync(a.MerchantId, cancellationToken);
+        var schedule = a.Stage == LoanStage.Booked ? a.Instalments.OrderBy(i => i.Seq).ToList() : LoanRules.Schedule(a.Plan, a.CreatedAt);
+        return new LoanApplicationResponse(
+            a.Id, a.Reference, LoanRules.StageName(a.Stage), LoanRules.CloseReasonName(a.CloseReason), a.CloseMessage,
+            a.CreatedAt, a.UpdatedAt, now, a.EligibilityNo, store,
+            new LoanProductRef(a.ProductId, a.ProductName, a.DeviceLabel, a.DeviceLockEnabled),
+            BankRef(a),
+            new LoanCustomerRef(a.AccountName, a.AccountNumberMasked, a.MobileMasked),
+            new LoanPlanResponse(a.Tenure, a.LoanPaisa, a.DownPaymentPaisa, a.EmiPaisa, a.LastEmiPaisa, a.DiscountPaisa, a.MrpPaisa, a.FinanceBps),
+            schedule.Select(i => new LoanInstalmentResponse(i.Seq, i.DueDate.ToString("yyyy-MM-dd"), i.AmountPaisa)).ToList(),
+            a.Stage == LoanStage.OtpSent && a.OtpExpiresAt is { } expires
+                // No resends yet: the code is a dummy until the Plus Gateway sends real ones
+                ? new LoanOtpResponse(LoanRules.OtpLength, a.CreatedAt, a.CreatedAt, 0, 3, expires, gateway.IsSimulated ? a.OtpDemoCode : null)
+                : null,
+            new LoanConsentResponse(a.ConsentText, a.ConsentGivenAt),
+            a.LoanOfferRef is null
+                ? null
+                : new LoanOfferResponse(a.LoanOfferRef, a.PreApprovalNo, a.OfferExpiresAt, a.DecidedAt, a.EligibleLoanPaisa, a.RevisedAcceptedAt),
+            a.PaymentMode is { } mode
+                ? new LoanDownPaymentResponse(LoanRules.ModeName(mode), a.CashPaisa, a.QrPaisa, a.QrPaidAt, a.CashReceiptNo, a.CashConfirmedAt)
+                : null,
+            a.QrRef is null || a.QrExpiresAt is not { } qrExpires
+                ? null
+                : new LoanQrResponse(
+                    a.QrRef, a.QrString ?? "",
+                    a.PaymentMode == LoanPaymentMode.Cash ? "ACCOUNT_VERIFICATION" : "DOWN_PAYMENT",
+                    a.QrPaisa,
+                    a.QrPaidAt is not null ? "PAID" : a.Stage is LoanStage.Cancelled ? "CANCELLED" : now >= qrExpires ? "EXPIRED" : "WAITING",
+                    qrExpires, a.QrPaidAt),
+            a.Stage == LoanStage.Booked ? new LoanBookingResponse(a.LoanAccountNo, a.BookedAt, a.DeliveryInvoiceNo) : null,
+            a.DeviceIdentifier is { } device ? new LoanDeviceResponse(device, a.DeviceLabel) : null,
+            a.WaiverAgreedAt is { } agreedAt ? new LoanWaiverResponse(agreedAt, a.WaiverAgreedBy ?? "", a.WaiverText ?? "") : null,
+            new LoanRulesResponse(LoanRules.MinQrPaisa, LoanRules.VerifyPaisa, LoanRules.QrExpirySeconds, LoanRules.OtpLength),
+            gateway.IsSimulated);
+    }
+
+    private LoanBankRef BankRef(LoanApplication a) =>
+        new(a.BankId, a.BankCode, a.BankName, LoanRules.ShortName(a.BankName), gateway.IsSimulated);
+
+    private LoanListItemResponse ListItem(LoanApplication a, IReadOnlyDictionary<Guid, string> stores) => new(
+        a.Id, a.Reference, a.CreatedAt, LoanRules.StageName(a.Stage), a.HasPendingRevisedOffer,
+        a.MerchantId is { } m ? stores.GetValueOrDefault(m, "") : "Fintara",
+        a.ProductName, BankRef(a), a.AccountName, a.MobileMasked, a.WaiverAgreedAt is not null,
+        a.Tenure, a.EmiPaisa, a.LoanPaisa, a.MrpPaisa, a.LoanOfferRef, a.ProductId, a.CategoryName, a.Brand,
+        a.EligibilityNo, a.PreApprovalNo, a.DeliveryInvoiceNo);
+
+    private LoanSettlementResponse SettlementOf(LoanApplication a, IReadOnlyDictionary<Guid, string> stores)
+    {
+        var (fee, vat, settlement) = LoanRules.Settlement(a.LoanPaisa, a.QrPaisa);
+        return new LoanSettlementResponse(ListItem(a, stores), a.BookedAt ?? a.CreatedAt, a.LoanAccountNo,
+            a.DownPaymentPaisa, a.QrPaisa, fee, vat, settlement);
+    }
+
+    private async Task<LoanStoreRef> StoreOfAsync(Guid? merchantId, CancellationToken cancellationToken)
+    {
+        var merchant = merchantId is { } id ? await tenants.GetByIdAsync(id, cancellationToken) : null;
+        return merchant is null
+            ? new LoanStoreRef("fintara", "", "Fintara")
+            : new LoanStoreRef(merchant.Id.ToString(), merchant.Code, merchant.Name);
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, string>> StoreNamesAsync(CancellationToken cancellationToken) =>
+        (await tenants.GetByTypeAsync(TenantType.Merchant, cancellationToken)).ToDictionary(t => t.Id, t => t.Name);
+
+    // ── Helpers ────────────────────────────────────────────────
+
+    private async Task<(User Caller, LoanApplication Application)> LoadAsync(
+        Guid callerId, Guid id, LoanStage expected, CancellationToken cancellationToken)
+    {
+        var caller = await GetCallerAsync(callerId, cancellationToken);
+        var application = await GetScopedAsync(caller, id, cancellationToken);
+        await DecideIfDueAsync([application], cancellationToken);
+        if (application.Stage != expected) throw MovedOn(application);
+        return (caller, application);
+    }
+
+    /// <summary>One the caller may see; another merchant's is reported as not found.</summary>
+    private async Task<LoanApplication> GetScopedAsync(User caller, Guid id, CancellationToken cancellationToken)
+    {
+        var application = await store.GetAsync(id, cancellationToken);
+        var scope = ScopeOf(caller);
+        if (application is null || (!scope.All && application.MerchantId != scope.MerchantId))
+        {
+            throw new NotFoundException("This application doesn’t exist.");
+        }
+        return application;
+    }
+
+    private static LoanScope ScopeOf(User caller) => caller.Type switch
+    {
+        UserType.SuperAdmin => LoanScope.Everything,
+        UserType.Merchant when caller.OrganisationId is { } merchant => new LoanScope(false, merchant),
+        _ => throw new ForbiddenAccessException("Only stores and Fintara can see loan applications.")
+    };
+
+    private async Task SaveAsync(User caller, LoanApplication application, string action, CancellationToken cancellationToken)
+    {
+        await store.SaveChangesAsync(cancellationToken);
+        await audit.WriteAsync(caller.Id, action, "LoanApplication", application.Id,
+            new { application.Reference, Stage = LoanRules.StageName(application.Stage) }, cancellationToken);
+    }
+
+    /// <summary>A step the application refuses at its stage reads as "moved on", not as a server error.</summary>
+    private static T Step<T>(Func<T> step)
+    {
+        try
+        {
+            return step();
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new ConflictException(e.Message);
+        }
+    }
+
+    private static void Step(Action step) => Step(() =>
+    {
+        step();
+        return true;
+    });
+
+    private static ConflictException MovedOn(LoanApplication application) =>
+        new($"This application has moved on ({LoanRules.StageName(application.Stage).Replace('_', ' ').ToLowerInvariant()}). The screen has been refreshed.");
+
+    private static ConflictException Field(string field, string message) =>
+        new(new Dictionary<string, string> { [field] = message });
+
+    private static (int Page, int PageSize) Paging(int? page, int? pageSize, int fallback) =>
+        (Math.Max(1, page ?? 1), Math.Clamp(pageSize ?? fallback, 1, MaxPageSize));
+
+    private string Protect(string value, Guid id) => protector.Protect(Encoding.UTF8.GetBytes(value), id);
+
+    private string Unprotect(string value, Guid id) => Encoding.UTF8.GetString(protector.Unprotect(value, id));
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
+
+    private async Task<User> GetCallerAsync(Guid callerId, CancellationToken cancellationToken) =>
+        await users.GetByIdAsync(callerId, cancellationToken) ?? throw new ForbiddenAccessException("Unknown user.");
+}

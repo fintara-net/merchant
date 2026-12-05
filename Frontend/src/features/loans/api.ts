@@ -8,17 +8,31 @@ import { useCallback } from 'react'
 import { z } from 'zod'
 import { api } from '@/lib/api-client'
 import { LENDING_SETTLEMENT_RANGES } from './labels'
+import { applicationsApi } from './applications-api'
 import { sampleLos, type ApplicationFilters } from './sample-los'
 import type { Application, SettlementRange, SettlementState, Stage } from './types'
 
 /**
- * Loans run on the sample LOS for now; only the bank list is real. To connect the real LOS API,
- * swap `los` for a client with the same functions; the screens don't change.
+ * Applications are saved by our backend (the Plus Gateway's steps are simulated there for now).
+ * The product catalogue and price quotes still come from the sample engine. The sample engine
+ * stays for its tests and as the reference for the demo rules.
  */
-const los = sampleLos
+const los = { ...sampleLos, ...applicationsApi }
 
-/** True while the screens show the sample LOS rather than real data */
-export const LOANS_USE_SAMPLE_DATA = true
+/** True while the screens show sample data rather than real data */
+export const LOANS_USE_SAMPLE_DATA = false
+
+/**
+ * Steps the backend doesn't have yet. The screens hide their buttons: resending the code,
+ * changing the down payment option, a new QR, the demo's failed payments, and settling.
+ */
+export const LOAN_STEPS = {
+  resendOtp: false,
+  changeDownPayment: false,
+  newQr: false,
+  failedPayments: false,
+  settle: false,
+} as const
 
 export const loanKeys = {
   all: ['loans'] as const,
