@@ -146,8 +146,13 @@ export function Sidebar() {
             collapsed && 'lg:justify-center lg:px-0',
           )}
         >
-          <Link to="/" onClick={() => setMobileOpen(false)} className="rounded-sm">
-            <Logo className={cn(collapsed && 'lg:hidden')} />
+          {/* On wide screens the logo fills the header, with the same space on both sides */}
+          <Link
+            to="/"
+            onClick={() => setMobileOpen(false)}
+            className={cn('rounded-sm', !collapsed && 'lg:w-full')}
+          >
+            <Logo className={cn(collapsed ? 'lg:hidden' : 'lg:h-auto lg:w-full')} />
             {collapsed && <Logo compact className="hidden lg:block" />}
           </Link>
           <button

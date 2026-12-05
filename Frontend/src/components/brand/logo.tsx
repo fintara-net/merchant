@@ -1,11 +1,12 @@
-import onebnplLogo from '@/assets/brand/onebnpl-logo.png'
-import onebnplMark from '@/assets/brand/onebnpl-mark.png'
+import onebnplLogo from '@/assets/brand/onebnpl-plus-logo.png'
+import onebnplMark from '@/assets/brand/onebnpl-plus-mark.png'
 import { BRAND } from '@/config/brand'
 import { cn } from '@/lib/utils'
 
 /**
- * The OneBNPL logo, for white surfaces (its violet "BNPL" disappears on the violet gradient).
- * `compact` is the same logo stacked on two lines ("ONE" over "BNPL"), for the icon-only sidebar.
+ * The OneBNPL Plus logo, for white surfaces (its violet "BNPL" disappears on the violet gradient).
+ * `compact` is the square E+ icon (also the favicon), for the icon-only sidebar. The size comes
+ * from `className` (e.g. "h-3") when it isn't the sidebar or sign-in size.
  */
 export function Logo({
   className,
@@ -22,9 +23,9 @@ export function Logo({
       <img
         src={onebnplMark}
         alt={BRAND.name}
-        width={160}
-        height={67}
-        className={cn('h-auto w-11 shrink-0', className)}
+        width={128}
+        height={128}
+        className={cn('size-10 shrink-0', className)}
       />
     )
   }
@@ -32,9 +33,11 @@ export function Logo({
     <img
       src={onebnplLogo}
       alt={BRAND.name}
-      width={906}
-      height={96}
-      className={cn(large ? 'h-6 w-auto' : 'h-5 w-auto', className)}
+      width={904}
+      height={120}
+      // The "+" fills the image's top fifth, so the words sit below its middle: lifting the
+      // image by 10% of its height centres the words wherever the logo is centred
+      className={cn(large ? 'h-6' : 'h-5', 'w-auto -translate-y-[10%]', className)}
     />
   )
 }

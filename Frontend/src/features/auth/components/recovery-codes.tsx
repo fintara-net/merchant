@@ -43,7 +43,7 @@ export function RecoveryCodes({
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = `${BRAND.name.toLowerCase()}-recovery-codes.txt`
+    link.download = `${BRAND.name.toLowerCase().replace(/\s+/g, '-')}-recovery-codes.txt`
     link.click()
     URL.revokeObjectURL(url)
   }
