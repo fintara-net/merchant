@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { api, ApiError } from '@/lib/api-client'
 import { hasPendingRevisedOffer } from './format'
 import { REVISED_OFFER_LABEL, STAGE_LABELS, stageRef, statusOf } from './labels'
-import { LosError, type ApplicationFilters } from './sample-los'
+import { LosError } from './catalog'
 import type {
   Application,
   ApplicationList,
@@ -13,6 +13,7 @@ import type {
   EmiSales,
   LoanSettlement,
   LoanSettlementList,
+  LoanStatus,
   LoanSummary,
   NewApplication,
   PaymentOutcome,
@@ -23,9 +24,28 @@ import type {
 
 /**
  * Loan applications through our backend, which saves them. The steps that belong to the Plus
- * Gateway (the code, the bank's decision, the QR, booking) are simulated there for now. Each
- * function has the sample engine's name and returns the same shape, so the screens don't change.
+ * Gateway (the code, the bank's decision, the QR, booking) are simulated there for now. The
+ * responses get the labels the screens show (stage, status, reference).
  */
+
+/** What the application list can be narrowed by, as in the demo's report */
+export interface ApplicationFilters {
+  q?: string
+  status?: LoanStatus
+  category?: string
+  brand?: string
+  productId?: string
+  tenure?: number
+  bankId?: string
+  /** Started on or after this day, YYYY-MM-DD in Nepal Time */
+  from?: string
+  /** Started on or before this day, YYYY-MM-DD in Nepal Time */
+  to?: string
+  /** Only loans sold without the IMEI */
+  withoutImei?: boolean
+  page?: number
+  pageSize?: number
+}
 
 const STAGES = [
   'OTP_SENT',
@@ -259,7 +279,7 @@ function listItemOf(s: z.infer<typeof listItemSchema>): ApplicationListItem {
   }
 }
 
-/** The backend's errors read like the sample engine's, so the screens show them the same way */
+/** The backend's errors as LosError, which the screens read */
 async function call<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work()

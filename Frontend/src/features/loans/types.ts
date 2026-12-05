@@ -103,7 +103,6 @@ export interface Catalog {
   brands: string[]
   products: Product[]
   banks: Bank[]
-  rules: Rules
 }
 
 export interface ScheduleItem {
@@ -328,8 +327,6 @@ export interface NewApplication {
   productId: string
   tenure: number
   bankId: string
-  /** The real bank picked from LOS's list (the sample engine uses it until the real API is wired) */
-  bank?: { id: string; code: string; name: string }
   accountNumber: string
   accountName: string
   mobile: string

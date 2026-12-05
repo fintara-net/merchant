@@ -8,19 +8,12 @@ import { useCallback } from 'react'
 import { z } from 'zod'
 import { api } from '@/lib/api-client'
 import { LENDING_SETTLEMENT_RANGES } from './labels'
-import { applicationsApi } from './applications-api'
-import { sampleLos, type ApplicationFilters } from './sample-los'
+import { applicationsApi, type ApplicationFilters } from './applications-api'
+import { loanCatalog } from './catalog'
 import type { Application, SettlementRange, SettlementState, Stage } from './types'
 
-/**
- * Applications are saved by our backend (the Plus Gateway's steps are simulated there for now).
- * The product catalogue and price quotes still come from the sample engine. The sample engine
- * stays for its tests and as the reference for the demo rules.
- */
-const los = { ...sampleLos, ...applicationsApi }
-
-/** True while the screens show sample data rather than real data */
-export const LOANS_USE_SAMPLE_DATA = false
+/** Applications are saved by our backend; the catalogue is built from Products */
+const los = { ...loanCatalog, ...applicationsApi }
 
 /**
  * Steps the backend doesn't have yet. The screens hide their buttons: resending the code,
@@ -148,8 +141,8 @@ export type LendingBank = z.infer<typeof lendingBankSchema>
 export const NOT_PARTNER_BANK_CODES: ReadonlySet<string> = new Set(['NICANPKA'])
 
 /**
- * The banks LOS offers loans through: the one real call, through our backend (LOS can't be
- * called from the browser). Everything else runs on the sample LOS.
+ * The banks LOS offers loans through, fetched by our backend (LOS can't be called from the
+ * browser).
  */
 export const lendingBanksQueryOptions = queryOptions({
   queryKey: loanKeys.banks,

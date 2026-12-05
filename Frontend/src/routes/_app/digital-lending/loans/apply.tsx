@@ -250,7 +250,6 @@ function ApplyForm({
       productId: product.id,
       tenure: plan.tenure,
       bankId: fields.bankId,
-      bank,
       accountNumber: fields.accountNumber,
       accountName: fields.accountName.trim(),
       mobile: fields.mobile,
@@ -258,7 +257,6 @@ function ApplyForm({
     }
     if (!bank) return
 
-    // The whole journey runs on the sample LOS, from the code to the delivery order
     setSubmitting(true)
     setSubmitError(null)
     try {

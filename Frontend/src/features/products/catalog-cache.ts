@@ -1,8 +1,8 @@
 import type { ProductCatalog } from './types'
 
 /**
- * The latest products catalog, for the sample LOS (it reads products straight away, not through
- * React Query). Refetched when stale or after a product change; a failed read keeps the last one.
+ * The latest products catalog, for the loan catalogue (it reads products straight away, not
+ * through React Query). Refetched when stale or after a product change; a failed read keeps the last one.
  */
 
 const FRESH_MS = 30_000

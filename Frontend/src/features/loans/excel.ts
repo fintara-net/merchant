@@ -7,8 +7,8 @@ import type { ApplicationListItem, LoanSettlement } from './types'
 
 /**
  * The Excel exports on Reports and Settlements: every row that matches the filters, not just the
- * page on screen. Made in the browser while Digital Lending runs on the sample LOS; with the real
- * LOS API these become backend downloads, like the transactions export.
+ * page on screen. Made in the browser for now; later these can become backend downloads, like
+ * the transactions export.
  */
 
 /** Pages through a list (the LOS returns at most 100 rows a call) */

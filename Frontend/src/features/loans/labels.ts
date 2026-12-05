@@ -39,9 +39,6 @@ export const LISTED_LOAN_STATUSES = [
   'PRE_APPROVED',
   'APPROVED',
 ] as const satisfies readonly ListedStatus[]
-const LISTED: readonly LoanStatus[] = LISTED_LOAN_STATUSES
-export const isListedStatus = (status: LoanStatus): status is ListedStatus =>
-  LISTED.includes(status)
 
 /** Stages before the bank's answer (Draft), and from pre-approval until booked (Pre-Approved) */
 const DRAFT_STAGES: readonly Stage[] = ['OTP_SENT', 'BANK_REVIEW']
