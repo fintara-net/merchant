@@ -77,7 +77,7 @@ export const NAV_ENTRIES: NavEntry[] = [
       // Loans opens a new loan application straight away
       {
         to: '/digital-lending/loans/apply',
-        label: 'Loans',
+        label: 'OneBNPL EMI',
         icon: Banknote,
         permission: PERMISSIONS.LENDING_READ,
       },
@@ -158,7 +158,7 @@ const OTHER_PAGES: Record<string, string> = {
 
 /** Sections whose pages aren't all in the menu: an open loan application belongs to Loans */
 const SECTIONS: { prefix: string; label: string }[] = [
-  { prefix: '/digital-lending/loans', label: 'Loans' },
+  { prefix: '/digital-lending/loans', label: 'OneBNPL EMI' },
 ]
 
 /** Breadcrumb label for a path, e.g. /merchants → "Merchants". */

@@ -487,6 +487,7 @@ function AllApplications() {
             ]}
           />
         </Filter>
+        {/* IMEI filter, hidden for now (search param withoutImei still works)
         <Filter id="filter-imei" label="IMEI">
           <SearchSelect
             id="filter-imei"
@@ -499,6 +500,7 @@ function AllApplications() {
             ]}
           />
         </Filter>
+        */}
       </div>
 
       {isError ? (

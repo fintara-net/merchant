@@ -1,27 +1,27 @@
 import { useNavigate } from '@tanstack/react-router'
+import { CircleCheck } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 import { loansApi } from '../api'
 import { applicationDraft } from '../draft'
-import { planWithLoan, rs } from '../format'
+import { rs } from '../format'
 import { BankBadge } from './bank-badge'
-import { CancelApplication } from './cancel-application'
-import { Notice, StepCard } from './step-ui'
+import { Notice, StepCard, StepIcon } from './step-ui'
 import { errorMessage, type StepProps } from './step-props'
 
 /**
- * The bank approved a lower loan than asked for (partial approval). The store sees the revised
- * offer and accepts it, cancels, or goes back to choose another product.
+ * The bank approved a lower loan than asked for (partial approval). The store continues with the
+ * approved amount, the rest being added to the down payment, or tries another bank.
  */
 export function RevisedOfferStep(props: StepProps) {
   const { app, run, reload } = props
   const navigate = useNavigate()
-  const [busy, setBusy] = useState<'accept' | 'product' | null>(null)
+  const [busy, setBusy] = useState<'accept' | 'bank' | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const eligible = app.offer?.eligibleLoanPaisa ?? app.plan.loanPaisa
-  const revised = planWithLoan(app.plan.mrpPaisa, eligible, app.plan.tenure)
+  const approved = app.offer?.eligibleLoanPaisa ?? app.plan.loanPaisa
+  const requested = app.plan.loanPaisa
+  const difference = requested - approved
 
   const accept = async () => {
     setBusy('accept')
@@ -35,93 +35,73 @@ export function RevisedOfferStep(props: StepProps) {
     }
   }
 
-  // Closes this application and reopens the form with the same details, to pick another product
-  const chooseAnotherProduct = async () => {
-    setBusy('product')
+  // Closes this application and reopens the form with the same customer, without this bank
+  const tryAnotherBank = async () => {
+    setBusy('bank')
     try {
       await run(() => loansApi.cancel(app.id, 'EDITED_BY_STORE'))
     } catch {
       // Already closed: nothing to cancel
     }
-    applicationDraft.restore()
+    applicationDraft.retry({
+      kind: 'retry',
+      productId: app.product.id,
+      tenure: app.plan.tenure,
+      accountName: app.customer.accountName,
+      excludeBankId: app.bank.id,
+    })
     void navigate({ to: '/digital-lending/loans/apply' })
   }
 
-  const rows: { label: string; value: string; highlight?: boolean }[] = [
-    { label: 'Loan amount', value: rs(revised.loanPaisa) },
-    { label: 'Down payment', value: rs(revised.downPaymentPaisa), highlight: true },
-    { label: 'Number of installments', value: String(revised.tenure) },
-    { label: 'Monthly installment', value: rs(revised.emiPaisa) },
-  ]
+  const footer = (
+    <>
+      <Button
+        variant="outline"
+        loading={busy === 'bank'}
+        disabled={busy !== null}
+        onClick={() => void tryAnotherBank()}
+      >
+        Try Another Bank
+      </Button>
+      <Button
+        className="ml-auto"
+        loading={busy === 'accept'}
+        disabled={busy !== null}
+        onClick={() => void accept()}
+      >
+        Continue with {rs(approved)}
+      </Button>
+    </>
+  )
 
   return (
-    <StepCard
-      footer={
-        <>
-          <CancelApplication
-            {...props}
-            description="The bank’s offer will lapse and the application is closed."
-          />
-          <Button
-            variant="outline"
-            loading={busy === 'product'}
-            disabled={busy !== null}
-            onClick={() => void chooseAnotherProduct()}
-          >
-            Choose another product
-          </Button>
-          <span className="flex-1" />
-          <Button
-            loading={busy === 'accept'}
-            disabled={busy !== null}
-            onClick={() => void accept()}
-          >
-            Accept revised offer
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-wrap items-center gap-4">
-        <BankBadge bank={app.bank} className="h-14 w-36 border border-border px-3 py-2" />
-        <div className="min-w-0">
-          <h2 className="text-xl font-semibold">
-            You’re eligible for a loan of {rs(eligible)} from {app.bank.name} against the initial
-            amount of {rs(app.plan.loanPaisa)}
-          </h2>
-          <p className="text-base text-muted">{app.product.name}</p>
-        </div>
+    <StepCard narrow footer={footer}>
+      <StepIcon tone="success">
+        <CircleCheck />
+      </StepIcon>
+      <h2 className="text-xl font-semibold">Congratulations, {app.customer.accountName}!</h2>
+      <div className="flex w-full flex-col gap-2.5 rounded-md bg-surface-sunken p-4 text-left text-sm leading-7">
+        <p>
+          We&apos;re pleased to let you know that{' '}
+          <span className="inline-flex align-middle">
+            <BankBadge bank={app.bank} className="h-10 w-24 border border-border px-1.5" />
+            <span className="sr-only">{app.bank.name}</span>
+          </span>{' '}
+          has partially approved your EMI loan.
+        </p>
+        <p>
+          You&apos;re eligible for a loan of{' '}
+          <span className="font-semibold whitespace-nowrap">{rs(approved)}</span> against your
+          requested amount of <span className="whitespace-nowrap">{rs(requested)}</span>.
+        </p>
+        <p>
+          The remaining <span className="font-semibold whitespace-nowrap">{rs(difference)}</span>{' '}
+          can be paid as a down payment to complete your purchase.
+        </p>
+        <p>Thank you for choosing ONEBNPL.</p>
       </div>
 
-      <section className="mt-6 max-w-xl">
-        <h3 className="mb-2 text-base font-semibold">Revised offer</h3>
-        <dl className="divide-y divide-rule overflow-hidden rounded-lg border border-border text-base">
-          {rows.map((r) => (
-            <div
-              key={r.label}
-              className={cn(
-                'flex items-center justify-between gap-4 px-5 py-3.5',
-                r.highlight && 'bg-highlight text-highlight-ink',
-              )}
-            >
-              <dt className={cn(r.highlight ? 'font-semibold' : 'text-muted')}>{r.label}</dt>
-              <dd
-                className={cn(
-                  'text-right tabular-nums',
-                  r.highlight ? 'text-xl font-bold' : 'font-medium',
-                )}
-              >
-                {r.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      {error && (
-        <div className="mt-4">
-          <Notice tone="danger">{error}</Notice>
-        </div>
-      )}
+      {error && <Notice tone="danger">{error}</Notice>}
     </StepCard>
   )
 }

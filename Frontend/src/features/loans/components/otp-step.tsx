@@ -1,11 +1,11 @@
 import { useNavigate } from '@tanstack/react-router'
-import { ShieldCheck } from 'lucide-react'
+import { CircleCheck } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { loansApi } from '../api'
 import { applicationDraft } from '../draft'
 import { mmss } from '../format'
-import { AuthorizationNote } from './authorization-note'
+import { BankBadge } from './bank-badge'
 import { CodeInput } from './code-input'
 import { Notice, StepCard, StepIcon } from './step-ui'
 import { errorMessage, type StepProps } from './step-props'
@@ -69,12 +69,55 @@ export function OtpStep({ app, run, reload }: StepProps) {
     void navigate({ to: '/digital-lending/loans/apply' })
   }
 
+  // The bank's logo wherever the message names the bank; its name stays for screen readers
+  const bankMark = (
+    <span className="inline-flex align-middle">
+      <BankBadge bank={app.bank} className="h-10 w-24 border border-border px-1.5" />
+      <span className="sr-only">{app.bank.name}</span>
+    </span>
+  )
+
+  // Resend and Edit on the left, Submit on the right, each in its own colour
+  const footer = (
+    <>
+      {otp && otp.resendsLeft > 0 ? (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void resend()}
+          disabled={resendIn > 0 || busy}
+          className="border-transparent bg-highlight text-highlight-ink hover:border-transparent hover:bg-highlight hover:brightness-95 active:bg-highlight active:brightness-90"
+        >
+          {resendIn > 0 ? `Resend code in ${mmss(resendIn)}` : 'Resend code'}
+        </Button>
+      ) : (
+        <span className="text-sm text-muted">The code can’t be sent again.</span>
+      )}
+      <Button size="sm" variant="outline" onClick={() => void editDetails()} disabled={busy}>
+        Edit details
+      </Button>
+      <Button className="ml-auto" onClick={() => void verify()} disabled={!complete} loading={busy}>
+        Submit and verify
+      </Button>
+    </>
+  )
+
   return (
-    <StepCard narrow>
-      <StepIcon>
-        <ShieldCheck />
+    <StepCard narrow footer={footer}>
+      <StepIcon tone="success">
+        <CircleCheck />
       </StepIcon>
-      <h2 className="text-xl font-semibold">Enter Verification Code</h2>
+      <h2 className="text-xl font-semibold">Application Submitted Successfully</h2>
+      <div className="flex w-full flex-col gap-2.5 rounded-md bg-surface-sunken p-4 text-left text-sm leading-7">
+        <p>Dear {app.customer.accountName},</p>
+        <p>Thank you for applying for EMI with ONEBNPL. Your application has been submitted.</p>
+        <p>{bankMark} will send a One-Time Password (OTP) to your registered mobile number.</p>
+        <p className="font-semibold">
+          For your security, please enter the OTP yourself. Do not share it with anyone, including
+          our store staff.
+        </p>
+      </div>
+      <h3 className="text-base font-semibold">Enter the OTP</h3>
       {otp?.demoCode && (
         <span className="rounded-sm bg-warning-soft px-2 py-1 text-xs font-semibold text-warning">
           Demo bank: the code is {otp.demoCode}
@@ -91,32 +134,6 @@ export function OtpStep({ app, run, reload }: StepProps) {
         disabled={busy}
       />
       {error && <Notice tone="danger">{error}</Notice>}
-
-      <Button onClick={() => void verify()} disabled={!complete} loading={busy}>
-        Submit and verify
-      </Button>
-      <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-        {otp && otp.resendsLeft > 0 ? (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void resend()}
-            disabled={resendIn > 0 || busy}
-          >
-            {resendIn > 0 ? `Resend code in ${mmss(resendIn)}` : 'Resend code'}
-          </Button>
-        ) : (
-          <span className="text-muted">The code can’t be sent again.</span>
-        )}
-        <Button variant="outline" size="sm" onClick={() => void editDetails()} disabled={busy}>
-          Edit details
-        </Button>
-      </div>
-      <AuthorizationNote
-        customerName={app.customer.accountName}
-        fallbackMerchant={app.store.name}
-        bank={app.bank}
-      />
     </StepCard>
   )
 }

@@ -10,6 +10,12 @@ export interface BandFigure {
 
 interface PageProps {
   title: string
+  /** A line under the title, e.g. the bank's decision on a loan application */
+  description?: ReactNode
+  /** Violet (default), or green for good news such as a loan approval */
+  tone?: 'brand' | 'success'
+  /** Shown before the title, e.g. a tick for good news */
+  icon?: ReactNode
   /** Headline totals shown across the band, like the top of a statement */
   figures?: BandFigure[]
   /** Six figures in one row on wide screens, instead of four per row */
@@ -34,6 +40,9 @@ interface PageProps {
  */
 export function Page({
   title,
+  description,
+  tone = 'brand',
+  icon,
   figures,
   sixFigures = false,
   bandAside,
@@ -49,13 +58,31 @@ export function Page({
     <div className={cn('flex flex-col gap-4', className)}>
       <section
         aria-labelledby="page-title"
-        className="rounded-lg bg-brand-gradient px-5 py-4 text-white shadow-[var(--primary-glow)] sm:px-6 sm:py-5 [&_:focus-visible]:outline-white"
+        className={cn(
+          'rounded-lg px-5 py-4 sm:px-6 sm:py-5',
+          tone === 'brand'
+            ? 'bg-brand-gradient text-white shadow-[var(--primary-glow)] [&_:focus-visible]:outline-white'
+            : 'bg-success-soft text-success ring-1 ring-success/25',
+        )}
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 id="page-title" className="text-2xl font-semibold">
-              {title}
-            </h1>
+          <div className="flex min-w-0 items-start gap-3">
+            {icon && <span className="mt-1 shrink-0 [&_svg]:size-6">{icon}</span>}
+            <div className="min-w-0">
+              <h1 id="page-title" className="text-2xl font-semibold">
+                {title}
+              </h1>
+              {description && (
+                <p
+                  className={cn(
+                    'mt-1 max-w-3xl text-base',
+                    tone === 'brand' ? 'text-white' : 'text-foreground',
+                  )}
+                >
+                  {description}
+                </p>
+              )}
+            </div>
           </div>
           {bandAside}
         </div>

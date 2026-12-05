@@ -23,6 +23,8 @@ export const buttonVariants = cva(
       size: {
         sm: 'h-8 px-3',
         md: 'h-9 px-4',
+        /** The page's main action, e.g. Submit details */
+        lg: 'h-11 px-6 text-base [&_svg]:size-[18px]',
         icon: 'size-9',
         'icon-sm': 'size-8',
       },

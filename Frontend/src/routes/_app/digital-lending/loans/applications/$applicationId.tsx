@@ -1,15 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { CircleAlert } from 'lucide-react'
+import { CircleAlert, CircleCheck } from 'lucide-react'
 import { Page } from '@/components/layout/page'
 import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
 import { EmptyState } from '@/components/ui/table'
 import {
   applicationQueryOptions,
+  applicationHeading,
   ApplicationSteps,
-  hasPendingRevisedOffer,
-  STAGE_HEADINGS,
   stageRef,
   useLoanAction,
 } from '@/features/loans'
@@ -54,9 +54,7 @@ function ApplicationPage() {
     )
   }
 
-  const heading = hasPendingRevisedOffer(app)
-    ? { title: 'Revised Offer' }
-    : STAGE_HEADINGS[app.stage]
+  const heading = applicationHeading(app)
   // The number for the stage reached, as in the demo (Application No. … DOI No.)
   const ref = stageRef({
     stage: app.stage,
@@ -68,11 +66,34 @@ function ApplicationPage() {
   return (
     <Page
       title={heading.title}
+      description={heading.description}
+      tone={heading.tone}
+      icon={heading.tone === 'success' ? <CircleCheck aria-hidden /> : undefined}
       bandAside={
-        <div className="rounded-xl bg-white/15 px-4 py-2 ring-1 ring-white/30 backdrop-blur-sm">
+        // The stage's number, e.g. the Pre-Approval No., on the band's right
+        <div
+          className={cn(
+            'rounded-xl px-4 py-2 ring-1',
+            heading.tone === 'success'
+              ? 'bg-surface ring-success/30'
+              : 'bg-white/15 ring-white/30 backdrop-blur-sm',
+          )}
+        >
           <span className="block text-left leading-tight">
-            <span className="block text-xs font-medium text-white">{ref.label}</span>
-            <span className="block text-xl font-bold tracking-wider text-white tabular-nums">
+            <span
+              className={cn(
+                'block text-xs font-medium',
+                heading.tone === 'success' ? 'text-muted' : 'text-white',
+              )}
+            >
+              {ref.label}
+            </span>
+            <span
+              className={cn(
+                'block text-xl font-bold tracking-wider tabular-nums',
+                heading.tone === 'success' ? 'text-success' : 'text-white',
+              )}
+            >
               {ref.value}
             </span>
           </span>

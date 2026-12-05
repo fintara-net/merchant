@@ -23,7 +23,12 @@ export function StepCard({
         className,
       )}
     >
-      <div className={cn('p-5 sm:p-6', narrow && 'flex flex-col items-center gap-3 text-center')}>
+      <div
+        className={cn(
+          'p-5 sm:p-6 print:p-0',
+          narrow && 'flex flex-col items-center gap-3 text-center print:gap-2',
+        )}
+      >
         {children}
       </div>
       {footer && (

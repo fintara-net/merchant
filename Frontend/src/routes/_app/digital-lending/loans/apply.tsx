@@ -1,11 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { Check, CircleAlert, Landmark, ShieldCheck, Smartphone } from 'lucide-react'
+import { CircleAlert, Landmark, ShieldCheck, Smartphone } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Page } from '@/components/layout/page'
-import { DeviceLockTag } from '@/features/products'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input, Label } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -16,12 +14,14 @@ import {
   bankMismatch,
   BankBadge,
   BankSelect,
+  DiscountField,
   catalogQueryOptions,
   FIELD_NAMES,
   lendingBanksQueryOptions,
   loansApi,
   LosError,
   NumberedHeading,
+  ProductPanel,
   ProductThumb,
   SearchSelect,
   pct,
@@ -29,12 +29,14 @@ import {
   // quoteQueryOptions (hidden for now, with "First installment due")
   rs,
   useLoanAction,
+  readDiscount,
   validateCustomer,
   type ApplyEntry,
   type Catalog,
   type CustomerFields,
+  type DiscountKind,
 } from '@/features/loans'
-import onebnplLogo from '@/assets/brand/onebnpl-logo.png'
+import { Logo } from '@/components/brand/logo'
 import { PERMISSIONS, requirePermission } from '@/features/permissions'
 import { byName, cn } from '@/lib/utils'
 
@@ -160,7 +162,8 @@ function ApplyForm({
   // The discount box shows only once the store says there's a discount
   const startDiscount = entry?.kind === 'restore' ? (entry.draft.discountPaisa ?? 0) : 0
   const [hasDiscount, setHasDiscount] = useState(startDiscount > 0)
-  // Rupees as typed, e.g. "1500" or "1500.50"
+  // A flat amount ("1500.50") or a percentage of the MRP ("5"); a restored draft is in rupees
+  const [discountKind, setDiscountKind] = useState<DiscountKind>('amount')
   const [discountText, setDiscountText] = useState(
     startDiscount > 0 ? String(startDiscount / 100) : '',
   )
@@ -184,7 +187,11 @@ function ApplyForm({
   const bankTenures = bank ? tenuresFor(bank.code) : null
   // On screen only for now: the plans are worked out on the MRP less the discount, but the
   // application is still made at the full MRP
-  const discount = readDiscount(hasDiscount ? discountText : '', product?.mrpPaisa ?? 0)
+  const discount = readDiscount(
+    hasDiscount ? discountText : '',
+    discountKind,
+    product?.mrpPaisa ?? 0,
+  )
   const discountPaisa = discount.error ? 0 : discount.paisa
   const tenures = bankTenures?.tenures ?? product?.plans.map((p) => p.tenure) ?? []
   const plans = product
@@ -393,42 +400,44 @@ function ApplyForm({
               <NumberedHeading n={2}>Customer Bank Details</NumberedHeading>
             </div>
 
-            <FormField
-              id="loan-bank"
-              label="Bank"
-              error={
-                banksQuery.isError
-                  ? banksQuery.error.message
-                  : (errorFor('bankId') ?? bankProblem ?? undefined)
-              }
-            >
-              {/* Bank picker with each bank's logo in the list (features/loans/components/bank-select.tsx) */}
-              <BankSelect
-                id="loan-bank"
-                banks={liveBanks}
-                value={fields.bankId}
-                disabled={banksQuery.isPending || banksQuery.isError}
-                invalid={Boolean(errorFor('bankId') ?? bankProblem)}
-                placeholder={
-                  banksQuery.isPending
-                    ? 'Loading banks…'
-                    : liveBanks.length === 0
-                      ? 'No banks are available right now'
-                      : 'Choose the customer’s bank'
-                }
-                unavailable={(b) =>
-                  b.id === excludeBankId
-                    ? 'Not eligible for this customer right now'
-                    : unfitFor(b.id)
-                      ? 'Plan not offered'
-                      : null
-                }
-                onChange={(id) => {
-                  setField('bankId', id)
-                  touch('bankId')
-                }}
-              />
-              {/* Previous bank field: a plain <select> with the chosen bank's logo beside it.
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <FormField
+                  id="loan-bank"
+                  label="Bank"
+                  error={
+                    banksQuery.isError
+                      ? banksQuery.error.message
+                      : (errorFor('bankId') ?? bankProblem ?? undefined)
+                  }
+                >
+                  {/* Bank picker with each bank's logo in the list (features/loans/components/bank-select.tsx) */}
+                  <BankSelect
+                    id="loan-bank"
+                    banks={liveBanks}
+                    value={fields.bankId}
+                    disabled={banksQuery.isPending || banksQuery.isError}
+                    invalid={Boolean(errorFor('bankId') ?? bankProblem)}
+                    placeholder={
+                      banksQuery.isPending
+                        ? 'Loading banks…'
+                        : liveBanks.length === 0
+                          ? 'No banks are available right now'
+                          : 'Choose the customer’s bank'
+                    }
+                    unavailable={(b) =>
+                      b.id === excludeBankId
+                        ? 'Not eligible for this customer right now'
+                        : unfitFor(b.id)
+                          ? 'Plan not offered'
+                          : null
+                    }
+                    onChange={(id) => {
+                      setField('bankId', id)
+                      touch('bankId')
+                    }}
+                  />
+                  {/* Previous bank field: a plain <select> with the chosen bank's logo beside it.
               <div className="flex items-center gap-3">
                 <Select
                   id="loan-bank"
@@ -464,20 +473,19 @@ function ApplyForm({
                 {bank && <BankBadge bank={bank} className="h-11 w-28 border border-border px-2" />}
               </div>
               */}
-            </FormField>
-            {banksQuery.isError && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-2"
-                loading={banksQuery.isFetching}
-                onClick={() => void banksQuery.refetch()}
-              >
-                Try again
-              </Button>
-            )}
-
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                </FormField>
+                {banksQuery.isError && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-2"
+                    loading={banksQuery.isFetching}
+                    onClick={() => void banksQuery.refetch()}
+                  >
+                    Try again
+                  </Button>
+                )}
+              </div>
               <FormField id="loan-account" label="Account Number" error={errorFor('accountNumber')}>
                 <Input
                   id="loan-account"
@@ -507,8 +515,6 @@ function ApplyForm({
                   onBlur={() => touch('accountName')}
                 />
               </FormField>
-            </div>
-            <div className="mt-4 max-w-sm">
               <FormField
                 id="loan-mobile"
                 label="Mobile Number (Registered with the Bank)"
@@ -549,42 +555,25 @@ function ApplyForm({
                     )}
                   </div>
                 </div>
-                <label className="mt-4 flex w-fit cursor-pointer items-center gap-2 text-sm font-medium">
-                  <Checkbox
-                    checked={hasDiscount}
-                    onChange={(e) => {
-                      setHasDiscount(e.target.checked)
+                <div className="mt-4">
+                  <DiscountField
+                    enabled={hasDiscount}
+                    onEnabledChange={(on) => {
+                      setHasDiscount(on)
                       // Unticking drops the discount
-                      if (!e.target.checked) setDiscountText('')
+                      if (!on) setDiscountText('')
                     }}
+                    kind={discountKind}
+                    onKindChange={(kind) => {
+                      setDiscountKind(kind)
+                      setDiscountText('')
+                    }}
+                    text={discountText}
+                    onTextChange={setDiscountText}
+                    paisa={discount.paisa}
+                    error={discount.error}
                   />
-                  Add a discount
-                </label>
-                {hasDiscount && (
-                  <div className="mt-3 max-w-xs">
-                    <FormField
-                      id="loan-discount"
-                      label="Discount (Rs.)"
-                      error={discount.error ?? undefined}
-                      hint="Any discount on the MRP for this sale."
-                    >
-                      <Input
-                        id="loan-discount"
-                        inputMode="decimal"
-                        placeholder="0.00"
-                        autoComplete="off"
-                        autoFocus
-                        value={discountText}
-                        aria-invalid={discount.error ? true : undefined}
-                        // Rupees with up to 2 decimals
-                        onChange={(e) => {
-                          const v = e.target.value.replace(/[^\d.]/g, '')
-                          if (/^\d*(\.\d{0,2})?$/.test(v)) setDiscountText(v)
-                        }}
-                      />
-                    </FormField>
-                  </div>
-                )}
+                </div>
                 <p className="mt-2 text-xs text-muted">
                   Down payment {pct(10_000 - product.financeBps)}, {pct(product.financeBps)}{' '}
                   financed.
@@ -616,11 +605,11 @@ function ApplyForm({
                           />
                           <span className="font-semibold">{p.tenure} EMIs</span>
                         </span>
-                        <span className="tabular-nums">
+                        <span className="whitespace-nowrap tabular-nums">
                           {rs(p.emiPaisa)}
                           <span className="text-xs text-muted"> / month</span>
                         </span>
-                        <span className="text-xs text-muted tabular-nums">
+                        <span className="text-xs whitespace-nowrap text-muted tabular-nums">
                           Down {rs(p.downPaymentPaisa)}
                         </span>
                       </label>
@@ -655,7 +644,7 @@ function ApplyForm({
                             key={p.tenure}
                             onClick={() => setTenure(p.tenure)}
                             className={cn(
-                              'cursor-pointer tabular-nums transition-colors',
+                              'cursor-pointer whitespace-nowrap tabular-nums transition-colors',
                               on ? 'bg-primary/5 font-semibold' : 'hover:bg-accent',
                             )}
                           >
@@ -745,15 +734,11 @@ function ApplyForm({
             </div>
             <div className="flex flex-wrap items-center gap-3 border-t border-border bg-surface-sunken px-5 py-3 sm:px-6">
               <Button
-                onClick={() => void submit()}
-                disabled={
-                  missing.length > 0 || !plan || Boolean(bankProblem) || Boolean(discount.error)
-                }
-                loading={submitting}
-                className="h-11 px-6 text-base [&_svg]:size-[18px]"
+                variant="danger"
+                disabled={submitting}
+                onClick={() => setConfirmingCancel(true)}
               >
-                <ShieldCheck aria-hidden />
-                {submitting ? 'Sending…' : 'Verify details'}
+                Cancel application
               </Button>
               <p className="min-w-56 flex-1 text-sm text-muted">
                 {missing.length > 0 ? (
@@ -767,57 +752,22 @@ function ApplyForm({
                 )}
               </p>
               <Button
-                variant="danger"
-                disabled={submitting}
-                onClick={() => setConfirmingCancel(true)}
+                onClick={() => void submit()}
+                disabled={
+                  missing.length > 0 || !plan || Boolean(bankProblem) || Boolean(discount.error)
+                }
+                loading={submitting}
+                size="lg"
               >
-                Cancel application
+                <ShieldCheck aria-hidden />
+                {submitting ? 'Sending…' : 'Submit details'}
               </Button>
             </div>
           </section>
         </div>
 
         {product && (
-          <aside
-            aria-label="Product"
-            className="sticky top-[72px] hidden overflow-hidden rounded-lg border border-border bg-surface lg:block"
-          >
-            {product.imageUrl && (
-              <img
-                src={product.imageUrl}
-                alt={product.name}
-                className="aspect-[4/3] w-full border-b border-border bg-white object-contain p-4"
-              />
-            )}
-            <div className="px-5 pt-4 pb-5">
-              <p className="text-xs text-muted">
-                {product.brand} · {product.categoryName}
-              </p>
-              <h2 className="mt-1 text-lg font-semibold text-balance">{product.name}</h2>
-              {product.deviceLockEnabled && (
-                <p className="mt-1.5">
-                  <DeviceLockTag />
-                </p>
-              )}
-              {product.model && <p className="text-xs text-muted">Model {product.model}</p>}
-              <p className="mt-2.5 text-xl font-bold text-primary tabular-nums">
-                <span className="text-xs font-normal text-muted">MRP</span> {rs(product.mrpPaisa)}
-              </p>
-              {product.specs && product.specs.length > 0 && (
-                <>
-                  <h3 className="mt-4 text-sm font-semibold text-muted">Specifications</h3>
-                  <ul className="mt-2 flex flex-col gap-2 text-sm">
-                    {product.specs.map((spec) => (
-                      <li key={spec} className="flex items-start gap-2">
-                        <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
-                        {spec}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </div>
-          </aside>
+          <ProductPanel product={product} className="sticky top-[72px] hidden lg:block" />
         )}
       </div>
 
@@ -915,15 +865,6 @@ function tenuresFor(code: string) {
   return { tenures: TENURE_STEPS.filter((t) => t >= min && t <= max), text: `${min}-${max} Months` }
 }
 
-/** The discount as typed, in paisa, or why it can't be used (it must be less than the MRP) */
-function readDiscount(text: string, mrpPaisa: number): { paisa: number; error: string | null } {
-  if (!text.trim()) return { paisa: 0, error: null }
-  const paisa = Math.round(Number(text) * 100)
-  if (!Number.isFinite(paisa)) return { paisa: 0, error: 'Enter the discount in rupees.' }
-  if (paisa >= mrpPaisa) return { paisa, error: 'Enter a discount less than the MRP.' }
-  return { paisa, error: null }
-}
-
 /** A–Z, ignoring case and accents */
 
 /** The account number as on a card: all but the last 4 digits hidden, in groups of 4 from the end */
@@ -982,7 +923,7 @@ function PlanCard({
           </span>
         )}
         <span className="rounded-full bg-white px-2.5 py-1.5 shadow-[0_2px_8px_rgb(15_23_42/0.18)]">
-          <img src={onebnplLogo} alt="OneBNPL" width={906} height={96} className="h-3 w-auto" />
+          <Logo className="h-3" />
         </span>
       </div>
 

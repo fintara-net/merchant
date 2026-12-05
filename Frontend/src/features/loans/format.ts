@@ -49,3 +49,30 @@ export function hasPendingRevisedOffer(app: {
     !app.offer?.revisedAcceptedAt
   )
 }
+
+/** A discount on the MRP, typed as a flat amount in rupees or as a percentage */
+export type DiscountKind = 'amount' | 'percent'
+
+/** The discount as typed, in paisa, or why it can't be used (it must be less than the MRP) */
+export function readDiscount(
+  text: string,
+  kind: DiscountKind,
+  mrpPaisa: number,
+): { paisa: number; error: string | null } {
+  if (!text.trim()) return { paisa: 0, error: null }
+  const value = Number(text)
+  if (!Number.isFinite(value)) {
+    return {
+      paisa: 0,
+      error:
+        kind === 'percent'
+          ? 'Enter the discount as a percentage.'
+          : 'Enter the discount in rupees.',
+    }
+  }
+  if (kind === 'percent' && value >= 100)
+    return { paisa: 0, error: 'Enter a percentage below 100.' }
+  const paisa = kind === 'percent' ? Math.round((mrpPaisa * value) / 100) : Math.round(value * 100)
+  if (paisa >= mrpPaisa) return { paisa, error: 'Enter a discount less than the MRP.' }
+  return { paisa, error: null }
+}

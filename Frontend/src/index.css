@@ -228,7 +228,7 @@
 /* Printing a delivery order: only the card marked .print-area, on white, full width */
 @media print {
   @page {
-    margin: 14mm;
+    margin: 10mm;
   }
   body * {
     visibility: hidden;

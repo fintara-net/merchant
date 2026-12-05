@@ -1,6 +1,8 @@
 import type { ComponentProps } from 'react'
 import type { Badge } from '@/components/ui/badge'
+import { hasPendingRevisedOffer, rs } from './format'
 import type {
+  Application,
   DownPaymentMode,
   ListedStatus,
   LoanStatus,
@@ -120,6 +122,30 @@ export const STAGE_HEADINGS: Record<Stage, { title: string }> = {
   BOOKED: { title: 'Delivery Order' },
   REJECTED: { title: 'Not Eligible Right Now' },
   CANCELLED: { title: 'Application Closed' },
+}
+
+/**
+ * The application page's title band. Once the bank approves, it congratulates the customer and
+ * says what happens next, instead of a "Down Payment" title.
+ */
+export function applicationHeading(app: Application): {
+  title: string
+  description?: string
+  /** Green for the approval, as the old congratulations box was */
+  tone?: 'success'
+} {
+  if (hasPendingRevisedOffer(app)) return { title: 'Revised Offer' }
+  if (app.stage !== 'PRE_APPROVED') return STAGE_HEADINGS[app.stage]
+  const eligible = app.offer?.eligibleLoanPaisa
+  const decision =
+    eligible != null && eligible < app.plan.loanPaisa
+      ? `${app.bank.name} approved a loan of ${rs(eligible)} against the requested ${rs(app.plan.loanPaisa)}.`
+      : `${app.bank.name} has approved your EMI loan.`
+  return {
+    title: `Congratulations, ${app.customer.accountName}!`,
+    tone: 'success',
+    description: `${decision} Choose how the down payment of ${rs(app.plan.downPaymentPaisa)} is paid.`,
+  }
 }
 
 /** How the down payment was paid, as the receipt says it */

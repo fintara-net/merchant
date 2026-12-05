@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { CircleCheck } from 'lucide-react'
 import type { ReactNode } from 'react'
-import onebnplLogo from '@/assets/brand/onebnpl-logo.png'
+import { Logo } from '@/components/brand/logo'
 import { Button } from '@/components/ui/button'
 import { sessionQueryOptions } from '@/features/auth/api'
 import { formatTransactionDate } from '@/features/transactions'
@@ -24,13 +24,15 @@ interface Row {
 function InvoiceGroup({ title, rows }: { title: string; rows: Row[] }) {
   return (
     <div className="w-full text-left">
-      <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-muted uppercase">{title}</h3>
+      <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-muted uppercase print:mb-0.5">
+        {title}
+      </h3>
       <dl className="divide-y divide-rule rounded-md border border-border text-sm">
         {rows.map((row) => (
           <div
             key={row.label}
             className={cn(
-              'flex items-baseline justify-between gap-4 px-4 py-2',
+              'flex items-baseline justify-between gap-4 px-4 py-2 print:py-1',
               row.sub && 'pl-8 text-muted',
             )}
           >
@@ -99,7 +101,7 @@ export function DoneStep({ app }: StepProps) {
       {/* Invoice heading: OneBNPL and the bank, the invoice number and date */}
       <div className="flex w-full flex-wrap items-center justify-between gap-4 border-b border-border pb-4 text-left">
         <div className="flex items-center gap-3">
-          <img src={onebnplLogo} alt="OneBNPL" width={906} height={96} className="h-4 w-auto" />
+          <Logo className="h-4" />
           <BankBadge bank={app.bank} className="h-9 w-20 border border-border" />
         </div>
         <div className="text-right">
@@ -130,29 +132,16 @@ export function DoneStep({ app }: StepProps) {
         rows={[
           { label: 'Name', value: merchant.name },
           { label: 'TPIN', value: DEMO_MERCHANT.tpin },
+          // One line each, so the invoice prints on a single page
           {
             label: 'Address',
-            value: (
-              <span className="block">
-                {merchant.address}
-                {merchant.phone && (
-                  <span className="block text-xs font-normal text-muted">
-                    Phone {merchant.phone}
-                  </span>
-                )}
-              </span>
-            ),
+            value: [merchant.address, merchant.phone && `Phone ${merchant.phone}`]
+              .filter(Boolean)
+              .join(' · '),
           },
           {
             label: 'Customer',
-            value: (
-              <span className="block">
-                {app.customer.accountName}
-                <span className="block text-xs font-normal text-muted">
-                  Mobile {app.customer.mobileMasked}
-                </span>
-              </span>
-            ),
+            value: `${app.customer.accountName} · Mobile ${app.customer.mobileMasked}`,
           },
         ]}
       />
@@ -201,7 +190,7 @@ export function DoneStep({ app }: StepProps) {
       </p>
 
       {/* Signed on the printed invoice */}
-      <div className="mt-6 grid w-full grid-cols-2 gap-8 text-left text-sm">
+      <div className="mt-6 grid w-full grid-cols-2 gap-8 text-left text-sm print:mt-3">
         <Signature label="Merchant’s Signature" name={merchant.name} />
         <Signature label="Customer’s Signature" name={app.customer.accountName} />
       </div>
@@ -219,7 +208,7 @@ export function DoneStep({ app }: StepProps) {
 function Signature({ label, name }: { label: string; name: string }) {
   return (
     <div>
-      <div className="h-14 border-b border-foreground/60" />
+      <div className="h-14 border-b border-foreground/60 print:h-10" />
       <p className="mt-1.5 font-medium">{label}</p>
       <p className="text-xs text-muted">{name}</p>
     </div>
