@@ -56,7 +56,8 @@ public static class PermissionCatalogue
             [View, new("export", "Export", PermissionAction.Export)]),
         new(DashboardResources.Lending, "Digital Lending", true, [View, Add]),
         new(DashboardResources.Products, "Products", true, [View, Add, Edit, Delete]),
-        new(DashboardResources.ProductCategories, "Categories", false, [View, Add, Edit, Delete]),
+        // The categories are one shared list: a merchant role that can edit them edits everyone's
+        new(DashboardResources.ProductCategories, "Categories", true, [View, Add, Edit, Delete]),
         new(DashboardResources.Users, "Users", true,
         [
             View, Add, Edit,
@@ -93,8 +94,11 @@ public static class DashboardRoles
     public const string MerchantManager = "merchant-manager";
     public const string MerchantViewer = "merchant-viewer";
 
-    /// <summary>Locked roles can't be edited, so every merchant always has a role that can run its team.</summary>
-    public static bool IsLocked(string code) => code is SuperAdmin or Bank or Merchant;
+    /// <summary>
+    /// Locked roles can't be edited. The merchant roles (Merchant Admin, Manager, Viewer) are only
+    /// a starting point: Fintara changes them on the Roles page, and restarts keep those changes.
+    /// </summary>
+    public static bool IsLocked(string code) => code is SuperAdmin or Bank;
 
     /// <summary>Built-in roles can't be deleted. Manager and Viewer can still be edited.</summary>
     public static bool IsBuiltIn(string code) => IsLocked(code) || code is MerchantManager or MerchantViewer;
@@ -127,10 +131,9 @@ public static class DashboardRoles
     /// </summary>
     public static readonly IReadOnlyList<DashboardRoleDefinition> MerchantRoles =
     [
-        new(Merchant, "Merchant Admin", "Sees and exports transactions, runs Digital Lending, manages this merchant's products and users, and onboards its own merchants.", new Dictionary<string, PermissionAction>
+        new(Merchant, "Merchant Admin", "Sees and exports transactions, runs Digital Lending, and manages this merchant's products and users.", new Dictionary<string, PermissionAction>
         {
             [DashboardResources.Transactions] = PermissionAction.Read | PermissionAction.Export,
-            [DashboardResources.Merchants] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update,
             [DashboardResources.Lending] = PermissionAction.Read | PermissionAction.Create,
             [DashboardResources.Products] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete,
             [DashboardResources.Users] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete

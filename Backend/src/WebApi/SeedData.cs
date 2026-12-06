@@ -113,10 +113,9 @@ public static class SeedData
             var isNew = await roleRepository.GetByCodeAsync(definition.Code, tenantId: null) is null;
             var role = await EnsureRoleAsync(definition.Code, definition.Name, definition.Description);
 
-            // Roles edited on the Roles page keep their changes across restarts. Only locked
-            // roles and brand new ones are set from the definitions here.
-            var isLocked = DashboardRoles.IsLocked(definition.Code);
-            if (!isNew && !isLocked)
+            // The definitions are only the starting point of a new role: after that the Roles
+            // page owns it, and restarts keep its changes
+            if (!isNew)
             {
                 continue;
             }

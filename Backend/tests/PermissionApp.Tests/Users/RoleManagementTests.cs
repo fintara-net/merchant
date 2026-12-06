@@ -20,6 +20,7 @@ public sealed class RoleManagementTests : IDisposable
     private readonly Tenant _merchant;
     private readonly Role _merchantAdmin;
     private readonly Role _viewer;
+    private readonly Role _bank;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -47,7 +48,8 @@ public sealed class RoleManagementTests : IDisposable
 
         _merchantAdmin = new Role(null, "Merchant Admin", DashboardRoles.Merchant, null, isSystemRole: true, isActive: true);
         _viewer = new Role(null, "Viewer", DashboardRoles.MerchantViewer, null, isSystemRole: true, isActive: true);
-        _db.Roles.AddRange(_merchantAdmin, _viewer);
+        _bank = new Role(null, "Bank", DashboardRoles.Bank, null, isSystemRole: true, isActive: true);
+        _db.Roles.AddRange(_merchantAdmin, _viewer, _bank);
 
         _merchant = Tenant.CreateMerchant("Himal Traders", "MER001", "123456789", "9800000000", "owner@himal.test");
         _db.Tenants.Add(_merchant);
@@ -101,7 +103,6 @@ public sealed class RoleManagementTests : IDisposable
     [Theory]
     [InlineData(DashboardResources.IssuingBanks)]
     [InlineData(DashboardResources.Roles)]
-    [InlineData(DashboardResources.ProductCategories)]
     public async Task Merchant_roles_cannot_hold_areas_that_show_other_organisations(string area)
     {
         var error = await Assert.ThrowsAsync<ConflictException>(() => _service.CreateAsync(_superAdmin.Id,
@@ -155,14 +156,38 @@ public sealed class RoleManagementTests : IDisposable
     }
 
     [Fact]
-    public async Task Manager_and_viewer_can_be_edited_but_locked_roles_cannot()
+    public async Task Built_in_merchant_roles_can_be_edited_but_super_admin_and_bank_cannot()
     {
-        var edited = await _service.UpdateAsync(_superAdmin.Id, _viewer.Id, new SaveRoleRequest("Viewer", null,
+        var viewer = await _service.UpdateAsync(_superAdmin.Id, _viewer.Id, new SaveRoleRequest("Viewer", null,
             Grants(DashboardResources.Transactions, "read", "export")), Token);
+        var admin = await _service.UpdateAsync(_superAdmin.Id, _merchantAdmin.Id, new SaveRoleRequest("Merchant Admin", null,
+            Grants(DashboardResources.Users, "read", "create")), Token);
 
-        Assert.Contains("export", edited.Permissions[DashboardResources.Transactions]);
-        await Assert.ThrowsAsync<ConflictException>(() => _service.UpdateAsync(_superAdmin.Id, _merchantAdmin.Id,
-            new SaveRoleRequest("Admin", null, Grants(DashboardResources.Transactions, "read")), Token));
+        Assert.Contains("export", viewer.Permissions[DashboardResources.Transactions]);
+        Assert.False(admin.IsLocked);
+        Assert.Equal([DashboardResources.Users], admin.Permissions.Keys);
+        await Assert.ThrowsAsync<ConflictException>(() => _service.UpdateAsync(_superAdmin.Id, _bank.Id,
+            new SaveRoleRequest("Bank", null, Grants(DashboardResources.Transactions, "read")), Token));
+    }
+
+    [Fact]
+    public void Merchant_admin_starts_without_merchants_so_it_cant_create_merchants()
+    {
+        var grants = DashboardRoles.MerchantRoles.Single(r => r.Code == DashboardRoles.Merchant).Grants;
+
+        Assert.DoesNotContain(DashboardResources.Merchants, grants.Keys);
+        Assert.True(grants[DashboardResources.Users].HasFlag(PermissionAction.Create));
+        Assert.True(DashboardRoles.IsLocked(DashboardRoles.SuperAdmin) && DashboardRoles.IsLocked(DashboardRoles.Bank));
+        Assert.False(DashboardRoles.IsLocked(DashboardRoles.Merchant));
+    }
+
+    [Fact]
+    public async Task Merchant_roles_can_be_given_categories()
+    {
+        var role = await _service.CreateAsync(_superAdmin.Id, new SaveRoleRequest("Catalogue keeper", null,
+            Grants(DashboardResources.ProductCategories, "read", "create")), Token);
+
+        Assert.Equal(["read", "create"], role.Permissions[DashboardResources.ProductCategories]);
     }
 
     [Fact]
