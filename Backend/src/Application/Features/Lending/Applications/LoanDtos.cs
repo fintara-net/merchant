@@ -86,8 +86,18 @@ public sealed record LoanApplicationResponse(
     LoanBookingResponse? Booking,
     LoanDeviceResponse? Device,
     LoanWaiverResponse? DeviceWaiver,
+    LoanSettledResponse? Settlement,
     LoanRulesResponse Rules,
     bool MockTools);
+
+/// <summary>Settled by the store with the signed Delivery Order Invoice and the VAT bill.</summary>
+public sealed record LoanSettledResponse(DateTime SettledAt, string SettledBy, string DoiFileName, string BillFileName);
+
+/// <summary>A settlement document as uploaded: its bytes, size and the name it had.</summary>
+public sealed record LoanDocumentUpload(Stream Content, long Length, string FileName);
+
+/// <summary>A settlement document to download.</summary>
+public sealed record LoanDocumentFile(Stream Content, string ContentType, string FileName);
 
 // ── Lists, settlements and reports ──────────────────────────
 
@@ -113,7 +123,8 @@ public sealed record LoanListItemResponse(
     string Brand,
     string? EligibilityNo,
     string? PreApprovalNo,
-    string? DeliveryInvoiceNo);
+    string? DeliveryInvoiceNo,
+    DateTime? SettledAt);
 
 public sealed record LoanStatusCounts(int All, int Draft, int PreApproved, int Approved);
 
@@ -128,7 +139,10 @@ public sealed record LoanSettlementResponse(
     long QrPaisa,
     long ServiceFeePaisa,
     long VatPaisa,
-    long SettlementPaisa);
+    long SettlementPaisa,
+    string SettlementState,
+    string? DoiFileName,
+    string? BillFileName);
 
 public sealed record LoanSettlementListResponse(
     IReadOnlyList<LoanSettlementResponse> Items, int Total, long TotalLoanPaisa, long TotalSettlementPaisa, int Page, int PageSize);

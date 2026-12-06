@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { api, ApiError } from '@/lib/api-client'
+import { saveFile } from '@/lib/save-file'
 import { hasPendingRevisedOffer } from './format'
 import { REVISED_OFFER_LABEL, STAGE_LABELS, stageRef, statusOf } from './labels'
 import { LosError } from './catalog'
@@ -163,6 +164,14 @@ const applicationSchema = z.object({
   deviceWaiver: z
     .object({ agreedAt: z.string(), agreedBy: z.string(), text: z.string() })
     .nullable(),
+  settlement: z
+    .object({
+      settledAt: z.string(),
+      settledBy: z.string(),
+      doiFileName: z.string(),
+      billFileName: z.string(),
+    })
+    .nullable(),
   rules: z.object({
     minQrPaisa: z.number(),
     verifyPaisa: z.number(),
@@ -195,6 +204,7 @@ const listItemSchema = z.object({
   eligibilityNo: z.string().nullable(),
   preApprovalNo: z.string().nullable(),
   deliveryInvoiceNo: z.string().nullable(),
+  settledAt: z.string().nullable(),
 })
 
 const listSchema = z.object({
@@ -221,6 +231,9 @@ const settlementListSchema = z.object({
       serviceFeePaisa: z.number(),
       vatPaisa: z.number(),
       settlementPaisa: z.number(),
+      settlementState: z.enum(['PENDING', 'SETTLED']),
+      doiFileName: z.string().nullable(),
+      billFileName: z.string().nullable(),
     }),
   ),
   total: z.number(),
@@ -258,11 +271,10 @@ function applicationOf(s: z.infer<typeof applicationSchema>): Application {
   const app: Application = {
     ...s,
     stageLabel: STAGE_LABELS[s.stage],
-    status: statusOf({ stage: s.stage, settlement: null }),
+    status: statusOf(s),
     bankMessage: null,
     plan: { ...s.plan, serviceFeePaisa: null },
     qr: s.qr && { ...s.qr, scannedAt: null, failureReason: null, failureText: null },
-    settlement: null,
   }
   if (hasPendingRevisedOffer(app)) app.stageLabel = REVISED_OFFER_LABEL
   return app
@@ -273,8 +285,7 @@ function listItemOf(s: z.infer<typeof listItemSchema>): ApplicationListItem {
   return {
     ...item,
     stageLabel: revisedOfferPending ? REVISED_OFFER_LABEL : STAGE_LABELS[s.stage],
-    status: statusOf({ stage: s.stage, settlement: null }),
-    settledAt: null,
+    status: statusOf({ stage: s.stage, settlement: s.settledAt }),
     ref: stageRef(s),
   }
 }
@@ -374,11 +385,26 @@ export const applicationsApi = {
       applicationOf(await api.post(path(id, '/cancel'), applicationSchema, { body: { reason } })),
     ),
 
+  /** Settles a booked loan with the signed Delivery Order Invoice and the VAT bill */
+  settle: (id: string, files: { doi: File; bill: File }) =>
+    call(async () => {
+      const form = new FormData()
+      form.append('doi', files.doi)
+      form.append('bill', files.bill)
+      return applicationOf(await api.post(path(id, '/settle'), applicationSchema, { body: form }))
+    }),
+
+  /** Saves a settled loan's document (signed in: these are never public) */
+  downloadDocument: (id: string, kind: 'doi' | 'vat-bill', fallbackName: string) =>
+    call(async () => {
+      const file = await api.download(path(id, `/documents/${kind}`))
+      saveFile(file.blob, file.fileName ?? fallbackName)
+    }),
+
   // Not on the backend yet: the screens hide these (see LOAN_STEPS)
   resendOtp: (_id: string) => notYet(),
   changeDownPayment: (_id: string) => notYet(),
   newQr: (_id: string) => notYet(),
-  settle: (_id: string, _files: { doiFileName: string; billFileName: string }) => notYet(),
 
   listApplications: (filters: ApplicationFilters): Promise<ApplicationList> =>
     call(async () => {
@@ -428,9 +454,6 @@ export const applicationsApi = {
         items: list.items.map(({ loan, ...money }): LoanSettlement => ({
           ...listItemOf(loan),
           ...money,
-          settlementState: 'PENDING',
-          billFileName: null,
-          doiFileName: null,
         })),
       }
     }),

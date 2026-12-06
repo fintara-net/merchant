@@ -5,4 +5,11 @@ public static class StorageKeys
 {
     public static string ProductImage(Guid productId, string extension) =>
         $"products/{productId:N}/{Guid.NewGuid():N}.{extension}";
+
+    /// <summary>The folder served publicly at /files (product photos only)</summary>
+    public const string PublicFolder = "products";
+
+    /// <summary>A loan's settlement document; outside the public folder, so never served without sign-in</summary>
+    public static string LoanDocument(Guid applicationId, string kind, string extension) =>
+        $"loan-documents/{applicationId:N}/{kind}-{Guid.NewGuid():N}.{extension}";
 }

@@ -286,14 +286,17 @@ try
         await next();
     });
 
-    // Uploaded files (product photos), read-only and without sign-in: an <img> can't send a token.
+    // Product photos, read-only and without sign-in: an <img> can't send a token. Only the products
+    // folder is served, so loan documents in the same storage stay private.
     // Every upload gets a new name, so a file never changes and can be cached for good.
     if (storageRoot is not null)
     {
+        var publicFolder = Path.Combine(storageRoot.Path, PermissionApp.Application.Common.Storage.StorageKeys.PublicFolder);
+        Directory.CreateDirectory(publicFolder);
         app.UseStaticFiles(new StaticFileOptions
         {
-            FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(storageRoot.Path),
-            RequestPath = "/files",
+            FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(publicFolder),
+            RequestPath = "/files/" + PermissionApp.Application.Common.Storage.StorageKeys.PublicFolder,
             OnPrepareResponse = file =>
                 file.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable"
         });

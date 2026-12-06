@@ -9,6 +9,9 @@ public static class LoanRules
     public static readonly int[] Tenures = [3, 6, 9, 12, 18];
     public const int FinanceBps = 8000;
 
+    /// <summary>The largest settlement document (signed invoice or VAT bill) the store can upload</summary>
+    public const long MaxDocumentBytes = 5 * 1024 * 1024;
+
     /// <summary>Cash + QR: at least Rs 1 must be paid by QR.</summary>
     public const long MinQrPaisa = 100;
     /// <summary>Full cash: Rs 100 is paid by QR from the customer's own account, to verify it.</summary>
@@ -105,11 +108,12 @@ public static class LoanRules
     };
 
     /// <summary>The status the lists show: Draft until the bank answers, Pre-Approved until booked, then Approved.</summary>
-    public static string StatusOf(LoanStage stage) => stage switch
+    /// <summary>Settled once the store has uploaded the documents; settled loans are on Settlements, not Reports.</summary>
+    public static string StatusOf(LoanApplication application) => application.Stage switch
     {
         LoanStage.OtpSent or LoanStage.BankReview => "DRAFT",
         LoanStage.PreApproved or LoanStage.DownPaymentPending or LoanStage.CashPending => "PRE_APPROVED",
-        LoanStage.Booked => "APPROVED",
+        LoanStage.Booked => application.SettledAt is null ? "APPROVED" : "SETTLED",
         LoanStage.Rejected => "REJECTED",
         _ => "CANCELLED"
     };

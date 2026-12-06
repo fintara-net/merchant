@@ -12,6 +12,9 @@ public interface IFileStorage
     /// <summary>Removes the file; a missing file is not an error.</summary>
     Task DeleteAsync(string key, CancellationToken cancellationToken = default);
 
+    /// <summary>Opens the file for reading, or null when it isn't there.</summary>
+    Task<Stream?> OpenReadAsync(string key, CancellationToken cancellationToken = default);
+
     /// <summary>The address a browser loads the file from, built from the settings at read time.</summary>
     string PublicUrl(string key);
 }

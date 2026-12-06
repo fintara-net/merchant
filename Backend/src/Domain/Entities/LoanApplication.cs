@@ -165,6 +165,15 @@ public sealed class LoanApplication : BaseEntity
     public DateTime? BookedAt { get; private set; }
     public string? DeliveryInvoiceNo { get; private set; }
 
+    // Settled: the store uploaded the signed Delivery Order Invoice and the VAT bill
+    public DateTime? SettledAt { get; private set; }
+    public Guid? SettledByUserId { get; private set; }
+    public string? SettledBy { get; private set; }
+    public string? DoiFileKey { get; private set; }
+    public string? DoiFileName { get; private set; }
+    public string? VatBillFileKey { get; private set; }
+    public string? VatBillFileName { get; private set; }
+
     /// <summary>Bumped on every change, so two people can't move the same application at once.</summary>
     public int Version { get; private set; }
 
@@ -299,6 +308,17 @@ public sealed class LoanApplication : BaseEntity
         Close(LoanStage.Cancelled, reason, message);
     }
 
+    /// <summary>A booked loan is settled once, with the signed Delivery Order Invoice and the VAT bill.</summary>
+    public void Settle(LoanDocument doi, LoanDocument vatBill, Guid userId, string userName, DateTime now)
+    {
+        if (Stage != LoanStage.Booked) throw new InvalidOperationException("Only a booked loan can be settled.");
+        if (SettledAt is not null) throw new InvalidOperationException("This loan is already settled.");
+        (DoiFileKey, DoiFileName) = (doi.Key, doi.FileName);
+        (VatBillFileKey, VatBillFileName) = (vatBill.Key, vatBill.FileName);
+        (SettledByUserId, SettledBy, SettledAt) = (userId, userName, now);
+        Touch();
+    }
+
     // ── Helpers ────────────────────────────────────────────────
 
     private void SetPlan(LoanPlan plan)
@@ -369,3 +389,6 @@ public sealed class LoanNumberCounter
     public string Name { get; private set; } = null!;
     public long Value { get; private set; }
 }
+
+/// <summary>An uploaded document: where it is stored, and the name it was uploaded with.</summary>
+public sealed record LoanDocument(string Key, string FileName);

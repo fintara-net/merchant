@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, CircleAlert, CircleCheck, FileText } from 'lucide-react'
+import { ArrowLeft, CircleAlert, CircleCheck, Download, FileText } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Page } from '@/components/layout/page'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -14,7 +14,6 @@ import {
   DocumentField,
   lendingBanksQueryOptions,
   DOWN_PAYMENT_MODE_LABELS,
-  LOAN_STEPS,
   loansApi,
   Notice,
   pct,
@@ -100,10 +99,8 @@ function SettlePage() {
         <SettlementDetails app={app} money={money} />
         {app.settlement ? (
           <Settled app={app} />
-        ) : LOAN_STEPS.settle ? (
-          <SettleForm app={app} settlementPaisa={money.settlementPaisa} />
         ) : (
-          <Notice tone="info">This loan is waiting to be settled by the bank.</Notice>
+          <SettleForm app={app} settlementPaisa={money.settlementPaisa} />
         )}
       </div>
     </Page>
@@ -288,7 +285,7 @@ function SettleForm({ app, settlementPaisa }: { app: Application; settlementPais
     setSaving(true)
     setError(null)
     try {
-      await run(() => loansApi.settle(app.id, { doiFileName: doi.name, billFileName: bill.name }))
+      await run(() => loansApi.settle(app.id, { doi, bill }))
       toast.success(`${app.booking?.deliveryInvoiceNo ?? app.reference} settled`)
       void navigate({ to: BACK })
     } catch (e) {
@@ -347,20 +344,59 @@ function Settled({ app }: { app: Application }) {
         <CircleCheck aria-hidden className="size-6" />
       </span>
       <h2 className="text-lg font-semibold">Settled</h2>
-      <p className="text-sm text-muted">Settled {formatTransactionDate(s.settledAt)}</p>
-      {[s.doiFileName, s.billFileName].filter(Boolean).map((name) => (
-        <p
-          key={name}
-          className="flex max-w-full items-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-medium"
-        >
-          <FileText aria-hidden className="size-4 shrink-0 text-primary" />
-          <span className="truncate">{name}</span>
-        </p>
-      ))}
+      <p className="text-sm text-muted">
+        Settled {formatTransactionDate(s.settledAt)}
+        {s.settledBy && ` by ${s.settledBy}`}
+      </p>
+      <DocumentLink app={app} kind="doi" title="Delivery Order Invoice" fileName={s.doiFileName} />
+      <DocumentLink app={app} kind="vat-bill" title="VAT Bill" fileName={s.billFileName} />
       <Link to={BACK} className={buttonVariants({ variant: 'outline' })}>
         <ArrowLeft aria-hidden />
         Back to settlements
       </Link>
     </section>
+  )
+}
+
+/** Downloads a settled loan's document; it needs sign-in, so it can't be a plain link */
+function DocumentLink({
+  app,
+  kind,
+  title,
+  fileName,
+}: {
+  app: Application
+  kind: 'doi' | 'vat-bill'
+  title: string
+  fileName: string
+}) {
+  const [busy, setBusy] = useState(false)
+  const open = async () => {
+    setBusy(true)
+    try {
+      await loansApi.downloadDocument(app.id, kind, fileName)
+    } catch (e) {
+      toast.error(
+        e instanceof Error ? e.message : 'The document couldn’t be downloaded. Try again.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => void open()}
+      disabled={busy}
+      title={`Download ${fileName}`}
+      className="flex w-full max-w-sm cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 text-left text-sm hover:bg-accent disabled:cursor-wait disabled:opacity-70"
+    >
+      <FileText aria-hidden className="size-4 shrink-0 text-primary" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{title}</span>
+        <span className="block truncate text-muted">{fileName}</span>
+      </span>
+      <Download aria-hidden className="size-4 shrink-0 text-muted" />
+    </button>
   )
 }

@@ -22,6 +22,7 @@ public sealed class LoanApplicationServiceTests : IDisposable
     private readonly SqliteConnection _connection;
     private readonly AppDbContext _db;
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
+    private readonly MemoryFileStorage _files = new();
     private readonly LoanApplicationService _loans;
     private readonly Tenant _kingsway;
     private readonly User _fintara;
@@ -67,7 +68,7 @@ public sealed class LoanApplicationServiceTests : IDisposable
         }));
         _loans = new LoanApplicationService(
             new EfLoanStore(_db), new SimulatedPlusGateway(), new FakeLosClient(), new EfProductStore(_db),
-            new EfUserRepository(_db), new EfTenantRepository(_db), protector, new EfAuditLog(_db), _clock);
+            new EfUserRepository(_db), new EfTenantRepository(_db), protector, new EfAuditLog(_db), _files, _clock);
     }
 
     public void Dispose()
@@ -344,5 +345,104 @@ public sealed class LoanApplicationServiceTests : IDisposable
     {
         var request = new NewLoanApplicationRequest(Guid.NewGuid(), 6, "BANK001", "00115161234", "Ram Thapa", mobile, null);
         Assert.Equal(valid, new NewLoanApplicationValidator().Validate(request).IsValid);
+    }
+
+    // ── Settling ───────────────────────────────────────────────
+
+    private static readonly byte[] Pdf = "%PDF-1.7\n test document"u8.ToArray();
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
+
+    private static LoanDocumentUpload Upload(byte[] bytes, string name) => new(new MemoryStream(bytes), bytes.Length, name);
+
+    private async Task<LoanApplicationResponse> BookedAsync()
+    {
+        var approved = await DecidedAsync(_samsung);
+        await PayByQrAsync(approved.Id);
+        return await _loans.CompletePaymentAsync(_kingswayUser.Id, approved.Id, new CompletePaymentRequest(null), Token);
+    }
+
+    private Task<LoanApplicationResponse> SettleAsync(Guid id, User? by = null) =>
+        _loans.SettleAsync((by ?? _kingswayUser).Id, id, Upload(Pdf, "DOI signed.pdf"), Upload(Png, "vat-bill.png"), Token);
+
+    [Fact]
+    public async Task A_booked_loan_is_settled_once_with_both_documents_kept_privately()
+    {
+        var booked = await BookedAsync();
+
+        var settled = await SettleAsync(booked.Id);
+        var again = await Assert.ThrowsAsync<ConflictException>(() => SettleAsync(booked.Id));
+
+        Assert.Equal(("DOI signed.pdf", "vat-bill.png", "Test User (kingsway)"),
+            (settled.Settlement!.DoiFileName, settled.Settlement.BillFileName, settled.Settlement.SettledBy));
+        Assert.Contains("already settled", again.Message);
+        Assert.Equal(2, _files.Keys.Count);
+        Assert.All(_files.Keys, key => Assert.StartsWith($"loan-documents/{booked.Id:N}/", key));
+
+        var doi = await _loans.DocumentAsync(_kingswayUser.Id, booked.Id, "doi", Token);
+        using var bytes = new MemoryStream();
+        await doi.Content.CopyToAsync(bytes, Token);
+        Assert.Equal(Pdf, bytes.ToArray());
+        Assert.Equal(("application/pdf", "DOI signed.pdf"), (doi.ContentType, doi.FileName));
+        Assert.Equal("image/png", (await _loans.DocumentAsync(_fintara.Id, booked.Id, "vat-bill", Token)).ContentType);
+    }
+
+    [Fact]
+    public async Task Settled_loans_move_from_to_settle_to_settled()
+    {
+        var booked = await BookedAsync();
+        await SettleAsync(booked.Id);
+
+        var pending = await _loans.SettlementsAsync(_kingswayUser.Id, new LoanSettlementQuery("today", null, "PENDING", null, null), Token);
+        var settled = await _loans.SettlementsAsync(_kingswayUser.Id, new LoanSettlementQuery("today", null, "SETTLED", null, null), Token);
+        var summary = await _loans.SummaryAsync(_kingswayUser.Id, Token);
+        var reports = await _loans.ListAsync(_kingswayUser.Id, new LoanListQuery(null, null, null, null, null, null, null, null, null, null, null, null), Token);
+
+        Assert.Empty(pending.Items);
+        var row = Assert.Single(settled.Items);
+        Assert.Equal(("SETTLED", "DOI signed.pdf", "vat-bill.png"), (row.SettlementState, row.DoiFileName, row.BillFileName));
+        Assert.NotNull(row.Loan.SettledAt);
+        Assert.Equal(0, summary.SettlementDue.Count);
+        Assert.Equal(1, summary.EmiSales.Single(s => s.Range == "today").Count);
+        Assert.Empty(reports.Items);
+    }
+
+    [Fact]
+    public async Task Only_a_booked_loan_can_be_settled_and_only_with_a_pdf_jpg_or_png()
+    {
+        var approved = await DecidedAsync(_samsung);
+        await Assert.ThrowsAsync<ConflictException>(() => SettleAsync(approved.Id));
+
+        var booked = await BookedAsync();
+        var missing = await Assert.ThrowsAsync<ConflictException>(() =>
+            _loans.SettleAsync(_kingswayUser.Id, booked.Id, Upload(Pdf, "doi.pdf"), null, Token));
+        var wrongType = await Assert.ThrowsAsync<ConflictException>(() =>
+            _loans.SettleAsync(_kingswayUser.Id, booked.Id, Upload("hello"u8.ToArray(), "doi.pdf"), Upload(Png, "bill.png"), Token));
+        var tooBig = await Assert.ThrowsAsync<ConflictException>(() =>
+            _loans.SettleAsync(_kingswayUser.Id, booked.Id, Upload(Pdf, "doi.pdf"),
+                new LoanDocumentUpload(new MemoryStream(Png), LoanRules.MaxDocumentBytes + 1, "bill.png"), Token));
+
+        Assert.Contains("bill", missing.FieldErrors.Keys);
+        Assert.Equal("Upload a PDF, JPG or PNG file.", wrongType.FieldErrors["doi"]);
+        Assert.Contains("bill", tooBig.FieldErrors.Keys);
+        Assert.Empty(_files.Keys);
+        Assert.Null((await _loans.GetAsync(_kingswayUser.Id, booked.Id, Token)).Settlement);
+    }
+
+    [Fact]
+    public async Task Another_merchant_cant_settle_or_open_the_documents()
+    {
+        var booked = await BookedAsync();
+        await SettleAsync(booked.Id);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => SettleAsync(booked.Id, by: _himalUser));
+        await Assert.ThrowsAsync<NotFoundException>(() => _loans.DocumentAsync(_himalUser.Id, booked.Id, "doi", Token));
+        await Assert.ThrowsAsync<NotFoundException>(() => _loans.DocumentAsync(_kingswayUser.Id, booked.Id, "other", Token));
+    }
+
+    [Fact]
+    public void Loan_documents_are_kept_outside_the_public_folder()
+    {
+        var key = PermissionApp.Application.Common.Storage.StorageKeys.LoanDocument(Guid.NewGuid(), "doi", "pdf");
+        Assert.False(key.StartsWith(PermissionApp.Application.Common.Storage.StorageKeys.PublicFolder + "/"));
     }
 }

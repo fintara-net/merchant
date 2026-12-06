@@ -53,6 +53,11 @@ public sealed class LoanApplicationConfiguration : IEntityTypeConfiguration<Loan
 
         builder.Property(a => a.LoanAccountNo).HasMaxLength(60);
         builder.Property(a => a.DeliveryInvoiceNo).HasMaxLength(30);
+        builder.Property(a => a.SettledBy).HasMaxLength(200);
+        builder.Property(a => a.DoiFileKey).HasMaxLength(300);
+        builder.Property(a => a.DoiFileName).HasMaxLength(255);
+        builder.Property(a => a.VatBillFileKey).HasMaxLength(300);
+        builder.Property(a => a.VatBillFileName).HasMaxLength(255);
 
         builder.Property(a => a.Version).IsConcurrencyToken();
         builder.Ignore(a => a.Plan);
@@ -62,6 +67,7 @@ public sealed class LoanApplicationConfiguration : IEntityTypeConfiguration<Loan
         builder.HasOne<Product>().WithMany().HasForeignKey(a => a.ProductId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Tenant>().WithMany().HasForeignKey(a => a.MerchantId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(a => a.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>().WithMany().HasForeignKey(a => a.SettledByUserId).OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(a => a.Instalments).WithOne().HasForeignKey(i => i.ApplicationId);
         builder.Navigation(a => a.Instalments).UsePropertyAccessMode(PropertyAccessMode.Field);

@@ -232,6 +232,14 @@ namespace PermissionApp.Infrastructure.Migrations
                     b.Property<long>("DiscountPaisa")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("DoiFileKey")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("DoiFileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
                     b.Property<long>("DownPaymentPaisa")
                         .HasColumnType("bigint");
 
@@ -332,6 +340,16 @@ namespace PermissionApp.Infrastructure.Migrations
                     b.Property<DateTime?>("RevisedAcceptedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("SettledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SettledBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("SettledByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Sku")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -350,6 +368,14 @@ namespace PermissionApp.Infrastructure.Migrations
 
                     b.Property<Guid?>("UpdatedBy")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("VatBillFileKey")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("VatBillFileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -378,6 +404,8 @@ namespace PermissionApp.Infrastructure.Migrations
 
                     b.HasIndex("Reference")
                         .IsUnique();
+
+                    b.HasIndex("SettledByUserId");
 
                     b.HasIndex("Stage");
 
@@ -1432,6 +1460,11 @@ namespace PermissionApp.Infrastructure.Migrations
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("PermissionApp.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("SettledByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PermissionApp.Domain.Entities.LoanInstalment", b =>

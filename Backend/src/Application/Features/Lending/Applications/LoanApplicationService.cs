@@ -1,5 +1,6 @@
 using System.Text;
 using PermissionApp.Application.Common;
+using PermissionApp.Application.Common.Storage;
 using PermissionApp.Application.Features.Authentication.TwoFactor;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Products;
@@ -25,6 +26,7 @@ public sealed class LoanApplicationService(
     ITenantRepository tenants,
     ISecretProtector protector,
     IAuditLog audit,
+    IFileStorage files,
     TimeProvider time)
 {
     private const int MaxPageSize = 100;
@@ -217,6 +219,89 @@ public sealed class LoanApplicationService(
         return await RespondAsync(application, cancellationToken);
     }
 
+    /// <summary>
+    /// The store settles a booked loan with the signed Delivery Order Invoice and the VAT bill
+    /// (PDF, JPG or PNG, up to 5 MB each). Kept private: only signed-in users in scope can open them.
+    /// </summary>
+    public async Task<LoanApplicationResponse> SettleAsync(
+        Guid callerId, Guid id, LoanDocumentUpload? doi, LoanDocumentUpload? bill, CancellationToken cancellationToken)
+    {
+        var caller = await GetCallerAsync(callerId, cancellationToken);
+        var application = await GetScopedAsync(caller, id, cancellationToken);
+        if (application.SettledAt is not null) throw new ConflictException("This loan is already settled.");
+        if (application.Stage != LoanStage.Booked) throw new ConflictException("Only a booked loan can be settled.");
+
+        var doiFile = await ReadDocumentAsync(doi, "doi", "the signed delivery order invoice", cancellationToken);
+        var billFile = await ReadDocumentAsync(bill, "bill", "the VAT bill", cancellationToken);
+
+        var saved = new List<string>();
+        try
+        {
+            var doiDoc = await SaveDocumentAsync(application.Id, "doi", doiFile, saved, cancellationToken);
+            var billDoc = await SaveDocumentAsync(application.Id, "vat-bill", billFile, saved, cancellationToken);
+            Step(() => application.Settle(doiDoc, billDoc, caller.Id, $"{caller.FirstName} {caller.LastName} ({caller.Username})".Trim(), Now()));
+            await SaveAsync(caller, application, "loan.settled", cancellationToken);
+        }
+        catch
+        {
+            // Nothing half-done: a failed settle leaves no stray files
+            foreach (var key in saved) await files.DeleteAsync(key, CancellationToken.None);
+            throw;
+        }
+        return await RespondAsync(application, cancellationToken);
+    }
+
+    /// <summary>A settled loan's document ("doi" or "vat-bill"), for signed-in users who can see the loan.</summary>
+    public async Task<LoanDocumentFile> DocumentAsync(Guid callerId, Guid id, string kind, CancellationToken cancellationToken)
+    {
+        var caller = await GetCallerAsync(callerId, cancellationToken);
+        var application = await GetScopedAsync(caller, id, cancellationToken);
+        var (key, name) = kind switch
+        {
+            "doi" => (application.DoiFileKey, application.DoiFileName),
+            "vat-bill" => (application.VatBillFileKey, application.VatBillFileName),
+            _ => (null, null)
+        };
+        if (key is null) throw new NotFoundException("This document doesn’t exist.");
+        var content = await files.OpenReadAsync(key, cancellationToken)
+            ?? throw new NotFoundException("This document’s file is missing. Contact Fintara.");
+        var contentType = Path.GetExtension(key) switch
+        {
+            ".pdf" => "application/pdf",
+            ".png" => "image/png",
+            _ => "image/jpeg"
+        };
+        return new LoanDocumentFile(content, contentType, name ?? Path.GetFileName(key));
+    }
+
+    private static async Task<(byte[] Bytes, ImageFormat Format, string Name)> ReadDocumentAsync(
+        LoanDocumentUpload? upload, string field, string what, CancellationToken cancellationToken)
+    {
+        if (upload is null || upload.Length <= 0) throw Field(field, $"Upload {what}.");
+        if (upload.Length > LoanRules.MaxDocumentBytes) throw Field(field, "Choose a file under 5 MB.");
+        using var buffer = new MemoryStream();
+        await upload.Content.CopyToAsync(buffer, cancellationToken);
+        if (buffer.Length == 0) throw Field(field, $"Upload {what}.");
+        if (buffer.Length > LoanRules.MaxDocumentBytes) throw Field(field, "Choose a file under 5 MB.");
+        var bytes = buffer.ToArray();
+        var format = DocumentFormat.Detect(bytes.AsSpan(0, Math.Min(bytes.Length, 16)))
+            ?? throw Field(field, "Upload a PDF, JPG or PNG file.");
+        var name = Path.GetFileName(upload.FileName.Replace('\\', '/')).Trim();
+        if (name.Length == 0) name = $"{field}.{format.Extension}";
+        if (name.Length > 255) name = name[^255..];
+        return (bytes, format, name);
+    }
+
+    private async Task<LoanDocument> SaveDocumentAsync(
+        Guid applicationId, string kind, (byte[] Bytes, ImageFormat Format, string Name) file, List<string> saved, CancellationToken cancellationToken)
+    {
+        var key = StorageKeys.LoanDocument(applicationId, kind, file.Format.Extension);
+        using var content = new MemoryStream(file.Bytes);
+        await files.SaveAsync(key, content, file.Format.ContentType, cancellationToken);
+        saved.Add(key);
+        return new LoanDocument(key, file.Name);
+    }
+
     // ── Lists, settlements and the summary ─────────────────────
 
     /// <summary>Applications in progress or approved (not rejected or cancelled), newest first.</summary>
@@ -235,15 +320,15 @@ public sealed class LoanApplicationService(
                 CreatedFrom: query.From is { } from ? LoanRules.NepalDayStart(from) : null,
                 CreatedBefore: query.To is { } to ? LoanRules.NepalDayStart(to).AddDays(1) : null,
                 WithoutImei: query.WithoutImei == true), cancellationToken))
-            .Where(a => LoanRules.StatusOf(a.Stage) is "DRAFT" or "PRE_APPROVED" or "APPROVED")
+            .Where(a => LoanRules.StatusOf(a) is "DRAFT" or "PRE_APPROVED" or "APPROVED")
             .ToList();
         var counts = new LoanStatusCounts(
             rows.Count,
-            rows.Count(a => LoanRules.StatusOf(a.Stage) == "DRAFT"),
-            rows.Count(a => LoanRules.StatusOf(a.Stage) == "PRE_APPROVED"),
-            rows.Count(a => LoanRules.StatusOf(a.Stage) == "APPROVED"));
+            rows.Count(a => LoanRules.StatusOf(a) == "DRAFT"),
+            rows.Count(a => LoanRules.StatusOf(a) == "PRE_APPROVED"),
+            rows.Count(a => LoanRules.StatusOf(a) == "APPROVED"));
         var matching = rows
-            .Where(a => string.IsNullOrEmpty(query.Status) || LoanRules.StatusOf(a.Stage) == query.Status)
+            .Where(a => string.IsNullOrEmpty(query.Status) || LoanRules.StatusOf(a) == query.Status)
             .OrderByDescending(a => a.CreatedAt)
             .ToList();
         var (page, pageSize) = Paging(query.Page, query.PageSize, 20);
@@ -258,13 +343,16 @@ public sealed class LoanApplicationService(
     {
         var scope = ScopeOf(await GetCallerAsync(callerId, cancellationToken));
         var (from, to) = LoanRules.Period(query.Range ?? "30d", Now());
-        // Nothing is settled yet (no settle step), so every booked loan is still to settle
-        var rows = query.State == "SETTLED"
-            ? []
-            : (await store.ListAsync(new LoanFilter(scope, BankCode: query.Bank, BookedOnly: true,
+        var rows = (await store.ListAsync(new LoanFilter(scope, BankCode: query.Bank, BookedOnly: true,
                 BookedFrom: from, BookedBefore: to == DateTime.MaxValue ? null : to), cancellationToken))
-                .OrderByDescending(a => a.BookedAt)
-                .ToList();
+            .Where(a => query.State switch
+            {
+                "SETTLED" => a.SettledAt is not null,
+                "PENDING" => a.SettledAt is null,
+                _ => true
+            })
+            .OrderByDescending(a => a.BookedAt)
+            .ToList();
         var (page, pageSize) = Paging(query.Page, query.PageSize, 10);
         var stores = await StoreNamesAsync(cancellationToken);
         return new LoanSettlementListResponse(
@@ -284,23 +372,24 @@ public sealed class LoanApplicationService(
         var all = await store.ListAsync(new LoanFilter(scope), cancellationToken);
         var today = all.Where(a => a.CreatedAt >= LoanRules.StartOfNepalDay(now)).ToList();
         var booked = all.Where(a => a.Stage == LoanStage.Booked).ToList();
+        var toSettle = booked.Where(a => a.SettledAt is null).ToList();
         var stores = await StoreNamesAsync(cancellationToken);
 
         return new LoanSummaryResponse(
             new LoanStatsResponse(
                 today.Count,
-                today.Count(a => LoanRules.StatusOf(a.Stage) is "DRAFT" or "PRE_APPROVED"),
+                today.Count(a => LoanRules.StatusOf(a) is "DRAFT" or "PRE_APPROVED"),
                 today.Count(a => a.Stage == LoanStage.Booked),
                 today.Count(a => a.Stage == LoanStage.Rejected),
                 today.Count(a => a.Stage == LoanStage.Cancelled),
                 today.Where(a => a.Stage == LoanStage.Booked).Sum(a => a.LoanPaisa),
                 today.Where(a => a.Stage == LoanStage.Booked).Sum(a => a.Plan.PricePaisa)),
             new LoanSettlementDueResponse(
-                booked.Count,
-                booked.Sum(a => a.LoanPaisa),
-                booked.Sum(a => LoanRules.Settlement(a.LoanPaisa, a.QrPaisa).Settlement),
-                booked.Min(a => a.BookedAt)),
-            all.Where(a => LoanRules.StatusOf(a.Stage) is "DRAFT" or "PRE_APPROVED" or "APPROVED")
+                toSettle.Count,
+                toSettle.Sum(a => a.LoanPaisa),
+                toSettle.Sum(a => LoanRules.Settlement(a.LoanPaisa, a.QrPaisa).Settlement),
+                toSettle.Min(a => a.BookedAt)),
+            all.Where(a => LoanRules.StatusOf(a) is "DRAFT" or "PRE_APPROVED" or "APPROVED")
                 .OrderByDescending(a => a.CreatedAt).Take(5).Select(a => ListItem(a, stores)).ToList(),
             LoanRules.Ranges.Select(range =>
             {
@@ -377,6 +466,9 @@ public sealed class LoanApplicationService(
             a.Stage == LoanStage.Booked ? new LoanBookingResponse(a.LoanAccountNo, a.BookedAt, a.DeliveryInvoiceNo) : null,
             a.DeviceIdentifier is { } device ? new LoanDeviceResponse(device, a.DeviceLabel) : null,
             a.WaiverAgreedAt is { } agreedAt ? new LoanWaiverResponse(agreedAt, a.WaiverAgreedBy ?? "", a.WaiverText ?? "") : null,
+            a.SettledAt is { } settledAt
+                ? new LoanSettledResponse(settledAt, a.SettledBy ?? "", a.DoiFileName ?? "", a.VatBillFileName ?? "")
+                : null,
             new LoanRulesResponse(LoanRules.MinQrPaisa, LoanRules.VerifyPaisa, LoanRules.QrExpirySeconds, LoanRules.OtpLength),
             gateway.IsSimulated);
     }
@@ -389,13 +481,14 @@ public sealed class LoanApplicationService(
         a.MerchantId is { } m ? stores.GetValueOrDefault(m, "") : "Fintara",
         a.ProductName, BankRef(a), a.AccountName, a.MobileMasked, a.WaiverAgreedAt is not null,
         a.Tenure, a.EmiPaisa, a.LoanPaisa, a.MrpPaisa, a.LoanOfferRef, a.ProductId, a.CategoryName, a.Brand,
-        a.EligibilityNo, a.PreApprovalNo, a.DeliveryInvoiceNo);
+        a.EligibilityNo, a.PreApprovalNo, a.DeliveryInvoiceNo, a.SettledAt);
 
     private LoanSettlementResponse SettlementOf(LoanApplication a, IReadOnlyDictionary<Guid, string> stores)
     {
         var (fee, vat, settlement) = LoanRules.Settlement(a.LoanPaisa, a.QrPaisa);
         return new LoanSettlementResponse(ListItem(a, stores), a.BookedAt ?? a.CreatedAt, a.LoanAccountNo,
-            a.DownPaymentPaisa, a.QrPaisa, fee, vat, settlement);
+            a.DownPaymentPaisa, a.QrPaisa, fee, vat, settlement,
+            a.SettledAt is null ? "PENDING" : "SETTLED", a.DoiFileName, a.VatBillFileName);
     }
 
     private async Task<LoanStoreRef> StoreOfAsync(Guid? merchantId, CancellationToken cancellationToken)

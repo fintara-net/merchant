@@ -11,6 +11,7 @@ using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
 using PermissionApp.Infrastructure.Persistence;
 using PermissionApp.Infrastructure.Storage;
+using PermissionApp.Tests.Support;
 
 namespace PermissionApp.Tests.Products;
 
@@ -18,7 +19,7 @@ public sealed class ProductServiceTests : IDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly AppDbContext _db;
-    private readonly MemoryStorage _files = new();
+    private readonly MemoryFileStorage _files = new();
     private readonly ProductService _products;
     private readonly ProductCategoryService _categories;
     private readonly Tenant _kingsway;
@@ -308,27 +309,5 @@ public sealed class ProductServiceTests : IDisposable
         {
             Directory.Delete(folder, recursive: true);
         }
-    }
-
-    private sealed class MemoryStorage : IFileStorage
-    {
-        private readonly Dictionary<string, byte[]> _files = [];
-
-        public IReadOnlyCollection<string> Keys => _files.Keys;
-
-        public async Task SaveAsync(string key, Stream content, string contentType, CancellationToken cancellationToken = default)
-        {
-            using var copy = new MemoryStream();
-            await content.CopyToAsync(copy, cancellationToken);
-            _files[key] = copy.ToArray();
-        }
-
-        public Task DeleteAsync(string key, CancellationToken cancellationToken = default)
-        {
-            _files.Remove(key);
-            return Task.CompletedTask;
-        }
-
-        public string PublicUrl(string key) => $"https://cdn.test/{key}";
     }
 }

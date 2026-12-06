@@ -17,14 +17,12 @@ const los = { ...loanCatalog, ...applicationsApi }
 
 /**
  * Steps the backend doesn't have yet. The screens hide their buttons: resending the code,
- * changing the down payment option, a new QR, the demo's failed payments, and settling.
+ * changing the down payment option and a new QR.
  */
 export const LOAN_STEPS = {
   resendOtp: false,
   changeDownPayment: false,
   newQr: false,
-  failedPayments: false,
-  settle: false,
 } as const
 
 export const loanKeys = {

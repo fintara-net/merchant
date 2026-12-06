@@ -196,11 +196,13 @@ export interface Application {
   device: null | { imei: string; label?: DeviceLabel }
   /** The store sold it without the IMEI and agreed to pay Fintara's commission directly */
   deviceWaiver: DeviceWaiver | null
-  /**
-   * The store settled the booked loan with its VAT bill and the signed Delivery Order Invoice
-   * (demo only: not in the LOS API yet)
-   */
-  settlement: null | { settledAt: string; billFileName: string; doiFileName: string | null }
+  /** The store settled the booked loan with the signed Delivery Order Invoice and the VAT bill */
+  settlement: null | {
+    settledAt: string
+    settledBy: string
+    doiFileName: string
+    billFileName: string
+  }
   rules: Rules
   /** The bank is a demo bank: the screens offer buttons that act as the customer */
   mockTools: boolean

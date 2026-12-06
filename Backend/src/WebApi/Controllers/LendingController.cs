@@ -124,4 +124,31 @@ public sealed class LendingController(
     [RequirePermission(DashboardResources.Lending, PermissionAction.Create)]
     public async Task<IActionResult> Cancel(Guid id, CancelLoanRequest request, CancellationToken cancellationToken) =>
         Ok(await applications.CancelAsync(CallerId, id, request, cancellationToken));
+
+    /// <summary>
+    /// Settles a booked loan: form upload with "doi" (the signed Delivery Order Invoice) and
+    /// "bill" (the VAT bill), each a PDF, JPG or PNG up to 5 MB
+    /// </summary>
+    [HttpPost("applications/{id:guid}/settle")]
+    [RequestSizeLimit(2 * LoanRules.MaxDocumentBytes + 64 * 1024)]
+    [RequirePermission(DashboardResources.Lending, PermissionAction.Create)]
+    public async Task<IActionResult> Settle(Guid id, IFormFile? doi, IFormFile? bill, CancellationToken cancellationToken)
+    {
+        await using var doiContent = doi?.OpenReadStream();
+        await using var billContent = bill?.OpenReadStream();
+        return Ok(await applications.SettleAsync(CallerId, id,
+            doi is null ? null : new LoanDocumentUpload(doiContent!, doi.Length, doi.FileName),
+            bill is null ? null : new LoanDocumentUpload(billContent!, bill.Length, bill.FileName),
+            cancellationToken));
+    }
+
+    /// <summary>A settled loan's document, "doi" or "vat-bill" (signed in, never public)</summary>
+    [HttpGet("applications/{id:guid}/documents/{kind}")]
+    [RequirePermission(DashboardResources.Lending, PermissionAction.Read)]
+    public async Task<IActionResult> Document(Guid id, string kind, CancellationToken cancellationToken)
+    {
+        var file = await applications.DocumentAsync(CallerId, id, kind, cancellationToken);
+        Response.Headers.CacheControl = "private, no-store";
+        return File(file.Content, file.ContentType, file.FileName);
+    }
 }
