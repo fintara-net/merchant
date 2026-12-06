@@ -89,6 +89,15 @@ public sealed class RoleManagementTests : IDisposable
         Assert.Equal(["read", "create", "update"], role.Permissions[DashboardResources.Merchants]);
     }
 
+    [Fact]
+    public async Task Custom_roles_can_hold_every_products_action()
+    {
+        var role = await _service.CreateAsync(_superAdmin.Id, new SaveRoleRequest("Main distributor", null,
+            Grants(DashboardResources.Products, "read", "create", "update", "delete")), Token);
+
+        Assert.Equal(["read", "create", "update", "delete"], role.Permissions[DashboardResources.Products]);
+    }
+
     [Theory]
     [InlineData(DashboardResources.IssuingBanks)]
     [InlineData(DashboardResources.Roles)]
