@@ -15,21 +15,33 @@ public sealed class EffectivePermissionsResolver : IEffectivePermissionsResolver
     private readonly IRolePermissionRepository _rolePermissionRepository;
     private readonly IPermissionRepository _permissionRepository;
     private readonly IRoleRepository _roleRepository;
+    private readonly IUserRepository _userRepository;
 
     public EffectivePermissionsResolver(
         IUserRoleRepository userRoleRepository,
         IRolePermissionRepository rolePermissionRepository,
         IPermissionRepository permissionRepository,
-        IRoleRepository roleRepository)
+        IRoleRepository roleRepository,
+        IUserRepository userRepository)
     {
         _userRoleRepository = userRoleRepository;
         _rolePermissionRepository = rolePermissionRepository;
         _permissionRepository = permissionRepository;
         _roleRepository = roleRepository;
+        _userRepository = userRepository;
     }
 
     public async Task<IReadOnlyDictionary<string, PermissionAction>> ResolveAsync(Guid userId, Guid? tenantId, CancellationToken cancellationToken = default)
     {
+        // The super admin can do everything, whatever its role's rows say: editing or emptying
+        // the Super Admin role on the Roles page must never lock Fintara out
+        var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
+        if (user?.Type == UserType.SuperAdmin)
+        {
+            var everything = await _permissionRepository.GetAllAsync(cancellationToken);
+            return everything.ToDictionary(p => p.Code, _ => PermissionAction.All);
+        }
+
         // Step 1: get this user's role ids (tenant-scoped, or system-wide if tenantId is null).
         var roleIds = await ResolveRoleIdsAsync(userId, tenantId, cancellationToken);
 

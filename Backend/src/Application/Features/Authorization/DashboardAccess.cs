@@ -56,7 +56,8 @@ public static class PermissionCatalogue
             [View, new("export", "Export", PermissionAction.Export)]),
         new(DashboardResources.Lending, "Digital Lending", true, [View, Add]),
         new(DashboardResources.Products, "Products", true, [View, Add, Edit, Delete]),
-        // The categories are one shared list: a merchant role that can edit them edits everyone's
+        // One list shared by every merchant. Merchant roles start with View only; a merchant role
+        // the super admin gives Add, Edit or Delete changes the list for everyone
         new(DashboardResources.ProductCategories, "Categories", true, [View, Add, Edit, Delete]),
         new(DashboardResources.Users, "Users", true,
         [
@@ -95,13 +96,12 @@ public static class DashboardRoles
     public const string MerchantViewer = "merchant-viewer";
 
     /// <summary>
-    /// Locked roles can't be edited. The merchant roles (Merchant Admin, Manager, Viewer) are only
-    /// a starting point: Fintara changes them on the Roles page, and restarts keep those changes.
+    /// Built-in roles can't be deleted, because seeding, onboarding and sign-in look them up by
+    /// code. That is all it means: the super admin edits every role's permissions, these included,
+    /// and the seeded grants are only a starting point that restarts keep.
     /// </summary>
-    public static bool IsLocked(string code) => code is SuperAdmin or Bank;
-
-    /// <summary>Built-in roles can't be deleted. Manager and Viewer can still be edited.</summary>
-    public static bool IsBuiltIn(string code) => IsLocked(code) || code is MerchantManager or MerchantViewer;
+    public static bool IsBuiltIn(string code) =>
+        code is SuperAdmin or Bank or Merchant or MerchantManager or MerchantViewer;
 
     /// <summary>Every role except the super admin and bank roles is for merchant users.</summary>
     public static bool IsForMerchants(string code) => code is not (SuperAdmin or Bank);
@@ -136,6 +136,7 @@ public static class DashboardRoles
             [DashboardResources.Transactions] = PermissionAction.Read | PermissionAction.Export,
             [DashboardResources.Lending] = PermissionAction.Read | PermissionAction.Create,
             [DashboardResources.Products] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete,
+            [DashboardResources.ProductCategories] = PermissionAction.Read,
             [DashboardResources.Users] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete
                 | PermissionAction.Lock | PermissionAction.ResetPassword | PermissionAction.ResetTwoFactor
         }),
@@ -145,13 +146,15 @@ public static class DashboardRoles
             [DashboardResources.Transactions] = PermissionAction.Read | PermissionAction.Export,
             [DashboardResources.Users] = PermissionAction.Read,
             [DashboardResources.Lending] = PermissionAction.Read | PermissionAction.Create,
-            [DashboardResources.Products] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update
+            [DashboardResources.Products] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update,
+            [DashboardResources.ProductCategories] = PermissionAction.Read
         }),
         new(MerchantViewer, "Viewer", "Sees transactions, Digital Lending and products.", new Dictionary<string, PermissionAction>
         {
             [DashboardResources.Transactions] = PermissionAction.Read,
             [DashboardResources.Lending] = PermissionAction.Read,
-            [DashboardResources.Products] = PermissionAction.Read
+            [DashboardResources.Products] = PermissionAction.Read,
+            [DashboardResources.ProductCategories] = PermissionAction.Read
         })
     ];
 }

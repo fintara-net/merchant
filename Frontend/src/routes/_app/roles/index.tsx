@@ -123,7 +123,6 @@ function RolesPage() {
       figures={[
         { label: 'Roles', value: roles.length },
         { label: 'Active', value: roles.filter((role) => role.isActive).length },
-        { label: 'Custom', value: roles.filter((role) => !role.isBuiltIn).length },
       ]}
       toolbar={
         <SearchInput

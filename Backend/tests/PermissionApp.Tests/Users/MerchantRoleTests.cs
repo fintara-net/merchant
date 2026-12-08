@@ -45,7 +45,7 @@ public sealed class MerchantRoleTests : IDisposable
             new EfRefreshTokenRepository(_db),
             new EfRecoveryCodeRepository(_db),
             new SuperAdminGuard(roles, userRoles),
-            new EffectivePermissionsResolver(userRoles, rolePermissions, permissions, roles),
+            new EffectivePermissionsResolver(userRoles, rolePermissions, permissions, roles, new EfUserRepository(_db)),
             rolePermissions,
             permissions,
             new PasswordHasher<User>(),
@@ -426,11 +426,12 @@ public sealed class MerchantRoleTests : IDisposable
     }
 
     [Fact]
-    public void Viewer_sees_transactions_lending_and_products_only()
+    public void Viewer_sees_transactions_lending_products_and_categories_only()
     {
         var viewer = DashboardRoles.MerchantRoles.Single(r => r.Code == DashboardRoles.MerchantViewer);
 
-        Assert.Equal([DashboardPermissions.TransactionsRead, DashboardPermissions.LendingRead, DashboardPermissions.ProductsRead],
+        Assert.Equal([DashboardPermissions.TransactionsRead, DashboardPermissions.LendingRead, DashboardPermissions.ProductsRead,
+                DashboardPermissions.CategoriesRead],
             DashboardPermissions.FromGrants(viewer.Grants));
     }
 
@@ -442,7 +443,7 @@ public sealed class MerchantRoleTests : IDisposable
         Assert.Equal(
             [DashboardPermissions.TransactionsRead, DashboardPermissions.TransactionsExport, DashboardPermissions.UsersRead,
                 DashboardPermissions.LendingRead, DashboardPermissions.LendingCreate, DashboardPermissions.ProductsRead,
-                DashboardPermissions.ProductsCreate, DashboardPermissions.ProductsUpdate],
+                DashboardPermissions.ProductsCreate, DashboardPermissions.ProductsUpdate, DashboardPermissions.CategoriesRead],
             DashboardPermissions.FromGrants(manager.Grants));
     }
 

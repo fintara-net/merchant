@@ -95,17 +95,28 @@ public static class SeedData
             }
         }
 
+        // Every role's grants are only a starting point, given when the role is first created:
+        // after that the Roles page owns them and restarts keep its changes. The super admin's
+        // own access doesn't depend on its rows (EffectivePermissionsResolver).
+        var superAdminIsNew = await roleRepository.GetByCodeAsync(DashboardRoles.SuperAdmin, tenantId: null) is null;
         var superAdminRole = await EnsureRoleAsync(DashboardRoles.SuperAdmin, "Super Admin", "Fintara staff: sees and manages everything.");
-        // All = -1 (every bit, including any action added in the future) - see PermissionAction.
-        foreach (var resource in existing.Keys)
+        if (superAdminIsNew)
         {
-            await GrantAsync(superAdminRole, resource, PermissionAction.All);
+            // All = -1 (every bit, including any action added in the future) - see PermissionAction.
+            foreach (var resource in existing.Keys)
+            {
+                await GrantAsync(superAdminRole, resource, PermissionAction.All);
+            }
         }
 
+        var bankIsNew = await roleRepository.GetByCodeAsync(DashboardRoles.Bank, tenantId: null) is null;
         var bankRole = await EnsureRoleAsync(DashboardRoles.Bank, "Bank", "Bank staff: their own bank's transactions and users, read-only.");
-        foreach (var (resource, actions) in DashboardRoles.OrganisationGrants)
+        if (bankIsNew)
         {
-            await GrantAsync(bankRole, resource, actions);
+            foreach (var (resource, actions) in DashboardRoles.OrganisationGrants)
+            {
+                await GrantAsync(bankRole, resource, actions);
+            }
         }
 
         foreach (var definition in DashboardRoles.MerchantRoles)
@@ -113,17 +124,9 @@ public static class SeedData
             var isNew = await roleRepository.GetByCodeAsync(definition.Code, tenantId: null) is null;
             var role = await EnsureRoleAsync(definition.Code, definition.Name, definition.Description);
 
-            // The definitions are only the starting point of a new role: after that the Roles
-            // page owns it, and restarts keep its changes
             if (!isNew)
             {
                 continue;
-            }
-
-            if (role.Name != definition.Name || role.Description != definition.Description)
-            {
-                role.UpdateDetails(definition.Name, definition.Description);
-                await roleRepository.UpdateAsync(role);
             }
 
             foreach (var (resource, actions) in definition.Grants)

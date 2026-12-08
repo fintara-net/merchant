@@ -21,6 +21,7 @@ public sealed class RoleManagementTests : IDisposable
     private readonly Role _merchantAdmin;
     private readonly Role _viewer;
     private readonly Role _bank;
+    private readonly Role _superAdminRole;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -49,7 +50,8 @@ public sealed class RoleManagementTests : IDisposable
         _merchantAdmin = new Role(null, "Merchant Admin", DashboardRoles.Merchant, null, isSystemRole: true, isActive: true);
         _viewer = new Role(null, "Viewer", DashboardRoles.MerchantViewer, null, isSystemRole: true, isActive: true);
         _bank = new Role(null, "Bank", DashboardRoles.Bank, null, isSystemRole: true, isActive: true);
-        _db.Roles.AddRange(_merchantAdmin, _viewer, _bank);
+        _superAdminRole = new Role(null, "Super Admin", DashboardRoles.SuperAdmin, null, isSystemRole: true, isActive: true);
+        _db.Roles.AddRange(_merchantAdmin, _viewer, _bank, _superAdminRole);
 
         _merchant = Tenant.CreateMerchant("Himal Traders", "MER001", "123456789", "9800000000", "owner@himal.test");
         _db.Tenants.Add(_merchant);
@@ -68,7 +70,6 @@ public sealed class RoleManagementTests : IDisposable
 
         Assert.Equal("Cashier", role.Name);
         Assert.Equal("merchant", role.AppliesTo);
-        Assert.False(role.IsLocked);
         Assert.Equal(["read", "export"], role.Permissions[DashboardResources.Transactions]);
         Assert.Equal(1, await _db.AuditLogs.CountAsync(a => a.Action == "role.created", Token));
     }
@@ -156,7 +157,7 @@ public sealed class RoleManagementTests : IDisposable
     }
 
     [Fact]
-    public async Task Built_in_merchant_roles_can_be_edited_but_super_admin_and_bank_cannot()
+    public async Task Built_in_merchant_roles_can_be_edited()
     {
         var viewer = await _service.UpdateAsync(_superAdmin.Id, _viewer.Id, new SaveRoleRequest("Viewer", null,
             Grants(DashboardResources.Transactions, "read", "export")), Token);
@@ -164,10 +165,7 @@ public sealed class RoleManagementTests : IDisposable
             Grants(DashboardResources.Users, "read", "create")), Token);
 
         Assert.Contains("export", viewer.Permissions[DashboardResources.Transactions]);
-        Assert.False(admin.IsLocked);
         Assert.Equal([DashboardResources.Users], admin.Permissions.Keys);
-        await Assert.ThrowsAsync<ConflictException>(() => _service.UpdateAsync(_superAdmin.Id, _bank.Id,
-            new SaveRoleRequest("Bank", null, Grants(DashboardResources.Transactions, "read")), Token));
     }
 
     [Fact]
@@ -177,8 +175,6 @@ public sealed class RoleManagementTests : IDisposable
 
         Assert.DoesNotContain(DashboardResources.Merchants, grants.Keys);
         Assert.True(grants[DashboardResources.Users].HasFlag(PermissionAction.Create));
-        Assert.True(DashboardRoles.IsLocked(DashboardRoles.SuperAdmin) && DashboardRoles.IsLocked(DashboardRoles.Bank));
-        Assert.False(DashboardRoles.IsLocked(DashboardRoles.Merchant));
     }
 
     [Fact]
@@ -231,6 +227,62 @@ public sealed class RoleManagementTests : IDisposable
         Assert.Contains(DashboardPermissions.UsersResetPassword, names);
         Assert.DoesNotContain(DashboardPermissions.UsersResetTwoFactor, names);
         Assert.DoesNotContain(DashboardPermissions.UsersLock, names);
+    }
+
+    [Fact]
+    public async Task Deleting_merchant_admin_is_refused()
+    {
+        var error = await Assert.ThrowsAsync<ConflictException>(() => _service.DeleteAsync(_superAdmin.Id, _merchantAdmin.Id, Token));
+
+        Assert.True(error.FieldErrors.ContainsKey("root"));
+        Assert.True(await _db.Roles.AnyAsync(r => r.Id == _merchantAdmin.Id, Token));
+    }
+
+    /// <summary>Seeding, onboarding and sign-in look these roles up by code: none may ever be deletable.</summary>
+    [Fact]
+    public void Every_seeded_role_code_is_built_in()
+    {
+        string[] seeded = [DashboardRoles.SuperAdmin, DashboardRoles.Bank, .. DashboardRoles.MerchantRoles.Select(r => r.Code)];
+
+        Assert.All(seeded, code => Assert.True(DashboardRoles.IsBuiltIn(code), $"{code} must be built in"));
+        Assert.False(DashboardRoles.IsBuiltIn("custom-123"));
+    }
+
+    [Fact]
+    public async Task Super_admin_can_edit_the_bank_and_super_admin_roles()
+    {
+        var bank = await _service.UpdateAsync(_superAdmin.Id, _bank.Id, new SaveRoleRequest("Bank", null,
+            Grants(DashboardResources.Transactions, "read")), Token);
+        var root = await _service.UpdateAsync(_superAdmin.Id, _superAdminRole.Id, new SaveRoleRequest("Super Admin", null,
+            Grants(DashboardResources.Roles, "read", "update")), Token);
+
+        Assert.Equal(["read"], bank.Permissions[DashboardResources.Transactions]);
+        Assert.Equal(["read", "update"], root.Permissions[DashboardResources.Roles]);
+    }
+
+    [Fact]
+    public async Task The_bank_role_still_cannot_hold_areas_that_show_other_organisations()
+    {
+        await Assert.ThrowsAsync<ConflictException>(() => _service.UpdateAsync(_superAdmin.Id, _bank.Id,
+            new SaveRoleRequest("Bank", null, Grants(DashboardResources.IssuingBanks, "read")), Token));
+    }
+
+    [Fact]
+    public async Task Super_admin_can_deactivate_and_reactivate_an_unused_bank_role()
+    {
+        var off = await _service.SetActiveAsync(_superAdmin.Id, _bank.Id, active: false, Token);
+        var on = await _service.SetActiveAsync(_superAdmin.Id, _bank.Id, active: true, Token);
+
+        Assert.False(off.IsActive);
+        Assert.True(on.IsActive);
+    }
+
+    [Fact]
+    public async Task Non_super_admins_cannot_edit_any_role()
+    {
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.UpdateAsync(_merchantUser.Id, _merchantAdmin.Id,
+            new SaveRoleRequest("Merchant Admin", null, Grants(DashboardResources.Users, "read")), Token));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.SetActiveAsync(_merchantUser.Id, _viewer.Id, false, Token));
     }
 
     public void Dispose()

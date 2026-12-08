@@ -32,12 +32,6 @@ function RoleStatus({ role }: { role: Role }) {
   )
 }
 
-function RoleKind({ role }: { role: Role }) {
-  if (role.isLocked) return <Badge tone="warning">Locked</Badge>
-  if (role.isBuiltIn) return <Badge tone="brand">Built-in</Badge>
-  return null
-}
-
 export function RolesTable({ roles, areas, actions, emptyAction, onClearSearch }: RolesTableProps) {
   if (roles.length === 0) {
     return onClearSearch ? (
@@ -69,13 +63,13 @@ export function RolesTable({ roles, areas, actions, emptyAction, onClearSearch }
 
   const menuItems = (role: Role): RowMenuItem[] => {
     const items: RowMenuItem[] = []
-    if (role.isLocked || !actions.onEdit) {
+    if (!actions.onEdit) {
       items.push({ label: 'View permissions', icon: Eye, onSelect: () => actions.onView(role) })
     } else {
       const { onEdit } = actions
       items.push({ label: 'Edit role', icon: SquarePen, onSelect: () => onEdit(role) })
     }
-    if (!role.isLocked && actions.onToggleActive) {
+    if (actions.onToggleActive) {
       const { onToggleActive } = actions
       items.push({
         label: role.isActive ? 'Deactivate' : 'Activate',
@@ -118,11 +112,8 @@ export function RolesTable({ roles, areas, actions, emptyAction, onClearSearch }
             {roles.map((role) => (
               <tr key={role.id}>
                 <Td className="max-w-64">
-                  <span className="flex items-center gap-2">
-                    <span className="truncate font-medium" title={role.name}>
-                      {role.name}
-                    </span>
-                    <RoleKind role={role} />
+                  <span className="block truncate font-medium" title={role.name}>
+                    {role.name}
                   </span>
                   {role.description && (
                     <span className="block truncate text-xs text-muted" title={role.description}>
@@ -159,7 +150,6 @@ export function RolesTable({ roles, areas, actions, emptyAction, onClearSearch }
               </p>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <RoleStatus role={role} />
-                <RoleKind role={role} />
               </div>
             </div>
             <RowMenu label={`Actions for ${role.name}`} items={menuItems(role)} />

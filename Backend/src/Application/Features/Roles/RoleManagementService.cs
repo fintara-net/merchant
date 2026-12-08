@@ -24,7 +24,6 @@ public sealed record ManagedRoleResponse(
     string Name,
     string? Description,
     string AppliesTo,
-    bool IsLocked,
     bool IsBuiltIn,
     bool IsActive,
     int UserCount,
@@ -48,8 +47,10 @@ public sealed class SaveRoleRequestValidator : AbstractValidator<SaveRoleRequest
 }
 
 /// <summary>
-/// The Roles page. Only the super admin manages roles. Custom roles are shared by all
-/// merchants, and a merchant role can never hold an area that shows other organisations' data.
+/// The Roles page. Only the super admin manages roles, and every role's permissions can be
+/// edited. Custom roles are shared by all merchants. Only the super admin role can hold an area
+/// that shows other organisations' data; the super admin's own access doesn't depend on its rows
+/// (EffectivePermissionsResolver).
 /// </summary>
 public sealed class RoleManagementService
 {
@@ -103,7 +104,7 @@ public sealed class RoleManagementService
     {
         await RequireSuperAdminAsync(callerId, cancellationToken);
         var name = request.Name.Trim();
-        var grants = ParseMerchantGrants(request.Permissions);
+        var grants = ParseGrants(roleCode: null, request.Permissions);
         await CheckNameIsFreeAsync(name, exceptId: null, cancellationToken);
 
         var role = new Role(tenantId: null, name, $"custom-{Guid.NewGuid():N}"[..31], Clean(request.Description), isSystemRole: true, isActive: true);
@@ -123,13 +124,8 @@ public sealed class RoleManagementService
     {
         await RequireSuperAdminAsync(callerId, cancellationToken);
         var role = await GetRoleAsync(id, cancellationToken);
-        if (DashboardRoles.IsLocked(role.Code))
-        {
-            throw RoleError("This role is locked and can't be edited.");
-        }
-
         var name = request.Name.Trim();
-        var grants = ParseMerchantGrants(request.Permissions);
+        var grants = ParseGrants(role.Code, request.Permissions);
         await CheckNameIsFreeAsync(name, exceptId: role.Id, cancellationToken);
 
         await _transaction.RunAsync(async () =>
@@ -150,11 +146,6 @@ public sealed class RoleManagementService
     {
         await RequireSuperAdminAsync(callerId, cancellationToken);
         var role = await GetRoleAsync(id, cancellationToken);
-        if (DashboardRoles.IsLocked(role.Code))
-        {
-            throw RoleError("This role is locked and can't be deactivated.");
-        }
-
         var counts = await _userRoles.GetUserCountsByRoleAsync(cancellationToken);
         var userCount = counts.GetValueOrDefault(role.Id);
         if (!active && userCount > 0)
@@ -194,11 +185,12 @@ public sealed class RoleManagementService
     }
 
     /// <summary>
-    /// Turns ticked actions into permission masks, refusing anything a merchant role can't hold.
-    /// Any ticked action also grants View, because the page can't be used without it.
+    /// Turns ticked actions into permission masks. Only the super admin role may hold areas that
+    /// show every organisation's data; the bank and merchant roles' endpoints are scoped to one
+    /// organisation. Any ticked action also grants View, because the page can't be used without it.
     /// </summary>
-    private static Dictionary<string, PermissionAction> ParseMerchantGrants(
-        IReadOnlyDictionary<string, IReadOnlyList<string>> permissions)
+    private static Dictionary<string, PermissionAction> ParseGrants(
+        string? roleCode, IReadOnlyDictionary<string, IReadOnlyList<string>> permissions)
     {
         var grants = new Dictionary<string, PermissionAction>();
         foreach (var (areaCode, actionKeys) in permissions)
@@ -210,9 +202,9 @@ public sealed class RoleManagementService
 
             var area = PermissionCatalogue.Areas.FirstOrDefault(a => a.Code == areaCode)
                 ?? throw PermissionsError("One of the selected permissions doesn't exist.");
-            if (!area.AllowedForMerchants)
+            if (!area.AllowedForMerchants && roleCode != DashboardRoles.SuperAdmin)
             {
-                throw PermissionsError($"Merchant roles can't include {area.Name}.");
+                throw PermissionsError($"Only the Super Admin role can include {area.Name}.");
             }
 
             var mask = PermissionAction.Read;
@@ -288,7 +280,7 @@ public sealed class RoleManagementService
             _ => "merchant"
         };
         return new ManagedRoleResponse(role.Id, role.Code, role.Name, role.Description, appliesTo,
-            DashboardRoles.IsLocked(role.Code), DashboardRoles.IsBuiltIn(role.Code), role.IsActive, userCount, ticked);
+            DashboardRoles.IsBuiltIn(role.Code), role.IsActive, userCount, ticked);
     }
 
     private async Task CheckNameIsFreeAsync(string name, Guid? exceptId, CancellationToken cancellationToken)

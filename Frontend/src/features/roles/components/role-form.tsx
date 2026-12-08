@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { applyFormErrors, type FormErrors } from '@/lib/form-errors'
 import { cn } from '@/lib/utils'
 import {
+  canHoldArea,
   roleFormSchema,
   toggleAction,
   toggleArea,
@@ -92,9 +93,9 @@ export function RoleForm({
                 key={area.code}
                 area={area}
                 permissions={field.value}
-                // Locked roles can show areas that custom merchant roles can't have
-                disabled={readOnly || !area.allowedForMerchants}
-                restricted={!readOnly && !area.allowedForMerchants}
+                // Only the Super Admin role can hold areas that show every organisation
+                disabled={readOnly || !canHoldArea(role, area)}
+                restricted={!readOnly && !canHoldArea(role, area)}
                 onChange={field.onChange}
               />
             ))}

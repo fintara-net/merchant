@@ -48,7 +48,7 @@ public sealed class SubMerchantTests : IDisposable
         _users = new DashboardUserService(
             users, tenants, new EfUserTenantRepository(_db), userRoles, roles,
             new EfRefreshTokenRepository(_db), new EfRecoveryCodeRepository(_db), new SuperAdminGuard(roles, userRoles),
-            new EffectivePermissionsResolver(userRoles, rolePermissions, permissions, roles), rolePermissions, permissions,
+            new EffectivePermissionsResolver(userRoles, rolePermissions, permissions, roles, new EfUserRepository(_db)), rolePermissions, permissions,
             new PasswordHasher<User>(), new EfTransactionRunner(_db), new EfAuditLog(_db), TimeProvider.System, scope);
 
         var catalogue = PermissionCatalogue.Areas

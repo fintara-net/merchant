@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { roleFormSchema, toggleAction, toggleArea, type PermissionArea } from './schemas'
+import {
+  canHoldArea,
+  roleFormSchema,
+  toggleAction,
+  toggleArea,
+  type PermissionArea,
+} from './schemas'
 
 const users: PermissionArea = {
   code: 'users',
@@ -59,5 +65,25 @@ describe('roleFormSchema', () => {
   it('requires a name and at least one permission', () => {
     const result = roleFormSchema.safeParse({ name: ' ', description: '', permissions: {} })
     expect(result.error?.issues.map((i) => i.path[0])).toEqual(['name', 'permissions'])
+  })
+})
+
+describe('canHoldArea', () => {
+  const issuingBanks: PermissionArea = {
+    ...users,
+    code: 'issuing_banks',
+    allowedForMerchants: false,
+  }
+
+  it('lets only the Super Admin role hold areas that show every organisation', () => {
+    expect(canHoldArea({ appliesTo: 'fintara' }, issuingBanks)).toBe(true)
+    expect(canHoldArea({ appliesTo: 'bank' }, issuingBanks)).toBe(false)
+    expect(canHoldArea({ appliesTo: 'merchant' }, issuingBanks)).toBe(false)
+    expect(canHoldArea(undefined, issuingBanks)).toBe(false)
+  })
+
+  it('lets every role hold the scoped areas', () => {
+    expect(canHoldArea({ appliesTo: 'bank' }, users)).toBe(true)
+    expect(canHoldArea(undefined, users)).toBe(true)
   })
 })

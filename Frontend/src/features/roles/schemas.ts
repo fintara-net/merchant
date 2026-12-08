@@ -24,9 +24,7 @@ export const roleSchema = z.object({
   name: z.string(),
   description: z.string().nullable(),
   appliesTo: z.enum(['fintara', 'bank', 'merchant']),
-  /** Can't be edited or deactivated */
-  isLocked: z.boolean(),
-  /** Can't be deleted */
+  /** Can't be deleted (seeding looks it up). Never shown as a label, and never stops editing */
   isBuiltIn: z.boolean(),
   isActive: z.boolean(),
   userCount: z.number().int(),
@@ -90,4 +88,12 @@ export function toggleArea(
   on: boolean,
 ): RolePermissions {
   return withActions(permissions, area, new Set(on ? area.actions.map((a) => a.key) : []))
+}
+
+/**
+ * Whether a role may hold an area. Areas that show every organisation's data are only for the
+ * Super Admin role; new roles are for merchants.
+ */
+export function canHoldArea(role: Pick<Role, 'appliesTo'> | undefined, area: PermissionArea) {
+  return area.allowedForMerchants || role?.appliesTo === 'fintara'
 }
