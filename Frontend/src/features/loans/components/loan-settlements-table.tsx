@@ -33,7 +33,18 @@ function SettlementStatus({
       </Link>
     )
   }
-  if (!canSettle) return <Badge tone="warning">{SETTLEMENT_STATE_LABELS.PENDING}</Badge>
+  if (!canSettle) {
+    // Read-only users can still open the loan's settlement details
+    return (
+      <Link
+        to="/digital-lending/settlements/$applicationId"
+        params={{ applicationId: s.id }}
+        className="rounded-full"
+      >
+        <Badge tone="warning">{SETTLEMENT_STATE_LABELS.PENDING}</Badge>
+      </Link>
+    )
+  }
   return (
     <Link
       to="/digital-lending/settlements/$applicationId"
