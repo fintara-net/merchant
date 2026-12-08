@@ -429,6 +429,21 @@ public sealed class LoanApplicationServiceTests : IDisposable
         Assert.Equal(200, stored.SettledBy!.Length);
     }
 
+    /// <summary>The cut must not split an emoji (two UTF-16 units) and leave half of it.</summary>
+    [Fact]
+    public void A_long_name_is_never_cut_through_the_middle_of_a_character()
+    {
+        // "F"×100, a space, then "L"×98: the emoji takes units 199 and 200, right on the limit
+        var user = new User("someone", "someone@example.test", "hash", new string('F', 100), new string('L', 98) + "😀",
+            "9800000011", UserType.Merchant, _kingsway.Id);
+
+        var label = LoanRules.PersonLabel(user);
+
+        Assert.True(label.Length <= LoanRules.MaxPersonLabelLength);
+        Assert.False(char.IsHighSurrogate(label[^1]), "the label ends in half an emoji");
+        Assert.Equal(new string('F', 100) + " " + new string('L', 98), label);
+    }
+
     [Fact]
     public async Task Agreeing_to_the_imei_waiver_with_a_very_long_name_stores_200_characters()
     {

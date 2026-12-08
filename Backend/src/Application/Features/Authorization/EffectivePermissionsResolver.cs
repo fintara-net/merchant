@@ -17,6 +17,9 @@ public sealed class EffectivePermissionsResolver : IEffectivePermissionsResolver
     private readonly IRoleRepository _roleRepository;
     private readonly IUserRepository _userRepository;
 
+    // Scoped: one request. Its permission checks then look each user up only once
+    private readonly Dictionary<Guid, bool> _isSuperAdmin = [];
+
     public EffectivePermissionsResolver(
         IUserRoleRepository userRoleRepository,
         IRolePermissionRepository rolePermissionRepository,
@@ -35,8 +38,7 @@ public sealed class EffectivePermissionsResolver : IEffectivePermissionsResolver
     {
         // The super admin can do everything, whatever its role's rows say: editing or emptying
         // the Super Admin role on the Roles page must never lock Fintara out
-        var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
-        if (user?.Type == UserType.SuperAdmin)
+        if (await IsSuperAdminAsync(userId, cancellationToken))
         {
             var everything = await _permissionRepository.GetAllAsync(cancellationToken);
             return everything.ToDictionary(p => p.Code, _ => PermissionAction.All);
@@ -91,6 +93,17 @@ public sealed class EffectivePermissionsResolver : IEffectivePermissionsResolver
         }
 
         return roleCodes;
+    }
+
+    private async Task<bool> IsSuperAdminAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (!_isSuperAdmin.TryGetValue(userId, out var isSuperAdmin))
+        {
+            var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
+            isSuperAdmin = user?.Type == UserType.SuperAdmin;
+            _isSuperAdmin[userId] = isSuperAdmin;
+        }
+        return isSuperAdmin;
     }
 
     private async Task<IReadOnlyList<Guid>> ResolveRoleIdsAsync(Guid userId, Guid? tenantId, CancellationToken cancellationToken)

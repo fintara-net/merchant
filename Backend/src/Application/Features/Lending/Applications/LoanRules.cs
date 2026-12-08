@@ -107,8 +107,6 @@ public static class LoanRules
         _ => "CANCELLED"
     };
 
-    /// <summary>The status the lists show: Draft until the bank answers, Pre-Approved until booked, then Approved.</summary>
-    /// <summary>Settled once the store has uploaded the documents; settled loans are on Settlements, not Reports.</summary>
     /// <summary>The longest "agreed by" / "settled by" text: its columns are varchar(200)</summary>
     public const int MaxPersonLabelLength = 200;
 
@@ -116,7 +114,10 @@ public static class LoanRules
     public static string PersonLabel(User user)
     {
         var label = $"{user.FirstName} {user.LastName} ({user.Username})".Trim();
-        return label.Length <= MaxPersonLabelLength ? label : label[..MaxPersonLabelLength];
+        if (label.Length <= MaxPersonLabelLength) return label;
+        // Never keep half of a character that takes two UTF-16 units (an emoji, for example)
+        var cut = char.IsHighSurrogate(label[MaxPersonLabelLength - 1]) ? MaxPersonLabelLength - 1 : MaxPersonLabelLength;
+        return label[..cut];
     }
 
     /// <summary>
@@ -130,6 +131,11 @@ public static class LoanRules
     public static bool HasStatus(LoanApplication application, string status) =>
         StatusOf(application) == status || (status == "APPROVED" && StatusOf(application) == "SETTLED");
 
+    /// <summary>
+    /// The status the lists show: Draft until the bank answers, Pre-Approved until booked, then
+    /// Approved, and Settled once the store has uploaded the documents. A settled loan stays in
+    /// Applications and Reports and counts as Approved there (IsListed, HasStatus).
+    /// </summary>
     public static string StatusOf(LoanApplication application) => application.Stage switch
     {
         LoanStage.OtpSent or LoanStage.BankReview => "DRAFT",

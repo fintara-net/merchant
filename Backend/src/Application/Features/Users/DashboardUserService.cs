@@ -444,6 +444,11 @@ public sealed class DashboardUserService
 
         var role = await _roles.GetByCodeAsync(DashboardRoles.Bank, tenantId: null, cancellationToken)
             ?? throw new InvalidOperationException("The bank role has not been seeded.");
+        // Like the merchant roles: a deactivated role takes no new users
+        if (!role.IsActive)
+        {
+            throw new ConflictException(new Dictionary<string, string> { ["root"] = "The Bank role is deactivated. Activate it on the Roles page first." });
+        }
         return (bank, role);
     }
 

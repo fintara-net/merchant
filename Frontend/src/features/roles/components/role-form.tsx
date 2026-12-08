@@ -88,6 +88,13 @@ export function RoleForm({
         render={({ field }) => (
           <fieldset className="flex flex-col gap-3">
             <legend className="float-left w-full text-sm font-semibold">Permissions</legend>
+            {role?.appliesTo === 'fintara' && (
+              // The backend gives the super admin everything (EffectivePermissionsResolver)
+              <p className="rounded-md border border-border bg-accent px-3 py-2 text-xs text-muted">
+                The Super Admin always has full access, so Fintara can never be locked out. The
+                ticks below are kept for reference and don&rsquo;t limit it.
+              </p>
+            )}
             {areas.map((area) => (
               <PermissionAreaCard
                 key={area.code}

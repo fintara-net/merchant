@@ -31,8 +31,8 @@ export const LOAN_STATUS_TONES: Record<LoanStatus, ComponentProps<typeof Badge>[
 }
 
 /**
- * The statuses Reports shows and filters by. Settled loans are left out: they're on Settlements.
- * Not eligible and cancelled applications aren't listed either.
+ * The statuses Reports filters by. Settled loans are listed too and match Approved (the bank
+ * approved them); their rows show Settled. Not eligible and cancelled applications aren't listed.
  */
 export const LISTED_LOAN_STATUSES = [
   'DRAFT',

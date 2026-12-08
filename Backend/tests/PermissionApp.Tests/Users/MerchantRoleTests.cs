@@ -182,6 +182,39 @@ public sealed class MerchantRoleTests : IDisposable
         await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.CreateAsync(_merchantUser.Id, request, Token));
     }
 
+    private CreateDashboardUserRequest NewBankUser(string username) =>
+        new(username, "New", null, "Person", "9800000002", $"{username}@example.test", "active", "bank", _bankUser.OrganisationId);
+
+    private void AddBankRole(bool active)
+    {
+        _db.Roles.Add(new Role(null, "Bank", DashboardRoles.Bank, null, isSystemRole: true, isActive: active));
+        _db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task A_bank_user_gets_the_active_bank_role()
+    {
+        AddBankRole(active: true);
+
+        var created = await _service.CreateAsync(_superAdmin.Id, NewBankUser("banker"), Token);
+
+        Assert.Equal([DashboardRoles.Bank], RoleCodesOf(created.User.Id));
+    }
+
+    /// <summary>A deactivated role takes no new users, the bank role as much as the merchant ones.</summary>
+    [Fact]
+    public async Task No_bank_user_can_be_added_while_the_bank_role_is_deactivated()
+    {
+        AddBankRole(active: false);
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.CreateAsync(_superAdmin.Id, NewBankUser("banker"), Token));
+
+        // On root: the form has no role field for bank users
+        Assert.Contains("deactivated", error.FieldErrors["root"]);
+        Assert.False(await _db.Users.AnyAsync(u => u.Username == "banker", Token));
+    }
+
     [Theory]
     [InlineData(DashboardRoles.SuperAdmin)]
     [InlineData(DashboardRoles.Bank)]

@@ -1,7 +1,9 @@
+using System.Reflection;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Roles;
+using PermissionApp.Application.Features.Users;
 using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
 using PermissionApp.Infrastructure.Persistence;
@@ -121,6 +123,37 @@ public sealed class EffectivePermissionsTests : IDisposable
 
         Assert.True(await Can(PermissionAction.Update));
         Assert.False(await Can(PermissionAction.Delete));
+    }
+
+    /// <summary>Counts user lookups, to keep permission checks from querying the user again and again.</summary>
+    public class CountingUsers : DispatchProxy
+    {
+        public IUserRepository Inner { get; set; } = null!;
+        public int Lookups { get; private set; }
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            if (method!.Name == nameof(IUserRepository.GetByIdAsync)) Lookups++;
+            return method.Invoke(Inner, args);
+        }
+    }
+
+    [Fact]
+    public async Task One_request_looks_the_user_up_once_however_many_checks_it_makes()
+    {
+        var users = DispatchProxy.Create<IUserRepository, CountingUsers>();
+        var counter = (CountingUsers)(object)users;
+        counter.Inner = new EfUserRepository(_db);
+        // One resolver per request (it is scoped)
+        var resolver = new EffectivePermissionsResolver(new EfUserRoleRepository(_db), new EfRolePermissionRepository(_db),
+            new EfPermissionRepository(_db), new EfRoleRepository(_db), users);
+
+        await resolver.ResolveAsync(_superAdmin.Id, null, Token);
+        await resolver.ResolveAsync(_superAdmin.Id, null, Token);
+        await resolver.ResolveAsync(_merchantUser.Id, _merchantUser.OrganisationId, Token);
+        await resolver.ResolveAsync(_merchantUser.Id, _merchantUser.OrganisationId, Token);
+
+        Assert.Equal(2, counter.Lookups);
     }
 
     public void Dispose()
