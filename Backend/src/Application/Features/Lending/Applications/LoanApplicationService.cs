@@ -156,7 +156,7 @@ public sealed class LoanApplicationService(
         {
             var text = agreed.Text.Trim();
             if (!isImei || text.Length is 0 or > 1000) throw Field("imei", "Agree to sell without the IMEI first.");
-            waiver = ($"{caller.FirstName} {caller.LastName} ({caller.Username})".Trim(), Now(), text);
+            waiver = (LoanRules.PersonLabel(caller), Now(), text);
         }
         if (isImei && string.IsNullOrEmpty(device) && waiver is null)
         {
@@ -239,7 +239,7 @@ public sealed class LoanApplicationService(
         {
             var doiDoc = await SaveDocumentAsync(application.Id, "doi", doiFile, saved, cancellationToken);
             var billDoc = await SaveDocumentAsync(application.Id, "vat-bill", billFile, saved, cancellationToken);
-            Step(() => application.Settle(doiDoc, billDoc, caller.Id, $"{caller.FirstName} {caller.LastName} ({caller.Username})".Trim(), Now()));
+            Step(() => application.Settle(doiDoc, billDoc, caller.Id, LoanRules.PersonLabel(caller), Now()));
             await SaveAsync(caller, application, "loan.settled", cancellationToken);
         }
         catch
@@ -320,15 +320,15 @@ public sealed class LoanApplicationService(
                 CreatedFrom: query.From is { } from ? LoanRules.NepalDayStart(from) : null,
                 CreatedBefore: query.To is { } to ? LoanRules.NepalDayStart(to).AddDays(1) : null,
                 WithoutImei: query.WithoutImei == true), cancellationToken))
-            .Where(a => LoanRules.StatusOf(a) is "DRAFT" or "PRE_APPROVED" or "APPROVED")
+            .Where(LoanRules.IsListed)
             .ToList();
         var counts = new LoanStatusCounts(
             rows.Count,
-            rows.Count(a => LoanRules.StatusOf(a) == "DRAFT"),
-            rows.Count(a => LoanRules.StatusOf(a) == "PRE_APPROVED"),
-            rows.Count(a => LoanRules.StatusOf(a) == "APPROVED"));
+            rows.Count(a => LoanRules.HasStatus(a, "DRAFT")),
+            rows.Count(a => LoanRules.HasStatus(a, "PRE_APPROVED")),
+            rows.Count(a => LoanRules.HasStatus(a, "APPROVED")));
         var matching = rows
-            .Where(a => string.IsNullOrEmpty(query.Status) || LoanRules.StatusOf(a) == query.Status)
+            .Where(a => string.IsNullOrEmpty(query.Status) || LoanRules.HasStatus(a, query.Status))
             .OrderByDescending(a => a.CreatedAt)
             .ToList();
         var (page, pageSize) = Paging(query.Page, query.PageSize, 20);
@@ -389,7 +389,7 @@ public sealed class LoanApplicationService(
                 toSettle.Sum(a => a.LoanPaisa),
                 toSettle.Sum(a => LoanRules.Settlement(a.LoanPaisa, a.QrPaisa).Settlement),
                 toSettle.Min(a => a.BookedAt)),
-            all.Where(a => LoanRules.StatusOf(a) is "DRAFT" or "PRE_APPROVED" or "APPROVED")
+            all.Where(LoanRules.IsListed)
                 .OrderByDescending(a => a.CreatedAt).Take(5).Select(a => ListItem(a, stores)).ToList(),
             LoanRules.Ranges.Select(range =>
             {

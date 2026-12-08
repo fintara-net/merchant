@@ -403,7 +403,62 @@ public sealed class LoanApplicationServiceTests : IDisposable
         Assert.NotNull(row.Loan.SettledAt);
         Assert.Equal(0, summary.SettlementDue.Count);
         Assert.Equal(1, summary.EmiSales.Single(s => s.Range == "today").Count);
-        Assert.Empty(reports.Items);
+        Assert.Equal(booked.Id, Assert.Single(reports.Items).Id);
+    }
+
+    /// <summary>First, last and user names at their 100-character column limits: about 304 characters together</summary>
+    private User LongNamedKingswayUser()
+    {
+        var user = new User(new string('u', 100), "long@example.test", "hash", new string('F', 100), new string('L', 100),
+            "9800000010", UserType.Merchant, _kingsway.Id);
+        _db.Users.Add(user);
+        _db.SaveChanges();
+        return user;
+    }
+
+    [Fact]
+    public async Task Settling_with_a_very_long_name_stores_200_characters()
+    {
+        var booked = await BookedAsync();
+
+        var settled = await SettleAsync(booked.Id, by: LongNamedKingswayUser());
+
+        Assert.Equal(200, settled.Settlement!.SettledBy.Length);
+        Assert.StartsWith(new string('F', 100) + " " + new string('L', 99), settled.Settlement.SettledBy);
+        var stored = await _db.LoanApplications.AsNoTracking().SingleAsync(a => a.Id == booked.Id, Token);
+        Assert.Equal(200, stored.SettledBy!.Length);
+    }
+
+    [Fact]
+    public async Task Agreeing_to_the_imei_waiver_with_a_very_long_name_stores_200_characters()
+    {
+        var approved = await DecidedAsync(_samsung);
+
+        var waived = await _loans.ChooseDownPaymentAsync(LongNamedKingswayUser().Id, approved.Id,
+            new DownPaymentRequest("QR", null, null, new WaiverInput("I agree to sell this product without its IMEI number.")), Token);
+
+        Assert.Equal(200, waived.DeviceWaiver!.AgreedBy.Length);
+    }
+
+    [Fact]
+    public async Task A_settled_loan_stays_in_applications_and_counts_as_approved()
+    {
+        var booked = await BookedAsync();
+        var all = new LoanListQuery(null, null, null, null, null, null, null, null, null, null, null, null);
+        var before = await _loans.ListAsync(_kingswayUser.Id, all, Token);
+
+        await SettleAsync(booked.Id);
+        var after = await _loans.ListAsync(_kingswayUser.Id, all, Token);
+        var approvedOnly = await _loans.ListAsync(_kingswayUser.Id, all with { Status = "APPROVED" }, Token);
+        var summary = await _loans.SummaryAsync(_kingswayUser.Id, Token);
+
+        Assert.Equal(1, before.Counts.Approved);
+        Assert.Equal(before.Counts.Approved, after.Counts.Approved);
+        Assert.Equal(before.Counts.All, after.Counts.All);
+        var row = Assert.Single(after.Items, i => i.Id == booked.Id);
+        Assert.NotNull(row.SettledAt);
+        Assert.Contains(approvedOnly.Items, i => i.Id == booked.Id);
+        Assert.Contains(summary.Recent, i => i.Id == booked.Id);
     }
 
     [Fact]

@@ -109,6 +109,27 @@ public static class LoanRules
 
     /// <summary>The status the lists show: Draft until the bank answers, Pre-Approved until booked, then Approved.</summary>
     /// <summary>Settled once the store has uploaded the documents; settled loans are on Settlements, not Reports.</summary>
+    /// <summary>The longest "agreed by" / "settled by" text: its columns are varchar(200)</summary>
+    public const int MaxPersonLabelLength = 200;
+
+    /// <summary>Who did something, as stored on the application: "First Last (username)", cut to fit its column.</summary>
+    public static string PersonLabel(User user)
+    {
+        var label = $"{user.FirstName} {user.LastName} ({user.Username})".Trim();
+        return label.Length <= MaxPersonLabelLength ? label : label[..MaxPersonLabelLength];
+    }
+
+    /// <summary>
+    /// Shown in Applications and Reports: a settled loan is still an approved one, so it stays
+    /// listed and counts as Approved; the list only marks it settled.
+    /// </summary>
+    public static bool IsListed(LoanApplication application) =>
+        StatusOf(application) is "DRAFT" or "PRE_APPROVED" or "APPROVED" or "SETTLED";
+
+    /// <summary>Whether an application matches a status filter; "APPROVED" includes settled loans.</summary>
+    public static bool HasStatus(LoanApplication application, string status) =>
+        StatusOf(application) == status || (status == "APPROVED" && StatusOf(application) == "SETTLED");
+
     public static string StatusOf(LoanApplication application) => application.Stage switch
     {
         LoanStage.OtpSent or LoanStage.BankReview => "DRAFT",
