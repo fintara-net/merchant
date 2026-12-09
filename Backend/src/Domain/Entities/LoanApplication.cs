@@ -82,6 +82,12 @@ public sealed class LoanApplication : BaseEntity
 
     /// <summary>The store's merchant; null when Fintara staff made it.</summary>
     public Guid? MerchantId { get; private set; }
+
+    /// <summary>
+    /// The merchant's outlet it was sold at (a Branch row with a parent branch); null for a
+    /// merchant without outlets, and for older applications. Decides who sees it.
+    /// </summary>
+    public Guid? OutletId { get; private set; }
     public Guid CreatedByUserId { get; private set; }
 
     // The product as it was when sold
@@ -185,6 +191,9 @@ public sealed class LoanApplication : BaseEntity
         OtpDemoCode = demoCode;
         OtpExpiresAt = expiresAt;
     }
+
+    /// <summary>Where it was sold; set once, when it's made.</summary>
+    public void AtOutlet(Guid? outletId) => OutletId = outletId;
 
     /// <summary>The account number and mobile, encrypted against this application's id.</summary>
     public void SetCustomerContact(string accountNumberEnc, string mobileEnc)

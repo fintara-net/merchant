@@ -117,6 +117,11 @@ export function ApplicationDetailsSheet({
 
           <Section title="Store">
             <Row label="Store">{a.storeName}</Row>
+            {a.outlet && (
+              <Row label="Outlet">
+                {a.outlet.branchName ? `${a.outlet.branchName} · ${a.outlet.name}` : a.outlet.name}
+              </Row>
+            )}
           </Section>
         </div>
       )}

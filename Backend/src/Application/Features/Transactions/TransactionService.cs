@@ -1,3 +1,4 @@
+using PermissionApp.Application.Features.Organisations.Places;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Tenants;
@@ -32,6 +33,7 @@ public sealed class TransactionService
     private readonly ITerminalDirectory _terminals;
     private readonly IAuditLog _audit;
     private readonly TimeProvider _time;
+    private readonly OrgScopeService _scopes;
 
     public TransactionService(
         IUserRepository users,
@@ -39,8 +41,10 @@ public sealed class TransactionService
         ITransactionSource source,
         ITerminalDirectory terminals,
         IAuditLog audit,
-        TimeProvider time)
+        TimeProvider time,
+        OrgScopeService scopes)
     {
+        _scopes = scopes;
         _users = users;
         _tenants = tenants;
         _source = source;
@@ -237,11 +241,15 @@ public sealed class TransactionService
             }
         }
 
-        // A branch or outlet is its terminals; one with none has nothing to show
+        // A branch or outlet is its terminals; one with none has nothing to show. Branch and outlet
+        // managers are always limited to their own; a branch or outlet asked for must be theirs to see
+        // (another merchant's never is). Banks are limited by their SWIFT code instead.
+        var org = caller.Type == UserType.Merchant ? await _scopes.OfAsync(caller, cancellationToken) : OrgScope.Everything;
+        var outlets = await _scopes.OutletsForAsync(org, q.BranchId, q.OutletId, cancellationToken);
         List<string>? terminalIds = null;
-        if (q.BranchId is not null || q.OutletId is not null)
+        if (outlets is not null)
         {
-            terminalIds = [.. await _terminals.TidsAtAsync(q.BranchId, q.OutletId, cancellationToken)];
+            terminalIds = outlets.Count == 0 ? [] : [.. await _terminals.TidsAtOutletsAsync(outlets, cancellationToken)];
             if (terminalIds.Count == 0)
             {
                 return Nothing();

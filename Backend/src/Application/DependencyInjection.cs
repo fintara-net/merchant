@@ -1,3 +1,4 @@
+using PermissionApp.Application.Features.Organisations.Places;
 using PermissionApp.Application.Features.Lending.Applications;
 using PermissionApp.Application.Features.Products;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -52,9 +53,13 @@ public static class DependencyInjection
         services.AddScoped<MerchantScope>();
         services.AddScoped<ProductService>();
         services.AddScoped<ProductCategoryService>();
+        services.AddScoped<BrandService>();
+        services.AddScoped<OrgScopeService>();
+        services.AddScoped<OrgPlacesService>();
         services.AddScoped<ProductCatalogSeeder>();
         services.AddScoped<IValidator<ProductRequest>, ProductRequestValidator>();
         services.AddScoped<IValidator<CategoryRequest>, CategoryRequestValidator>();
+        services.AddScoped<IValidator<BrandRequest>, BrandRequestValidator>();
         services.AddScoped<OrganisationService>();
         services.AddScoped<MerchantOnboardingService>();
         services.AddScoped<DashboardUserService>();
@@ -90,6 +95,7 @@ public static class DependencyInjection
         services.Configure<DemoAccountSettings>(configuration.GetSection(DemoAccountSettings.SectionName));
         services.AddSingleton<DemoAccounts>();
         services.AddScoped<DemoMerchantSeeder>();
+        services.AddScoped<DemoOrganisationSeeder>();
 
         return services;
     }

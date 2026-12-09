@@ -343,6 +343,8 @@ try
         await PermissionApp.WebApi.SeedData.SeedLogLevelSettingsAsync(scope.ServiceProvider);
         // Settings Demo:Merchant (only when its password is set): adds what's missing, changes nothing
         await scope.ServiceProvider.GetRequiredService<PermissionApp.Application.Features.Authentication.DemoMerchantSeeder>().SeedAsync();
+        // ...its branches, outlets and the branch manager, outlet manager and viewer demo users
+        await scope.ServiceProvider.GetRequiredService<PermissionApp.Application.Features.Authentication.DemoOrganisationSeeder>().SeedAsync();
         // An empty catalog gets the three categories, and the sample products where the demo merchant is set up
         await scope.ServiceProvider.GetRequiredService<PermissionApp.Application.Features.Products.ProductCatalogSeeder>().SeedAsync();
     }

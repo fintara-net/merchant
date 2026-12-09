@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authorization;
+using PermissionApp.Application.Features.Organisations.Places;
 using PermissionApp.Application.Features.Me;
 using PermissionApp.Application.Features.Organisations;
 using PermissionApp.Application.Features.Users;
@@ -52,7 +53,8 @@ public sealed class MerchantRoleTests : IDisposable
             new EfTransactionRunner(_db),
             new EfAuditLog(_db),
             TimeProvider.System,
-            new MerchantScope(new EfTenantRepository(_db)));
+            new MerchantScope(new EfTenantRepository(_db)),
+            new OrgScopeService(new EfOrgPlaceStore(_db)));
 
         var catalogue = PermissionCatalogue.Areas
             .ToDictionary(a => a.Code, a => new Permission(a.Code, a.Name, a.Name, null, isSystemPermission: true, isActive: true));
@@ -459,24 +461,24 @@ public sealed class MerchantRoleTests : IDisposable
     }
 
     [Fact]
-    public void Viewer_sees_transactions_lending_products_and_categories_only()
+    public void Viewer_sees_transactions_lending_and_the_catalogue_only()
     {
         var viewer = DashboardRoles.MerchantRoles.Single(r => r.Code == DashboardRoles.MerchantViewer);
 
         Assert.Equal([DashboardPermissions.TransactionsRead, DashboardPermissions.LendingRead, DashboardPermissions.ProductsRead,
-                DashboardPermissions.CategoriesRead],
+                DashboardPermissions.CategoriesRead, DashboardPermissions.BrandsRead],
             DashboardPermissions.FromGrants(viewer.Grants));
     }
 
     [Fact]
-    public void Manager_exports_transactions_runs_lending_and_sees_users_but_cannot_change_them()
+    public void Manager_exports_transactions_runs_lending_and_sees_users_and_the_catalogue_but_cannot_change_them()
     {
         var manager = DashboardRoles.MerchantRoles.Single(r => r.Code == DashboardRoles.MerchantManager);
 
         Assert.Equal(
             [DashboardPermissions.TransactionsRead, DashboardPermissions.TransactionsExport, DashboardPermissions.UsersRead,
                 DashboardPermissions.LendingRead, DashboardPermissions.LendingCreate, DashboardPermissions.ProductsRead,
-                DashboardPermissions.ProductsCreate, DashboardPermissions.ProductsUpdate, DashboardPermissions.CategoriesRead],
+                DashboardPermissions.CategoriesRead, DashboardPermissions.BrandsRead],
             DashboardPermissions.FromGrants(manager.Grants));
     }
 
@@ -504,5 +506,185 @@ public sealed class MerchantRoleTests : IDisposable
     {
         _db.Dispose();
         _connection.Dispose();
+    }
+
+    // ── Where a user works ("Works at") ────────────────────────
+
+    /// <summary>Himal: Kathmandu (New Road, Thamel) and Pokhara (Lakeside); another merchant's branch too</summary>
+    private (Branch Kathmandu, Branch NewRoad, Branch Thamel, Branch Pokhara, Branch Lakeside, Branch Elsewhere) AddPlaces()
+    {
+        var kathmandu = Branch.CreateForOnboarding(_merchant.Id, null, 0, "Kathmandu", "9800000010");
+        var newRoad = Branch.CreateForOnboarding(_merchant.Id, kathmandu.Id, 0, "New Road", "9800000011");
+        var thamel = Branch.CreateForOnboarding(_merchant.Id, kathmandu.Id, 1, "Thamel", "9800000012");
+        var pokhara = Branch.CreateForOnboarding(_merchant.Id, null, 1, "Pokhara", "9800000013");
+        var lakeside = Branch.CreateForOnboarding(_merchant.Id, pokhara.Id, 0, "Lakeside", "9800000014");
+        var other = Tenant.CreateMerchant("Everest Mart", "MER002", "987654321", "9800000001", "owner@everest.test");
+        var elsewhere = Branch.CreateForOnboarding(other.Id, null, 0, "Elsewhere", "9800000015");
+        _db.Tenants.Add(other);
+        _db.Branches.AddRange(kathmandu, newRoad, thamel, pokhara, lakeside, elsewhere);
+        _db.SaveChanges();
+        return (kathmandu, newRoad, thamel, pokhara, lakeside, elsewhere);
+    }
+
+    private Task<CreatedDashboardUserResponse> CreateAtAsync(
+        string username, string roleCode, Guid? branchId, Guid? outletId, Guid? by = null) =>
+        _service.CreateAsync(by ?? _merchantUser.Id,
+            NewMerchantUser(username, null, roleCode) with { BranchId = branchId, OutletId = outletId }, Token);
+
+    private async Task<IReadOnlyList<string>> SeenAsync(Guid by) =>
+        (await _service.ListAsync(by, "merchant", null, 1, 50, Token)).Items.Select(u => u.Username).Order().ToList();
+
+    [Fact]
+    public async Task Any_role_can_work_at_an_outlet()
+    {
+        var p = AddPlaces();
+
+        var viewer = (await CreateAtAsync("new-road", DashboardRoles.MerchantViewer, p.Kathmandu.Id, p.NewRoad.Id)).User;
+
+        Assert.Equal((p.Kathmandu.Id, "Kathmandu", p.NewRoad.Id, "New Road"),
+            (viewer.BranchId, viewer.BranchName, viewer.OutletId, viewer.OutletName));
+        Assert.Equal(DashboardRoles.MerchantViewer, viewer.RoleCode);
+    }
+
+    [Fact]
+    public async Task A_branch_without_an_outlet_is_the_whole_branch()
+    {
+        var p = AddPlaces();
+
+        var manager = (await CreateAtAsync("kathmandu", DashboardRoles.MerchantManager, p.Kathmandu.Id, null)).User;
+
+        Assert.Equal((p.Kathmandu.Id, (Guid?)null), (manager.BranchId, manager.OutletId));
+    }
+
+    [Fact]
+    public async Task Leaving_works_at_empty_is_the_whole_merchant()
+    {
+        AddPlaces();
+
+        var viewer = (await CreateAtAsync("everywhere", DashboardRoles.MerchantViewer, null, null)).User;
+
+        Assert.Equal(((Guid?)null, (Guid?)null), (viewer.BranchId, viewer.OutletId));
+        Assert.Empty(_db.UserBranches.Where(ub => ub.UserId == viewer.Id));
+    }
+
+    [Fact]
+    public async Task An_outlet_needs_its_branch_and_one_from_another_branch_is_refused()
+    {
+        var p = AddPlaces();
+
+        var mixed = await Assert.ThrowsAsync<ConflictException>(() =>
+            CreateAtAsync("mixed", DashboardRoles.MerchantViewer, p.Pokhara.Id, p.NewRoad.Id));
+        Assert.True(mixed.FieldErrors.ContainsKey("outletId"));
+        var noBranch = await Assert.ThrowsAsync<ConflictException>(() =>
+            CreateAtAsync("no-branch", DashboardRoles.MerchantViewer, null, p.NewRoad.Id));
+        Assert.True(noBranch.FieldErrors.ContainsKey("branchId"));
+    }
+
+    [Fact]
+    public async Task A_branch_of_another_merchant_is_refused()
+    {
+        var p = AddPlaces();
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() =>
+            CreateAtAsync("borrowed", DashboardRoles.MerchantViewer, p.Elsewhere.Id, null));
+
+        Assert.True(error.FieldErrors.ContainsKey("branchId"));
+    }
+
+    [Fact]
+    public async Task Editing_moves_a_user_and_changing_role_keeps_their_place()
+    {
+        var p = AddPlaces();
+        var user = (await CreateAtAsync("mover", DashboardRoles.MerchantViewer, p.Kathmandu.Id, p.NewRoad.Id)).User;
+
+        var moved = await _service.UpdateAsync(_merchantUser.Id, user.Id, new UpdateDashboardUserRequest(
+            user.Username, user.FirstName, null, user.LastName, user.PhoneNumber, user.Email, "active", p.Pokhara.Id, p.Lakeside.Id), Token);
+        Assert.Equal((p.Pokhara.Id, p.Lakeside.Id), (moved.BranchId, moved.OutletId));
+
+        var manager = await _service.ChangeRoleAsync(_merchantUser.Id, user.Id, new ChangeUserRoleRequest(DashboardRoles.MerchantManager), Token);
+        Assert.Equal((DashboardRoles.MerchantManager, p.Lakeside.Id), (manager.RoleCode, manager.OutletId));
+
+        // Back to the whole merchant
+        var everywhere = await _service.UpdateAsync(_merchantUser.Id, user.Id, new UpdateDashboardUserRequest(
+            user.Username, user.FirstName, null, user.LastName, user.PhoneNumber, user.Email, "active"), Token);
+        Assert.Equal(((Guid?)null, (Guid?)null), (everywhere.BranchId, everywhere.OutletId));
+    }
+
+    [Fact]
+    public async Task Users_cannot_change_where_they_work()
+    {
+        var p = AddPlaces();
+        var me = _db.Users.Single(u => u.Id == _merchantUser.Id);
+
+        var error = await Assert.ThrowsAsync<ForbiddenAccessException>(() => _service.UpdateAsync(_merchantUser.Id, me.Id,
+            new UpdateDashboardUserRequest(me.Username, me.FirstName, null, me.LastName, me.PhoneNumber!, me.Email, "active", p.Kathmandu.Id), Token));
+
+        Assert.Contains("where you work", error.Message);
+        // Saving their own details without a move is fine
+        await _service.UpdateAsync(_merchantUser.Id, me.Id,
+            new UpdateDashboardUserRequest(me.Username, "Renamed", null, me.LastName, me.PhoneNumber!, me.Email, "active"), Token);
+    }
+
+    [Fact]
+    public async Task A_branch_admin_can_only_add_users_inside_their_branch()
+    {
+        var p = AddPlaces();
+        var branchAdmin = (await CreateAtAsync("ktm-admin", DashboardRoles.Merchant, p.Kathmandu.Id, null)).User;
+
+        var inside = (await CreateAtAsync("thamel", DashboardRoles.MerchantViewer, p.Kathmandu.Id, p.Thamel.Id, by: branchAdmin.Id)).User;
+        Assert.Equal(p.Thamel.Id, inside.OutletId);
+
+        var wide = await Assert.ThrowsAsync<ConflictException>(() =>
+            CreateAtAsync("wide", DashboardRoles.MerchantViewer, null, null, by: branchAdmin.Id));
+        Assert.True(wide.FieldErrors.ContainsKey("branchId"));
+        var outside = await Assert.ThrowsAsync<ConflictException>(() =>
+            CreateAtAsync("lakeside", DashboardRoles.MerchantViewer, p.Pokhara.Id, p.Lakeside.Id, by: branchAdmin.Id));
+        Assert.True(outside.FieldErrors.ContainsKey("branchId"));
+    }
+
+    [Fact]
+    public async Task A_viewer_placed_at_a_branch_sees_only_that_branchs_users()
+    {
+        var p = AddPlaces();
+        var newRoad = (await CreateAtAsync("new-road", DashboardRoles.MerchantViewer, p.Kathmandu.Id, p.NewRoad.Id)).User;
+        var thamel = (await CreateAtAsync("thamel", DashboardRoles.MerchantViewer, p.Kathmandu.Id, p.Thamel.Id)).User;
+        var kathmandu = (await CreateAtAsync("kathmandu", DashboardRoles.MerchantViewer, p.Kathmandu.Id, null)).User;
+        await CreateAtAsync("lakeside", DashboardRoles.MerchantViewer, p.Pokhara.Id, p.Lakeside.Id);
+
+        Assert.Equal(["new-road"], await SeenAsync(newRoad.Id));
+        Assert.Equal(["kathmandu", "new-road", "thamel"], await SeenAsync(kathmandu.Id));
+        Assert.Equal(["himal", "kathmandu", "lakeside", "new-road", "thamel"], await SeenAsync(_merchantUser.Id));
+    }
+
+    [Fact]
+    public async Task A_placed_admin_reaches_only_users_in_their_scope_by_id()
+    {
+        var p = AddPlaces();
+        var branchAdmin = (await CreateAtAsync("ktm-admin", DashboardRoles.Merchant, p.Kathmandu.Id, null)).User;
+        var thamel = (await CreateAtAsync("thamel", DashboardRoles.MerchantViewer, p.Kathmandu.Id, p.Thamel.Id)).User;
+        var lakeside = (await CreateAtAsync("lakeside", DashboardRoles.MerchantViewer, p.Pokhara.Id, p.Lakeside.Id)).User;
+        var everywhere = (await CreateAtAsync("everywhere", DashboardRoles.MerchantViewer, null, null)).User;
+
+        await Assert.ThrowsAsync<NotFoundException>(() => _service.LockAsync(branchAdmin.Id, lakeside.Id, Token));
+        await Assert.ThrowsAsync<NotFoundException>(() => _service.LockAsync(branchAdmin.Id, everywhere.Id, Token));
+        Assert.True((await _service.LockAsync(branchAdmin.Id, thamel.Id, Token)).Locked);
+    }
+
+    [Fact]
+    public async Task A_tenant_filters_users_by_branch_and_outlet_within_their_scope()
+    {
+        var p = AddPlaces();
+        await CreateAtAsync("new-road", DashboardRoles.MerchantViewer, p.Kathmandu.Id, p.NewRoad.Id);
+        await CreateAtAsync("thamel", DashboardRoles.MerchantViewer, p.Kathmandu.Id, p.Thamel.Id);
+        var kathmandu = (await CreateAtAsync("kathmandu", DashboardRoles.MerchantViewer, p.Kathmandu.Id, null)).User;
+        await CreateAtAsync("lakeside", DashboardRoles.MerchantViewer, p.Pokhara.Id, p.Lakeside.Id);
+
+        async Task<IReadOnlyList<string>> Seen(Guid by, Guid? branchId, Guid? outletId) =>
+            (await _service.ListAsync(by, "merchant", null, 1, 50, Token, branchId, outletId)).Items.Select(u => u.Username).Order().ToList();
+
+        Assert.Equal(["kathmandu", "new-road", "thamel"], await Seen(_merchantUser.Id, p.Kathmandu.Id, null));
+        Assert.Equal(["thamel"], await Seen(_merchantUser.Id, null, p.Thamel.Id));
+        Assert.Empty(await Seen(kathmandu.Id, p.Pokhara.Id, null));
+        Assert.Empty(await Seen(_merchantUser.Id, p.Elsewhere.Id, null));
     }
 }

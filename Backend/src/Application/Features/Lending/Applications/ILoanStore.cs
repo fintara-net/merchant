@@ -2,8 +2,11 @@ using PermissionApp.Domain.Entities;
 
 namespace PermissionApp.Application.Features.Lending.Applications;
 
-/// <summary>Which applications a caller sees: every one (Fintara), or one merchant's.</summary>
-public sealed record LoanScope(bool All, Guid? MerchantId)
+/// <summary>
+/// Which applications a caller sees: every one (Fintara), or one merchant's; and, when
+/// <paramref name="OutletIds"/> is set, only those sold at these outlets (empty: none).
+/// </summary>
+public sealed record LoanScope(bool All, Guid? MerchantId, IReadOnlySet<Guid>? OutletIds = null)
 {
     public static readonly LoanScope Everything = new(true, null);
 }

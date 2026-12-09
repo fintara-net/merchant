@@ -135,6 +135,8 @@ export interface Application {
   /** Loan Eligibility No. (LA-…), given once the customer verifies the OTP; a draft has none */
   eligibilityNo?: string | null
   store: { id: string; code: string; name: string }
+  /** The outlet it was sold at, and its branch; none for merchants without outlets */
+  outlet?: LoanOutlet | null
   product: { id: string; name: string; deviceLabel?: DeviceLabel; deviceLockEnabled?: boolean }
   bank: Bank
   customer: { accountName: string; accountNoMasked: string; mobileMasked: string }
@@ -215,6 +217,13 @@ export interface DeviceWaiver {
   text: string
 }
 
+export interface LoanOutlet {
+  id: string
+  name: string
+  branchId: string | null
+  branchName: string | null
+}
+
 export interface ApplicationListItem {
   id: string
   reference: string
@@ -223,6 +232,7 @@ export interface ApplicationListItem {
   stageLabel: string
   status: LoanStatus
   storeName: string
+  outlet?: LoanOutlet | null
   productName: string
   bank: { code: string; name: string; shortName: string }
   accountName: string
@@ -334,4 +344,6 @@ export interface NewApplication {
   mobile: string
   /** Off the MRP for this sale; the plan is worked out on what's left */
   discountPaisa?: number
+  /** Where it's sold. An outlet manager's own is used when left out */
+  outletId?: string
 }

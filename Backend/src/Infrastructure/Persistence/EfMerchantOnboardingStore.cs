@@ -1,3 +1,4 @@
+using PermissionApp.Application.Common;
 using Microsoft.EntityFrameworkCore;
 using PermissionApp.Application.Features.Organisations;
 using PermissionApp.Domain.Entities;
@@ -109,6 +110,32 @@ public sealed class EfMerchantOnboardingStore : IMerchantOnboardingStore
                 // Outlets first, so a removed branch never goes before its outlets
                 var removed = existing.Where(b => !kept.Contains(b.Id)).OrderByDescending(b => b.ParentBranchId is not null).ToList();
                 var removedIds = removed.Select(b => b.Id).ToList();
+
+                // Loans keep the outlet they were sold at: such an outlet stays (and can't move branch)
+                var sold = await _db.LoanApplications.AsNoTracking()
+                    .Where(a => a.OutletId != null && removedIds.Contains(a.OutletId.Value))
+                    .Select(a => a.OutletId!.Value).Distinct().ToListAsync(cancellationToken);
+                if (sold.Count > 0)
+                {
+                    var names = string.Join(", ", removed.Where(b => sold.Contains(b.Id)).Select(b => b.Name));
+                    throw new ConflictException(new Dictionary<string, string>
+                    {
+                        ["branches"] = $"{names} has loan applications, so it can’t be removed or moved to another branch."
+                    });
+                }
+                // Users who work there keep it too: removing it would drop their place and, with it,
+                // the limit on what they see
+                var staffed = await _db.UserBranches.AsNoTracking()
+                    .Where(ub => ub.IsActive && removedIds.Contains(ub.BranchId))
+                    .Select(ub => ub.BranchId).Distinct().ToListAsync(cancellationToken);
+                if (staffed.Count > 0)
+                {
+                    var names = string.Join(", ", removed.Where(b => staffed.Contains(b.Id)).Select(b => b.Name));
+                    throw new ConflictException(new Dictionary<string, string>
+                    {
+                        ["branches"] = $"{names} has users. Move them to another branch or outlet first."
+                    });
+                }
                 _db.SettlementAccounts.RemoveRange(
                     await _db.SettlementAccounts.Where(a => a.OutletId != null && removedIds.Contains(a.OutletId.Value)).ToListAsync(cancellationToken));
                 _db.Branches.RemoveRange(removed);

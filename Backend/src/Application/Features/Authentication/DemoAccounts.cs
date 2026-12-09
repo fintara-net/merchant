@@ -47,6 +47,8 @@ public sealed class DemoAccounts(IOptions<DemoAccountSettings> options)
 {
     public IReadOnlyList<string> Usernames { get; } = options.Value.Usernames
         .Append(options.Value.Merchant.Enabled ? options.Value.Merchant.Username : null)
+        // The demo merchant's other users (DemoOrganisationSeeder), with it
+        .Concat(options.Value.Merchant.Enabled ? DemoOrganisationSeeder.Users.Select(u => u.Username) : [])
         .Where(u => !string.IsNullOrWhiteSpace(u))
         .Select(u => u!.Trim())
         .Distinct(StringComparer.OrdinalIgnoreCase)

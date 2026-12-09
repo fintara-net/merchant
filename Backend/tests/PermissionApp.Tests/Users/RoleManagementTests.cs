@@ -332,4 +332,16 @@ public sealed class RoleManagementTests : IDisposable
         _db.Dispose();
         _connection.Dispose();
     }
+
+    /// <summary>Roles only set permissions; where a user works is chosen per user (User Management).</summary>
+    [Fact]
+    public async Task Roles_say_nothing_about_branches_or_outlets()
+    {
+        var role = await _service.CreateAsync(_superAdmin.Id, new SaveRoleRequest("Counter", null,
+            Grants(DashboardResources.Lending, "read")), Token);
+
+        Assert.DoesNotContain(typeof(ManagedRoleResponse).GetProperties(), p => p.Name == "Level");
+        Assert.DoesNotContain(typeof(SaveRoleRequest).GetProperties(), p => p.Name == "Level");
+        Assert.Equal("Counter", role.Name);
+    }
 }

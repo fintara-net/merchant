@@ -12,6 +12,17 @@ export const categorySchema = z.object({
   needsImei: z.boolean(),
 })
 
+/** A brand from GET /brands; products keep the brand's name */
+export const brandSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+})
+export type Brand = z.infer<typeof brandSchema>
+
+/** What Fintara fills in to add or rename a brand; the slug is made from the name once */
+export const brandInputSchema = brandSchema.pick({ name: true })
+export type BrandInput = z.infer<typeof brandInputSchema>
+
 export const productSchema = z.object({
   id: z.string(),
   sku: z.string(),

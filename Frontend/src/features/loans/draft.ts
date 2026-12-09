@@ -5,7 +5,15 @@ export type ApplyEntry =
   /** "Edit details" on the code screen: bring back what was sent */
   | { kind: 'restore'; draft: NewApplication }
   /** After a rejection: same product, plan and name, another bank */
-  | { kind: 'retry'; productId: string; tenure: number; accountName: string; excludeBankId: string }
+  | {
+      kind: 'retry'
+      productId: string
+      tenure: number
+      accountName: string
+      excludeBankId: string
+      /** Sold at the same outlet */
+      outletId?: string
+    }
 
 /**
  * Kept in memory only, never in browser storage, because it holds the customer's account number

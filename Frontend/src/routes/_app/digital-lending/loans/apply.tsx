@@ -36,6 +36,7 @@ import {
   type CustomerFields,
   type DiscountKind,
 } from '@/features/loans'
+import { saleOutletsOf, usePlaces } from '@/features/organisations'
 import { Logo } from '@/components/brand/logo'
 import { PERMISSIONS, requirePermission } from '@/features/permissions'
 import { byName, cn } from '@/lib/utils'
@@ -141,6 +142,14 @@ function ApplyForm({
   const [brand, setBrand] = useState('')
   const [productId, setProductId] = useState(startProduct ?? '')
   const [tenure, setTenure] = useState(start?.tenure ?? DEFAULT_TENURE)
+  // Where it's sold: chosen by everyone but an outlet manager, whose outlet the server uses
+  const sale = saleOutletsOf(usePlaces())
+  const [outletId, setOutletId] = useState(start?.outletId ?? '')
+  const outletError =
+    sale.choose && !sale.outlets.some((o) => o.id === outletId)
+      ? 'Choose the outlet making this sale.'
+      : undefined
+  const [outletTouched, setOutletTouched] = useState(false)
   const [fields, setFields] = useState<CustomerFields>(() =>
     entry?.kind === 'restore'
       ? {
@@ -245,7 +254,8 @@ function ApplyForm({
 
   const submit = async () => {
     setTouched({ bankId: true, accountNumber: true, accountName: true, mobile: true })
-    if (!product || !plan || missing.length || bankProblem || discount.error) return
+    setOutletTouched(true)
+    if (!product || !plan || missing.length || bankProblem || discount.error || outletError) return
     const input = {
       productId: product.id,
       tenure: plan.tenure,
@@ -254,6 +264,7 @@ function ApplyForm({
       accountName: fields.accountName.trim(),
       mobile: fields.mobile,
       ...(discountPaisa > 0 ? { discountPaisa } : {}),
+      ...(sale.choose ? { outletId } : {}),
     }
     if (!bank) return
 
@@ -287,6 +298,34 @@ function ApplyForm({
           {/* 1. Product */}
           <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
             <NumberedHeading n={1}>Choose a Product</NumberedHeading>
+            {sale.choose && (
+              <div className="mb-4">
+                <FormField
+                  id="loan-outlet"
+                  label="Outlet"
+                  error={(outletTouched ? outletError : undefined) ?? serverErrors.outletId}
+                >
+                  <SearchSelect
+                    id="loan-outlet"
+                    value={outletId}
+                    onChange={(v) => {
+                      setOutletId(v)
+                      setOutletTouched(true)
+                    }}
+                    searchPlaceholder="Search outlets"
+                    options={[
+                      { value: '', label: 'Choose an outlet' },
+                      ...sale.outlets.map((o) => ({ value: o.id, label: o.label })),
+                    ]}
+                  />
+                </FormField>
+              </div>
+            )}
+            {sale.fixed && (
+              <p className="mb-4 text-sm text-muted">
+                Selling at <span className="font-medium text-foreground">{sale.fixed}</span>
+              </p>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <FormField id="loan-category" label="Category">
                 <SearchSelect

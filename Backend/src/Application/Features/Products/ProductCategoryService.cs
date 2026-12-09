@@ -9,6 +9,10 @@ namespace PermissionApp.Application.Features.Products;
 /// </summary>
 public sealed class ProductCategoryService(IProductStore store, IAuditLog audit)
 {
+    /// <summary>The categories in use, by name.</summary>
+    public async Task<IReadOnlyList<CategoryResponse>> ListAsync(CancellationToken cancellationToken) =>
+        (await store.GetCategoriesAsync(includeArchived: false, cancellationToken)).OrderBy(c => c.Name).Select(ToResponse).ToList();
+
     public async Task<CategoryResponse> CreateAsync(Guid actorId, CategoryRequest request, CancellationToken cancellationToken)
     {
         var name = request.Name.Trim();

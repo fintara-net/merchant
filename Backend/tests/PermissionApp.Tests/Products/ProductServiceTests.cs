@@ -22,6 +22,7 @@ public sealed class ProductServiceTests : IDisposable
     private readonly MemoryFileStorage _files = new();
     private readonly ProductService _products;
     private readonly ProductCategoryService _categories;
+    private readonly BrandService _brands;
     private readonly Tenant _kingsway;
     private readonly Tenant _himal;
     private readonly User _fintara;
@@ -40,6 +41,7 @@ public sealed class ProductServiceTests : IDisposable
         var store = new EfProductStore(_db);
         _products = new ProductService(store, new EfUserRepository(_db), _files, new EfAuditLog(_db), NullLogger<ProductService>.Instance);
         _categories = new ProductCategoryService(store, new EfAuditLog(_db));
+        _brands = new BrandService(store, new EfAuditLog(_db));
 
         _kingsway = Tenant.CreateMerchant("Kingsway Mobiles", "MER-001", "123456789", "9800000000", "owner@kingsway.test");
         _himal = Tenant.CreateMerchant("Himal Traders", "MER-002", "987654321", "9800000001", "owner@himal.test");
@@ -50,7 +52,7 @@ public sealed class ProductServiceTests : IDisposable
         _db.Users.AddRange(_fintara, _kingswayUser, _himalUser);
         _db.SaveChanges();
 
-        new ProductCatalogSeeder(store, Options.Create(new DemoAccountSettings())).SeedAsync().GetAwaiter().GetResult();
+        Seeder(demo: false).SeedAsync().GetAwaiter().GetResult();
     }
 
     public void Dispose()
@@ -58,6 +60,9 @@ public sealed class ProductServiceTests : IDisposable
         _db.Dispose();
         _connection.Dispose();
     }
+
+    private ProductCatalogSeeder Seeder(bool demo) => new(new EfProductStore(_db), _files,
+        Options.Create(demo ? new DemoAccountSettings { Merchant = new() { Password = "a-demo-password" } } : new DemoAccountSettings()));
 
     private static User NewUser(string username, UserType type, Guid? organisationId) =>
         new(username, $"{username}@example.test", "hash", "Test", "User", "9800000009", type, organisationId);
@@ -272,15 +277,109 @@ public sealed class ProductServiceTests : IDisposable
     [Fact]
     public async Task The_demo_server_gets_the_sample_products_once()
     {
-        var store = new EfProductStore(_db);
-        var demo = Options.Create(new DemoAccountSettings { Merchant = new() { Password = "a-demo-password" } });
-
-        await new ProductCatalogSeeder(store, demo).SeedAsync(Token);
-        await new ProductCatalogSeeder(store, demo).SeedAsync(Token);
+        await Seeder(demo: true).SeedAsync(Token);
+        await Seeder(demo: true).SeedAsync(Token);
 
         var products = (await _products.CatalogAsync(_fintara.Id, Token)).Products;
-        Assert.Equal(8, products.Count);
+        Assert.Equal(10, products.Count);
         Assert.All(products, p => Assert.Null(p.OwnerMerchantId));
+    }
+
+    // ── Demo products and seeded images ────────────────────────
+
+    /// <summary>The products that decide the demo bank's answer exist on demo servers only.</summary>
+    [Fact]
+    public async Task Demo_products_are_seeded_on_a_demo_server_only()
+    {
+        await Seeder(demo: false).SeedAsync(Token);
+        Assert.Empty((await _products.CatalogAsync(_fintara.Id, Token)).Products);
+
+        // A demo server that already has products still gets them, once
+        await _products.CreateAsync(_fintara.Id, Phone(), Token);
+        await Seeder(demo: true).SeedAsync(Token);
+        await Seeder(demo: true).SeedAsync(Token);
+
+        var products = (await _products.CatalogAsync(_fintara.Id, Token)).Products;
+        Assert.Equal(("Demo Product - Failed", "Demo"), products.Where(p => p.Sku == "DEMO-FAILED").Select(p => (p.Name, p.Brand)).Single());
+        Assert.Equal(("Demo Product - Partial", "Demo"), products.Where(p => p.Sku == "DEMO-PARTIAL").Select(p => (p.Name, p.Brand)).Single());
+    }
+
+    [Fact]
+    public async Task Seeded_products_get_their_image_through_storage_once()
+    {
+        await Seeder(demo: true).SeedAsync(Token);
+        var first = (await _products.CatalogAsync(_fintara.Id, Token)).Products;
+        Assert.Equal(10, first.Count);
+        Assert.All(first, p => Assert.StartsWith("https://cdn.test/products/", p.ImageUrl));
+        Assert.Equal(10, _files.Keys.Count);
+
+        // Someone removes one image: a restart must not put it back, nor replace the others
+        var phone = first.Single(p => p.Sku == "IP-16");
+        await _products.RemoveImageAsync(_fintara.Id, phone.Id, Token);
+        await Seeder(demo: true).SeedAsync(Token);
+
+        var again = (await _products.CatalogAsync(_fintara.Id, Token)).Products;
+        Assert.Null(again.Single(p => p.Sku == "IP-16").ImageUrl);
+        Assert.Equal(first.Where(p => p.Sku != "IP-16").Select(p => p.ImageUrl).Order(),
+            again.Where(p => p.Sku != "IP-16").Select(p => p.ImageUrl).Order());
+        Assert.Equal(9, _files.Keys.Count);
+    }
+
+    // ── Brands ─────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Brands_and_categories_can_be_listed_on_their_own()
+    {
+        Assert.Equal(["Apple", "Daikin", "LG", "Samsung", "Whirlpool", "Xiaomi"],
+            (await _brands.ListAsync(Token)).Select(b => b.Name));
+        Assert.Equal(["appliances", "mobiles", "tv"], (await _categories.ListAsync(Token)).Select(c => c.Slug).Order());
+    }
+
+    [Fact]
+    public async Task A_brand_slug_is_made_from_the_name_once_and_names_stay_unique()
+    {
+        var created = await _brands.CreateAsync(_fintara.Id, new BrandRequest(" Hisense Group "), Token);
+        Assert.Equal(("hisense-group", "Hisense Group"), (created.Slug, created.Name));
+
+        var taken = await Assert.ThrowsAsync<ConflictException>(() =>
+            _brands.CreateAsync(_fintara.Id, new BrandRequest("hisense group"), Token));
+        Assert.True(taken.FieldErrors.ContainsKey("name"));
+
+        var renamed = await _brands.UpdateAsync(_fintara.Id, "hisense-group", new BrandRequest("Hisense"), Token);
+        Assert.Equal(("hisense-group", "Hisense"), (renamed.Slug, renamed.Name));
+    }
+
+    [Fact]
+    public async Task Renaming_a_brand_renames_it_on_its_products()
+    {
+        var phone = await _products.CreateAsync(_fintara.Id, Phone(), Token);
+
+        await _brands.UpdateAsync(_fintara.Id, "apple", new BrandRequest("Apple Inc."), Token);
+
+        Assert.Equal("Apple Inc.", (await _products.CatalogAsync(_fintara.Id, Token)).Products.Single(p => p.Id == phone.Id).Brand);
+    }
+
+    [Fact]
+    public async Task A_brand_with_products_cant_be_deleted()
+    {
+        await _products.CreateAsync(_fintara.Id, Phone(), Token);
+
+        await Assert.ThrowsAsync<ConflictException>(() => _brands.ArchiveAsync(_fintara.Id, "apple", Token));
+        await _brands.ArchiveAsync(_fintara.Id, "daikin", Token);
+
+        Assert.DoesNotContain("daikin", (await _brands.ListAsync(Token)).Select(b => b.Slug));
+    }
+
+    /// <summary>A product names a brand from the list; any spelling of it is saved as the list has it.</summary>
+    [Fact]
+    public async Task A_product_must_use_a_listed_brand()
+    {
+        var unknown = await Assert.ThrowsAsync<ConflictException>(() =>
+            _products.CreateAsync(_fintara.Id, Phone() with { Brand = "Nokla" }, Token));
+        Assert.True(unknown.FieldErrors.ContainsKey("brand"));
+
+        var created = await _products.CreateAsync(_fintara.Id, Phone() with { Brand = " apple " }, Token);
+        Assert.Equal("Apple", created.Brand);
     }
 
     // ── Local disk ─────────────────────────────────────────────

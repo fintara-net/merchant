@@ -31,11 +31,15 @@ export const PERMISSIONS = {
   PRODUCTS_CREATE: 'products:create',
   PRODUCTS_UPDATE: 'products:update',
   PRODUCTS_DELETE: 'products:delete',
-  /** Categories: Fintara only */
+  /** Categories and brands: one list shared by every merchant; merchant roles start with View */
   CATEGORIES_READ: 'product_categories:read',
   CATEGORIES_CREATE: 'product_categories:create',
   CATEGORIES_UPDATE: 'product_categories:update',
   CATEGORIES_DELETE: 'product_categories:delete',
+  BRANDS_READ: 'product_brands:read',
+  BRANDS_CREATE: 'product_brands:create',
+  BRANDS_UPDATE: 'product_brands:update',
+  BRANDS_DELETE: 'product_brands:delete',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

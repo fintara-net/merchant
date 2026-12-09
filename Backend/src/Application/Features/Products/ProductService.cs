@@ -183,9 +183,13 @@ public sealed class ProductService(
             throw new ConflictException(new Dictionary<string, string> { ["name"] = "A product with this name already exists." });
         }
 
+        // A brand from the list, saved as the list spells it
+        var brand = await store.FindBrandByNameAsync(request.Brand.Trim(), cancellationToken)
+            ?? throw new ConflictException(new Dictionary<string, string> { ["brand"] = "Choose a brand from the list." });
+
         var model = string.IsNullOrWhiteSpace(request.Model) ? null : request.Model.Trim();
         var specs = (request.Specs ?? []).Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
-        return (category, name, request.Brand.Trim(), model, specs);
+        return (category, name, brand.Name, model, specs);
     }
 
     private async Task<string> NewSkuAsync(CancellationToken cancellationToken)

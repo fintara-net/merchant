@@ -62,6 +62,11 @@ public sealed class EfUserRepository : IUserRepository
             var ids = organisationIds.ToList();
             query = query.Where(u => u.OrganisationId != null && ids.Contains(u.OrganisationId.Value));
         }
+        if (search.PlaceIds is { } placeIds)
+        {
+            var places = placeIds.ToList();
+            query = query.Where(u => _dbContext.UserBranches.Any(ub => ub.UserId == u.Id && ub.IsActive && places.Contains(ub.BranchId)));
+        }
 
         var now = DateTime.UtcNow;
         var total = await query.CountAsync(cancellationToken);

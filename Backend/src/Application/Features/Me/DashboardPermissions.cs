@@ -37,6 +37,10 @@ public static class DashboardPermissions
     public const string CategoriesCreate = "product_categories:create";
     public const string CategoriesUpdate = "product_categories:update";
     public const string CategoriesDelete = "product_categories:delete";
+    public const string BrandsRead = "product_brands:read";
+    public const string BrandsCreate = "product_brands:create";
+    public const string BrandsUpdate = "product_brands:update";
+    public const string BrandsDelete = "product_brands:delete";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -68,7 +72,11 @@ public static class DashboardPermissions
         CategoriesRead,
         CategoriesCreate,
         CategoriesUpdate,
-        CategoriesDelete
+        CategoriesDelete,
+        BrandsRead,
+        BrandsCreate,
+        BrandsUpdate,
+        BrandsDelete
     ];
 
     private const PermissionAction AnyChange = PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete
@@ -113,6 +121,10 @@ public static class DashboardPermissions
         if (Has(DashboardResources.ProductCategories, PermissionAction.Create)) names.Add(CategoriesCreate);
         if (Has(DashboardResources.ProductCategories, PermissionAction.Update)) names.Add(CategoriesUpdate);
         if (Has(DashboardResources.ProductCategories, PermissionAction.Delete)) names.Add(CategoriesDelete);
+        if (Has(DashboardResources.ProductBrands, PermissionAction.Read)) names.Add(BrandsRead);
+        if (Has(DashboardResources.ProductBrands, PermissionAction.Create)) names.Add(BrandsCreate);
+        if (Has(DashboardResources.ProductBrands, PermissionAction.Update)) names.Add(BrandsUpdate);
+        if (Has(DashboardResources.ProductBrands, PermissionAction.Delete)) names.Add(BrandsDelete);
         return names;
     }
 }

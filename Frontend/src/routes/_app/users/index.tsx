@@ -14,6 +14,7 @@ import { toast } from '@/components/ui/toast'
 import { sessionQueryOptions } from '@/features/auth/api'
 import { useOrganisationOptions } from '@/features/organisations'
 import { PERMISSIONS, requirePermission, usePermissions } from '@/features/permissions'
+import { PlaceFilter } from '@/features/organisations'
 import {
   UserForm,
   UsersTable,
@@ -136,6 +137,8 @@ function UsersPage() {
     usersQueryOptions({
       type: search.type,
       merchant: search.merchant,
+      branch: search.branch,
+      outlet: search.outlet,
       page: search.page ?? 1,
       pageSize,
     }),
@@ -144,7 +147,18 @@ function UsersPage() {
   const total = data?.total ?? 0
   const page = data?.page ?? search.page ?? 1
   const activeCount = data?.activeCount ?? 0
-  const hasFilters = !!search.type || !!search.merchant
+  const hasFilters = !!search.type || !!search.merchant || !!search.branch || !!search.outlet
+  // Branch and outlet: a merchant's own users, or Fintara's view of one merchant
+  const placeFilter = (
+    <PlaceFilter
+      value={{ branch: search.branch, outlet: search.outlet }}
+      onChange={(place) =>
+        void navigate({ search: (prev) => ({ ...prev, ...place, page: undefined }) })
+      }
+      merchantId={ownMerchant ? undefined : search.merchant}
+      enabled={!!ownMerchant || !!search.merchant}
+    />
+  )
 
   const createUser = useCreateUser()
   const updateUser = useUpdateUser()
@@ -164,14 +178,18 @@ function UsersPage() {
   const save = async (values: UserFormValues) => {
     try {
       if (editing) {
-        await updateUser.mutateAsync({ id: editing.id, values })
+        // The role only sets what they may do; where they work is saved with the details
         if (
           editing.userType === 'merchant' &&
           values.roleCode &&
           values.roleCode !== editing.roleCode
         ) {
-          await changeRole.mutateAsync({ id: editing.id, roleCode: values.roleCode })
+          await changeRole.mutateAsync({
+            id: editing.id,
+            roleCode: values.roleCode,
+          })
         }
+        await updateUser.mutateAsync({ id: editing.id, values })
         toast.success(`${editing.username} updated`)
       } else {
         const created = await createUser.mutateAsync(values)
@@ -229,7 +247,14 @@ function UsersPage() {
 
   const clearFilters = () =>
     void navigate({
-      search: (prev) => ({ ...prev, type: undefined, merchant: undefined, page: undefined }),
+      search: (prev) => ({
+        ...prev,
+        type: undefined,
+        merchant: undefined,
+        branch: undefined,
+        outlet: undefined,
+        page: undefined,
+      }),
     })
 
   return (
@@ -245,52 +270,60 @@ function UsersPage() {
           : undefined
       }
       toolbar={
-        // A merchant's users are all one type, so there's nothing to filter
-        !ownMerchant &&
-        (total > 0 || hasFilters) && (
-          <>
-            <div className="w-full sm:w-48">
-              <Select
-                aria-label="User type"
-                value={search.type ?? ''}
-                onChange={(e) =>
-                  void navigate({
-                    search: (prev) => ({
-                      ...prev,
-                      type: parseOption(usersSearchSchema.shape.type, e.target.value),
-                      page: undefined,
-                    }),
-                  })
-                }
-              >
-                <option value="">All user types</option>
-                {USER_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {USER_TYPE_LABELS[t]}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            {search.merchant && (
-              <span className="inline-flex h-9 items-center gap-1 rounded-md bg-primary pr-1 pl-3 text-sm font-medium text-primary-foreground">
-                Users of {merchantFilter?.name ?? 'unknown merchant'}
-                <button
-                  type="button"
-                  aria-label="Show all users"
-                  title="Show all users"
-                  onClick={() =>
-                    void navigate({
-                      search: (prev) => ({ ...prev, merchant: undefined, page: undefined }),
-                    })
-                  }
-                  className="grid size-7 place-items-center rounded-sm hover:bg-white/20"
-                >
-                  <X className="size-3.5" />
-                </button>
-              </span>
-            )}
-          </>
-        )
+        // A merchant's users are all one type: only their branches and outlets to filter by
+        ownMerchant
+          ? placeFilter
+          : (total > 0 || hasFilters) && (
+              <>
+                <div className="w-full sm:w-48">
+                  <Select
+                    aria-label="User type"
+                    value={search.type ?? ''}
+                    onChange={(e) =>
+                      void navigate({
+                        search: (prev) => ({
+                          ...prev,
+                          type: parseOption(usersSearchSchema.shape.type, e.target.value),
+                          page: undefined,
+                        }),
+                      })
+                    }
+                  >
+                    <option value="">All user types</option>
+                    {USER_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {USER_TYPE_LABELS[t]}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                {search.merchant && (
+                  <span className="inline-flex h-9 items-center gap-1 rounded-md bg-primary pr-1 pl-3 text-sm font-medium text-primary-foreground">
+                    Users of {merchantFilter?.name ?? 'unknown merchant'}
+                    <button
+                      type="button"
+                      aria-label="Show all users"
+                      title="Show all users"
+                      onClick={() =>
+                        void navigate({
+                          search: (prev) => ({
+                            ...prev,
+                            merchant: undefined,
+                            branch: undefined,
+                            outlet: undefined,
+                            page: undefined,
+                          }),
+                        })
+                      }
+                      className="grid size-7 place-items-center rounded-sm hover:bg-white/20"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </span>
+                )}
+                {placeFilter}
+              </>
+            )
       }
       actions={newUserButton}
       flush
@@ -381,6 +414,8 @@ function UsersPage() {
                   bankId: editing.bankId ?? '',
                   merchantId: editing.merchantId ?? '',
                   roleCode: editing.roleCode ?? '',
+                  branchId: editing.branchId ?? '',
+                  outletId: editing.outletId ?? '',
                 }
               : undefined
           }

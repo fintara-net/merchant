@@ -118,6 +118,49 @@ namespace PermissionApp.Infrastructure.Migrations
                     b.ToTable("Branches", (string)null);
                 });
 
+            modelBuilder.Entity("PermissionApp.Domain.Entities.Brand", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasFilter("\"ArchivedAt\" IS NULL");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("Brands", (string)null);
+                });
+
             modelBuilder.Entity("PermissionApp.Domain.Entities.LoanApplication", b =>
                 {
                     b.Property<Guid>("Id")
@@ -296,6 +339,9 @@ namespace PermissionApp.Infrastructure.Migrations
                     b.Property<DateTime?>("OtpExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("OutletId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("PaymentMode")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -410,6 +456,8 @@ namespace PermissionApp.Infrastructure.Migrations
                     b.HasIndex("Stage");
 
                     b.HasIndex("MerchantId", "CreatedAt");
+
+                    b.HasIndex("OutletId", "CreatedAt");
 
                     b.ToTable("LoanApplications", (string)null);
                 });
@@ -759,6 +807,9 @@ namespace PermissionApp.Infrastructure.Migrations
                     b.Property<Guid?>("OwnerMerchantId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("SampleImageApplied")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Sku")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -932,6 +983,11 @@ namespace PermissionApp.Infrastructure.Migrations
 
                     b.Property<bool>("IsSystemRole")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("Level")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1453,6 +1509,11 @@ namespace PermissionApp.Infrastructure.Migrations
                     b.HasOne("PermissionApp.Domain.Entities.Tenant", null)
                         .WithMany()
                         .HasForeignKey("MerchantId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PermissionApp.Domain.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OutletId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PermissionApp.Domain.Entities.Product", null)

@@ -2,7 +2,7 @@ import { Search, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { useOrganisationOptions } from '@/features/organisations'
+import { PlaceFilter, useOrganisationOptions } from '@/features/organisations'
 import { cn } from '@/lib/utils'
 import {
   PAYMENT_MODE_LABELS,
@@ -24,6 +24,11 @@ interface TransactionFiltersProps {
   showBankFilter?: boolean
   /** Hidden for merchant users: it's always themselves */
   showMerchantFilter?: boolean
+  /**
+   * Branch and outlet: merchant users (their own), and Fintara once a merchant is chosen.
+   * Never banks: their limit is the bank.
+   */
+  showPlaceFilter?: boolean
 }
 
 /** Search box with a "search by" picker, for the toolbar row above the register. */
@@ -71,6 +76,7 @@ export function TransactionFilters({
   onChange,
   showBankFilter = true,
   showMerchantFilter = true,
+  showPlaceFilter = false,
 }: TransactionFiltersProps) {
   const { banks, merchants } = useOrganisationOptions()
 
@@ -124,9 +130,17 @@ export function TransactionFilters({
           value={value.merchant}
           allLabel="All merchants"
           options={merchants}
-          onChange={(merchant) => onChange({ merchant })}
+          // Another merchant's branches don't apply
+          onChange={(merchant) => onChange({ merchant, branch: undefined, outlet: undefined })}
         />
       )}
+
+      <PlaceFilter
+        value={{ branch: value.branch, outlet: value.outlet }}
+        onChange={onChange}
+        merchantId={showMerchantFilter ? value.merchant : undefined}
+        enabled={showPlaceFilter && (!showMerchantFilter || Boolean(value.merchant))}
+      />
     </div>
   )
 }

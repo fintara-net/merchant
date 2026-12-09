@@ -19,6 +19,9 @@ public interface ITerminalDirectory
     /// <summary>Locations of the given TIDs; unknown ones are simply left out.</summary>
     Task<IReadOnlyList<TerminalLocation>> FindAsync(IReadOnlyCollection<string> tids, CancellationToken cancellationToken = default);
 
-    /// <summary>The TIDs at one outlet, or at every outlet of one branch.</summary>
-    Task<IReadOnlyList<string>> TidsAtAsync(Guid? branchId, Guid? outletId, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// The TIDs at these outlets. The caller decides which outlets (OrgScopeService checks they're
+    /// the caller's to see); this only looks them up.
+    /// </summary>
+    Task<IReadOnlyList<string>> TidsAtOutletsAsync(IReadOnlyCollection<Guid> outletIds, CancellationToken cancellationToken = default);
 }

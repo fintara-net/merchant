@@ -22,7 +22,7 @@ const MRP_MESSAGE = 'Enter the MRP in whole rupees.'
 
 const productFormSchema = z.object({
   name: z.string().trim().min(1, 'Enter the product name.').max(120, 'The name is too long.'),
-  brand: z.string().trim().min(1, 'Enter the brand.').max(60, 'The brand is too long.'),
+  brand: z.string().trim().min(1, 'Choose a brand.').max(60, 'The brand is too long.'),
   categorySlug: z.string().min(1, 'Choose a category.'),
   mrp: z
     .string()
@@ -86,7 +86,7 @@ export function ProductFormDialog({
   open: boolean
   product: Product | null
   categories: Category[]
-  /** Existing brands, suggested while typing */
+  /** The brand list to choose from */
   brands: string[]
   onClose: () => void
 }) {
@@ -183,19 +183,15 @@ function ProductForm({
 
       <div className="grid gap-5 sm:grid-cols-2">
         <Field id="product-brand" label="Brand" error={errors.brand}>
-          <Input
-            id="product-brand"
-            list="product-brands"
-            autoComplete="off"
-            placeholder="e.g. Apple"
-            aria-invalid={!!errors.brand}
-            {...form.register('brand')}
-          />
-          <datalist id="product-brands">
-            {brands.map((b) => (
-              <option key={b} value={b} />
+          <Select id="product-brand" aria-invalid={!!errors.brand} {...form.register('brand')}>
+            <option value="">Choose a brand</option>
+            {/* A product's brand stays choosable even if it's no longer listed */}
+            {[...new Set([...(product ? [product.brand] : []), ...brands])].map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
             ))}
-          </datalist>
+          </Select>
         </Field>
         <Field id="product-category" label="Category" error={errors.categorySlug}>
           <Select

@@ -9,7 +9,7 @@ import { Segmented } from '@/components/ui/segmented'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/ui/table'
 import { sessionQueryOptions } from '@/features/auth/api'
-import { useOrganisationOptions } from '@/features/organisations'
+import { PlaceFilter, useOrganisationOptions } from '@/features/organisations'
 import { PERMISSIONS, requirePermission } from '@/features/permissions'
 import {
   SETTLEMENT_STATUS_LABELS,
@@ -171,6 +171,12 @@ function SettlementsPage() {
                 ))}
               </Select>
             )}
+            <PlaceFilter
+              value={{ branch: search.branch, outlet: search.outlet }}
+              onChange={update}
+              merchantId={showMerchantFilter ? search.merchant : undefined}
+              enabled={!showMerchantFilter || Boolean(search.merchant)}
+            />
           </>
         )
       }

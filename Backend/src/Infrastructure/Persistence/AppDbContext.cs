@@ -30,6 +30,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<SettlementAccount> SettlementAccounts => Set<SettlementAccount>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<Brand> Brands => Set<Brand>();
     public DbSet<LoanApplication> LoanApplications => Set<LoanApplication>();
     public DbSet<LoanInstalment> LoanInstalments => Set<LoanInstalment>();
     public DbSet<LoanNumberCounter> LoanNumberCounters => Set<LoanNumberCounter>();

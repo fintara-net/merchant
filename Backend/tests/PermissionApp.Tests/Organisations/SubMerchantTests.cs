@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Organisations;
+using PermissionApp.Application.Features.Organisations.Places;
 using PermissionApp.Application.Features.Users;
 using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
@@ -49,7 +50,7 @@ public sealed class SubMerchantTests : IDisposable
             users, tenants, new EfUserTenantRepository(_db), userRoles, roles,
             new EfRefreshTokenRepository(_db), new EfRecoveryCodeRepository(_db), new SuperAdminGuard(roles, userRoles),
             new EffectivePermissionsResolver(userRoles, rolePermissions, permissions, roles, new EfUserRepository(_db)), rolePermissions, permissions,
-            new PasswordHasher<User>(), new EfTransactionRunner(_db), new EfAuditLog(_db), TimeProvider.System, scope);
+            new PasswordHasher<User>(), new EfTransactionRunner(_db), new EfAuditLog(_db), TimeProvider.System, scope, new OrgScopeService(new EfOrgPlaceStore(_db)));
 
         var catalogue = PermissionCatalogue.Areas
             .ToDictionary(a => a.Code, a => new Permission(a.Code, a.Name, a.Name, null, isSystemPermission: true, isActive: true));

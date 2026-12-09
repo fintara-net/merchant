@@ -44,9 +44,22 @@ export interface ApplicationFilters {
   to?: string
   /** Only loans sold without the IMEI */
   withoutImei?: boolean
+  /** Only loans sold at this branch's outlets, or this outlet (within what the user sees) */
+  branchId?: string
+  outletId?: string
   page?: number
   pageSize?: number
 }
+
+const outletRefSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    branchId: z.string().nullable(),
+    branchName: z.string().nullable(),
+  })
+  .nullable()
+  .optional()
 
 const STAGES = [
   'OTP_SENT',
@@ -88,6 +101,7 @@ const applicationSchema = z.object({
   serverTime: z.string(),
   eligibilityNo: z.string().nullable(),
   store: z.object({ id: z.string(), code: z.string(), name: z.string() }),
+  outlet: outletRefSchema,
   product: z.object({
     id: z.string(),
     name: z.string(),
@@ -188,6 +202,7 @@ const listItemSchema = z.object({
   stage: z.enum(STAGES),
   revisedOfferPending: z.boolean(),
   storeName: z.string(),
+  outlet: outletRefSchema,
   productName: z.string(),
   bank: bankSchema,
   accountName: z.string(),
@@ -320,6 +335,7 @@ export const applicationsApi = {
             accountName: input.accountName,
             mobile: input.mobile,
             discountPaisa: input.discountPaisa ?? null,
+            outletId: input.outletId ?? null,
           },
         }),
       ),
@@ -420,6 +436,8 @@ export const applicationsApi = {
           from: filters.from,
           to: filters.to,
           withoutImei: filters.withoutImei,
+          branchId: filters.branchId,
+          outletId: filters.outletId,
           page: filters.page,
           pageSize: filters.pageSize,
         },
@@ -442,6 +460,8 @@ export const applicationsApi = {
     range?: SettlementRange
     bank?: string
     state?: SettlementState
+    branchId?: string
+    outletId?: string
     page?: number
     pageSize?: number
   }): Promise<LoanSettlementList> =>
@@ -458,18 +478,25 @@ export const applicationsApi = {
       }
     }),
 
-  emiSales: (ranges: readonly SettlementRange[]): Promise<EmiSales[]> =>
+  emiSales: (
+    ranges: readonly SettlementRange[],
+    place: { branchId?: string; outletId?: string } = {},
+  ): Promise<EmiSales[]> =>
     call(async () => {
-      const summary = await api.get('/lending/applications/summary', summarySchema)
+      const summary = await api.get('/lending/applications/summary', summarySchema, {
+        query: { branchId: place.branchId, outletId: place.outletId },
+      })
       return ranges.map((range) => {
         const found = summary.emiSales.find((s) => s.range === range)
         return { range, count: found?.count ?? 0, salesPaisa: found?.salesPaisa ?? 0 }
       })
     }),
 
-  summary: (): Promise<LoanSummary> =>
+  summary: (place: { branchId?: string; outletId?: string } = {}): Promise<LoanSummary> =>
     call(async () => {
-      const summary = await api.get('/lending/applications/summary', summarySchema)
+      const summary = await api.get('/lending/applications/summary', summarySchema, {
+        query: { branchId: place.branchId, outletId: place.outletId },
+      })
       return {
         today: summary.today,
         settlementDue: summary.settlementDue,

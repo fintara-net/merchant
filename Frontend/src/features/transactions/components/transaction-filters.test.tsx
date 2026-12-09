@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { organisationOptionsQueryOptions } from '@/features/organisations'
+import { organisationOptionsQueryOptions, placesQueryOptions } from '@/features/organisations'
 import { TransactionFilters, TransactionSearchBar } from './transaction-filters'
 
 function renderFilters(value = {}) {
@@ -48,5 +48,37 @@ describe('transaction filters', () => {
     await user.selectOptions(screen.getByLabelText('Search by'), 'rrn')
 
     expect(onChange).toHaveBeenCalledWith({ searchBy: 'rrn' })
+  })
+
+  it('lets a merchant user pick a branch, then one of its outlets', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(organisationOptionsQueryOptions.queryKey, { banks: [], merchants: [] })
+    client.setQueryData(placesQueryOptions().queryKey, {
+      level: 'merchant',
+      branchId: null,
+      outletId: null,
+      branches: [
+        { id: 'a', name: 'Branch A', outlets: [{ id: 'a1', name: 'Outlet A1' }] },
+        { id: 'b', name: 'Branch B', outlets: [{ id: 'b1', name: 'Outlet B1' }] },
+      ],
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <TransactionFilters
+          value={{ branch: 'b' }}
+          onChange={onChange}
+          showMerchantFilter={false}
+          showPlaceFilter
+        />
+      </QueryClientProvider>,
+    )
+
+    await user.selectOptions(screen.getByLabelText('Branch'), 'Branch A')
+    expect(onChange).toHaveBeenCalledWith({ branch: 'a', outlet: undefined })
+    // Branch B is chosen: only its outlets
+    expect(screen.getByLabelText('Outlet')).toHaveTextContent('Outlet B1')
+    expect(screen.getByLabelText('Outlet')).not.toHaveTextContent('Outlet A1')
   })
 })

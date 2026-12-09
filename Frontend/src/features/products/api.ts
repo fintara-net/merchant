@@ -2,9 +2,11 @@ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query
 import { api } from '@/lib/api-client'
 import { markProductCatalogStale } from './catalog-cache'
 import {
+  brandSchema,
   categorySchema,
   catalogSchema,
   productSchema,
+  type BrandInput,
   type CategoryInput,
   type ProductCatalog,
   type ProductInput,
@@ -36,10 +38,25 @@ export const categoriesApi = {
   remove: (slug: string) => api.delete(`/product-categories/${slug}`, null),
 }
 
+export const brandsApi = {
+  list: (signal?: AbortSignal) => api.get('/brands', brandSchema.array(), { signal }),
+  create: (input: BrandInput) => api.post('/brands', brandSchema, { body: input }),
+  update: (slug: string, input: BrandInput) =>
+    api.put(`/brands/${slug}`, brandSchema, { body: input }),
+  remove: (slug: string) => api.delete(`/brands/${slug}`, null),
+}
+
 export const productKeys = {
   all: ['products'] as const,
   catalog: ['products', 'catalog'] as const,
+  brands: ['products', 'brands'] as const,
 }
+
+export const brandsQueryOptions = queryOptions({
+  queryKey: productKeys.brands,
+  queryFn: ({ signal }) => brandsApi.list(signal),
+  staleTime: 30_000,
+})
 
 export const productCatalogQueryOptions = queryOptions({
   queryKey: productKeys.catalog,
@@ -86,6 +103,20 @@ export function useProductMutations() {
       mutationFn: (id: string) => productsApi.removeImage(id),
       onSuccess,
     }),
+  }
+}
+
+/** Add, rename and delete brands; a rename reaches the products too */
+export function useBrandMutations() {
+  const onSuccess = useRefreshProducts()
+  return {
+    create: useMutation({ mutationFn: (input: BrandInput) => brandsApi.create(input), onSuccess }),
+    update: useMutation({
+      mutationFn: ({ slug, input }: { slug: string; input: BrandInput }) =>
+        brandsApi.update(slug, input),
+      onSuccess,
+    }),
+    remove: useMutation({ mutationFn: (slug: string) => brandsApi.remove(slug), onSuccess }),
   }
 }
 

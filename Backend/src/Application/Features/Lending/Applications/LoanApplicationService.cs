@@ -1,3 +1,4 @@
+using PermissionApp.Application.Features.Organisations.Places;
 using System.Text;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Common.Storage;
@@ -27,7 +28,8 @@ public sealed class LoanApplicationService(
     ISecretProtector protector,
     IAuditLog audit,
     IFileStorage files,
-    TimeProvider time)
+    TimeProvider time,
+    OrgScopeService scopes)
 {
     private const int MaxPageSize = 100;
 
@@ -38,6 +40,8 @@ public sealed class LoanApplicationService(
         var caller = await GetCallerAsync(callerId, cancellationToken);
         var merchantId = caller.Type == UserType.Merchant ? caller.OrganisationId : null;
         var now = Now();
+        var (outletId, outletError) = await scopes.OutletForSaleAsync(await scopes.OfAsync(caller, cancellationToken), request.OutletId, cancellationToken);
+        if (outletError is not null) throw Field("outletId", outletError);
 
         var product = request.ProductId is { } productId ? await products.GetProductAsync(productId, cancellationToken) : null;
         if (product is null || (!product.IsGlobal && product.OwnerMerchantId != merchantId && caller.Type != UserType.SuperAdmin))
@@ -68,6 +72,7 @@ public sealed class LoanApplicationService(
             bank.Id, bank.Code, bank.Name,
             request.AccountName.Trim(), LoanRules.MaskAccount(accountNumber), LoanRules.MaskMobile(mobile),
             LoanRules.Consent, otpDemoCode: "", otpExpiresAt: now);
+        application.AtOutlet(outletId);
         // Encrypted against the application's own id
         application.SetCustomerContact(Protect(accountNumber, application.Id), Protect(mobile, application.Id));
         var otp = await gateway.SendOtpAsync(application, now, cancellationToken);
@@ -316,7 +321,7 @@ public sealed class LoanApplicationService(
     /// <summary>Applications in progress or approved (not rejected or cancelled), newest first.</summary>
     public async Task<LoanListResponse> ListAsync(Guid callerId, LoanListQuery query, CancellationToken cancellationToken)
     {
-        var scope = ScopeOf(await GetCallerAsync(callerId, cancellationToken));
+        var scope = await ScopeOfAsync(await GetCallerAsync(callerId, cancellationToken), query.BranchId, query.OutletId, cancellationToken);
         await DecideDueAsync(scope, cancellationToken);
         var rows = (await store.ListAsync(new LoanFilter(
                 scope,
@@ -341,16 +346,17 @@ public sealed class LoanApplicationService(
             .OrderByDescending(a => a.CreatedAt)
             .ToList();
         var (page, pageSize) = Paging(query.Page, query.PageSize, 20);
-        var stores = await StoreNamesAsync(cancellationToken);
+        var shown = matching.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        var names = await NamesAsync(shown, cancellationToken);
         return new LoanListResponse(
-            matching.Skip((page - 1) * pageSize).Take(pageSize).Select(a => ListItem(a, stores)).ToList(),
+            shown.Select(a => ListItem(a, names)).ToList(),
             matching.Count, counts, page, pageSize);
     }
 
     /// <summary>Booked loans in a period, newest first, with what the bank pays the store.</summary>
     public async Task<LoanSettlementListResponse> SettlementsAsync(Guid callerId, LoanSettlementQuery query, CancellationToken cancellationToken)
     {
-        var scope = ScopeOf(await GetCallerAsync(callerId, cancellationToken));
+        var scope = await ScopeOfAsync(await GetCallerAsync(callerId, cancellationToken), query.BranchId, query.OutletId, cancellationToken);
         var (from, to) = LoanRules.Period(query.Range ?? "30d", Now());
         var rows = (await store.ListAsync(new LoanFilter(scope, BankCode: query.Bank, BookedOnly: true,
                 BookedFrom: from, BookedBefore: to == DateTime.MaxValue ? null : to), cancellationToken))
@@ -363,9 +369,10 @@ public sealed class LoanApplicationService(
             .OrderByDescending(a => a.BookedAt)
             .ToList();
         var (page, pageSize) = Paging(query.Page, query.PageSize, 10);
-        var stores = await StoreNamesAsync(cancellationToken);
+        var shown = rows.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        var names = await NamesAsync(shown, cancellationToken);
         return new LoanSettlementListResponse(
-            rows.Skip((page - 1) * pageSize).Take(pageSize).Select(a => SettlementOf(a, stores)).ToList(),
+            shown.Select(a => SettlementOf(a, names)).ToList(),
             rows.Count,
             rows.Sum(a => a.LoanPaisa),
             rows.Sum(a => LoanRules.Settlement(a.LoanPaisa, a.QrPaisa).Settlement),
@@ -373,16 +380,21 @@ public sealed class LoanApplicationService(
     }
 
     /// <summary>Today's figures, the loans still to settle, the latest applications and EMI sales by period.</summary>
-    public async Task<LoanSummaryResponse> SummaryAsync(Guid callerId, CancellationToken cancellationToken)
+    public Task<LoanSummaryResponse> SummaryAsync(Guid callerId, CancellationToken cancellationToken) =>
+        SummaryAsync(callerId, new LoanPlaceQuery(null, null), cancellationToken);
+
+    /// <summary>The summary of one branch or outlet (within what the caller may see).</summary>
+    public async Task<LoanSummaryResponse> SummaryAsync(Guid callerId, LoanPlaceQuery place, CancellationToken cancellationToken)
     {
-        var scope = ScopeOf(await GetCallerAsync(callerId, cancellationToken));
+        var scope = await ScopeOfAsync(await GetCallerAsync(callerId, cancellationToken), place.BranchId, place.OutletId, cancellationToken);
         await DecideDueAsync(scope, cancellationToken);
         var now = Now();
         var all = await store.ListAsync(new LoanFilter(scope), cancellationToken);
         var today = all.Where(a => a.CreatedAt >= LoanRules.StartOfNepalDay(now)).ToList();
         var booked = all.Where(a => a.Stage == LoanStage.Booked).ToList();
         var toSettle = booked.Where(a => a.SettledAt is null).ToList();
-        var stores = await StoreNamesAsync(cancellationToken);
+        var recent = all.Where(LoanRules.IsListed).OrderByDescending(a => a.CreatedAt).Take(5).ToList();
+        var names = await NamesAsync(recent, cancellationToken);
 
         return new LoanSummaryResponse(
             new LoanStatsResponse(
@@ -398,8 +410,7 @@ public sealed class LoanApplicationService(
                 toSettle.Sum(a => a.LoanPaisa),
                 toSettle.Sum(a => LoanRules.Settlement(a.LoanPaisa, a.QrPaisa).Settlement),
                 toSettle.Min(a => a.BookedAt)),
-            all.Where(LoanRules.IsListed)
-                .OrderByDescending(a => a.CreatedAt).Take(5).Select(a => ListItem(a, stores)).ToList(),
+            recent.Select(a => ListItem(a, names)).ToList(),
             LoanRules.Ranges.Select(range =>
             {
                 var (from, to) = LoanRules.Period(range, now);
@@ -444,6 +455,7 @@ public sealed class LoanApplicationService(
     {
         var now = Now();
         var store = await StoreOfAsync(a.MerchantId, cancellationToken);
+        var outlets = a.OutletId is { } outletId ? await scopes.OutletNamesAsync([outletId], cancellationToken) : null;
         var schedule = a.Stage == LoanStage.Booked ? a.Instalments.OrderBy(i => i.Seq).ToList() : LoanRules.Schedule(a.Plan, a.CreatedAt);
         return new LoanApplicationResponse(
             a.Id, a.Reference, LoanRules.StageName(a.Stage), LoanRules.CloseReasonName(a.CloseReason), a.CloseMessage,
@@ -479,23 +491,34 @@ public sealed class LoanApplicationService(
                 ? new LoanSettledResponse(settledAt, a.SettledBy ?? "", a.DoiFileName ?? "", a.VatBillFileName ?? "")
                 : null,
             new LoanRulesResponse(LoanRules.MinQrPaisa, LoanRules.VerifyPaisa, LoanRules.QrExpirySeconds, LoanRules.OtpLength),
-            gateway.IsSimulated);
+            gateway.IsSimulated,
+            OutletRef(a, outlets));
     }
+
+    private static LoanOutletRef? OutletRef(LoanApplication a, IReadOnlyDictionary<Guid, OutletName>? outlets) =>
+        a.OutletId is { } id && outlets?.GetValueOrDefault(id) is { } o ? new LoanOutletRef(o.Id, o.Name, o.BranchId, o.BranchName) : null;
+
+    /// <summary>Store and outlet names for a page of applications.</summary>
+    private sealed record ListNames(IReadOnlyDictionary<Guid, string> Stores, IReadOnlyDictionary<Guid, OutletName> Outlets);
+
+    private async Task<ListNames> NamesAsync(IReadOnlyCollection<LoanApplication> rows, CancellationToken cancellationToken) =>
+        new(await StoreNamesAsync(cancellationToken),
+            await scopes.OutletNamesAsync(rows.Select(a => a.OutletId).OfType<Guid>(), cancellationToken));
 
     private LoanBankRef BankRef(LoanApplication a) =>
         new(a.BankId, a.BankCode, a.BankName, LoanRules.ShortName(a.BankName), gateway.IsSimulated);
 
-    private LoanListItemResponse ListItem(LoanApplication a, IReadOnlyDictionary<Guid, string> stores) => new(
+    private LoanListItemResponse ListItem(LoanApplication a, ListNames names) => new(
         a.Id, a.Reference, a.CreatedAt, LoanRules.StageName(a.Stage), a.HasPendingRevisedOffer,
-        a.MerchantId is { } m ? stores.GetValueOrDefault(m, "") : "Fintara",
+        a.MerchantId is { } m ? names.Stores.GetValueOrDefault(m, "") : "Fintara",
         a.ProductName, BankRef(a), a.AccountName, a.MobileMasked, a.WaiverAgreedAt is not null,
         a.Tenure, a.EmiPaisa, a.LoanPaisa, a.MrpPaisa, a.LoanOfferRef, a.ProductId, a.CategoryName, a.Brand,
-        a.EligibilityNo, a.PreApprovalNo, a.DeliveryInvoiceNo, a.SettledAt);
+        a.EligibilityNo, a.PreApprovalNo, a.DeliveryInvoiceNo, a.SettledAt, OutletRef(a, names.Outlets));
 
-    private LoanSettlementResponse SettlementOf(LoanApplication a, IReadOnlyDictionary<Guid, string> stores)
+    private LoanSettlementResponse SettlementOf(LoanApplication a, ListNames names)
     {
         var (fee, vat, settlement) = LoanRules.Settlement(a.LoanPaisa, a.QrPaisa);
-        return new LoanSettlementResponse(ListItem(a, stores), a.BookedAt ?? a.CreatedAt, a.LoanAccountNo,
+        return new LoanSettlementResponse(ListItem(a, names), a.BookedAt ?? a.CreatedAt, a.LoanAccountNo,
             a.DownPaymentPaisa, a.QrPaisa, fee, vat, settlement,
             a.SettledAt is null ? "PENDING" : "SETTLED", a.DoiFileName, a.VatBillFileName);
     }
@@ -526,21 +549,31 @@ public sealed class LoanApplicationService(
     /// <summary>One the caller may see; another merchant's is reported as not found.</summary>
     private async Task<LoanApplication> GetScopedAsync(User caller, Guid id, CancellationToken cancellationToken)
     {
+        var scope = await ScopeOfAsync(caller, null, null, cancellationToken);
         var application = await store.GetAsync(id, cancellationToken);
-        var scope = ScopeOf(caller);
-        if (application is null || (!scope.All && application.MerchantId != scope.MerchantId))
+        if (application is null
+            || (!scope.All && application.MerchantId != scope.MerchantId)
+            || (scope.OutletIds is { } outlets && (application.OutletId is not { } outlet || !outlets.Contains(outlet))))
         {
             throw new NotFoundException("This application doesn’t exist.");
         }
         return application;
     }
 
-    private static LoanScope ScopeOf(User caller) => caller.Type switch
+    /// <summary>
+    /// What the caller sees (OrgScopeService): every application for Fintara, the merchant's for a
+    /// merchant-level role, a branch's or outlet's for a branch or outlet manager; narrowed by the
+    /// branch or outlet they filter on.
+    /// </summary>
+    private async Task<LoanScope> ScopeOfAsync(User caller, Guid? branchId, Guid? outletId, CancellationToken cancellationToken)
     {
-        UserType.SuperAdmin => LoanScope.Everything,
-        UserType.Merchant when caller.OrganisationId is { } merchant => new LoanScope(false, merchant),
-        _ => throw new ForbiddenAccessException("Only stores and Fintara can see loan applications.")
-    };
+        if (caller.Type is not (UserType.SuperAdmin or UserType.Merchant) || (caller.Type == UserType.Merchant && caller.OrganisationId is null))
+        {
+            throw new ForbiddenAccessException("Only stores and Fintara can see loan applications.");
+        }
+        var org = await scopes.OfAsync(caller, cancellationToken);
+        return new LoanScope(org.All, org.MerchantId, await scopes.OutletsForAsync(org, branchId, outletId, cancellationToken));
+    }
 
     private async Task SaveAsync(User caller, LoanApplication application, string action, CancellationToken cancellationToken)
     {

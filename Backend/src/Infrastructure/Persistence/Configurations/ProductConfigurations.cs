@@ -20,6 +20,20 @@ public sealed class ProductCategoryConfiguration : IEntityTypeConfiguration<Prod
     }
 }
 
+public sealed class BrandConfiguration : IEntityTypeConfiguration<Brand>
+{
+    public void Configure(EntityTypeBuilder<Brand> builder)
+    {
+        builder.ToTable("Brands");
+        builder.HasKey(b => b.Id);
+        builder.Property(b => b.Slug).IsRequired().HasMaxLength(60);
+        builder.Property(b => b.Name).IsRequired().HasMaxLength(60);
+        builder.HasIndex(b => b.Slug).IsUnique();
+        // An archived brand doesn't block a new one with the same name
+        builder.HasIndex(b => b.Name).IsUnique().HasFilter("\"ArchivedAt\" IS NULL");
+    }
+}
+
 public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 {
     public void Configure(EntityTypeBuilder<Product> builder)

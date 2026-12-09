@@ -36,8 +36,10 @@ public sealed class UsersController : DashboardControllerBase
         [FromQuery] Guid? merchant,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10,
+        [FromQuery] Guid? branch = null,
+        [FromQuery] Guid? outlet = null,
         CancellationToken cancellationToken = default) =>
-        Ok(await _users.ListAsync(CallerId, type, merchant, page, pageSize, cancellationToken));
+        Ok(await _users.ListAsync(CallerId, type, merchant, page, pageSize, cancellationToken, branch, outlet));
 
     /// <summary>The active roles the caller can give to a merchant user.</summary>
     [HttpGet("merchant-roles")]

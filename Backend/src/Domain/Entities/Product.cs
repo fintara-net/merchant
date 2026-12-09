@@ -41,6 +41,12 @@ public sealed class Product : BaseEntity
     /// <summary>Where the photo is kept, e.g. "products/{id}/{random}.webp"; never a full URL.</summary>
     public string? ImageKey { get; private set; }
 
+    /// <summary>
+    /// True once the seeder has given this sample product its picture. It never gives it again, so
+    /// a picture someone removed or replaced stays that way.
+    /// </summary>
+    public bool SampleImageApplied { get; private set; }
+
     /// <summary>Inactive products stay listed but can't be sold.</summary>
     public bool IsActive { get; private set; }
 
@@ -77,6 +83,25 @@ public sealed class Product : BaseEntity
     public void SetImage(string? key)
     {
         ImageKey = key;
+    }
+
+    /// <summary>The seeded picture of a sample product; only ever once.</summary>
+    public void ApplySampleImage(string key)
+    {
+        ImageKey = key;
+        SampleImageApplied = true;
+    }
+
+    /// <summary>Someone chose this sample product's picture before the seeder did: it never seeds one.</summary>
+    public void SkipSampleImage()
+    {
+        SampleImageApplied = true;
+    }
+
+    /// <summary>Its brand was renamed in the brand list.</summary>
+    public void RenameBrand(string brand)
+    {
+        Brand = brand;
     }
 
     /// <summary>An archived product can never be sold again.</summary>

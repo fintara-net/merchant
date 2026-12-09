@@ -71,3 +71,12 @@ describe('products catalog schema', () => {
     expect(() => catalogSchema.parse({ ...sample, products: [broken] })).toThrow()
   })
 })
+
+describe('brandSchema', () => {
+  it('reads GET /brands: a slug and a name', async () => {
+    const { brandSchema } = await import('./types')
+    expect(brandSchema.array().parse([{ slug: 'apple', name: 'Apple' }])).toEqual([
+      { slug: 'apple', name: 'Apple' },
+    ])
+  })
+})

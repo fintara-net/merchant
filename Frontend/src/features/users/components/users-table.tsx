@@ -237,6 +237,13 @@ export function UsersTable({
                     {u.userType === 'merchant' && u.roleName && (
                       <span className="block text-xs text-muted">{u.roleName}</span>
                     )}
+                    {/* Where they work, which limits what they see */}
+                    {u.userType === 'merchant' && (
+                      <span className="block truncate text-xs text-muted">
+                        {[u.branchName, u.outletName].filter(Boolean).join(' · ') ||
+                          'Whole merchant'}
+                      </span>
+                    )}
                   </Td>
                   <Td className="max-w-44 truncate" title={organisationName(u)}>
                     {organisationName(u)}

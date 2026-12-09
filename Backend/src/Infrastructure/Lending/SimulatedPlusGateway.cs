@@ -14,15 +14,12 @@ public sealed class PlusGatewayOptions
 /// <summary>
 /// Stands in for the Plus Gateway and the bank behind it, with the dashboard's demo rules: the
 /// code is a dummy shown on screen and any 6 digits are accepted; the bank answers a few seconds
-/// after the code is verified, rejecting an account number that ends in 0 and partially approving
-/// the Apple iPhone 16 (Rs 1,00,000); the QR is pretend and is paid from the screen.
+/// after the code is verified, and only the product decides the answer (<see cref="DemoProducts"/>):
+/// "Demo Product - Failed" is rejected, "Demo Product - Partial" gets half the loan, everything
+/// else is approved in full. The QR is pretend and is paid from the screen.
 /// </summary>
 public sealed class SimulatedPlusGateway : IPlusGatewayClient
 {
-    /// <summary>The product the demo bank only partly finances, and the loan it approves for it.</summary>
-    public const string PartialApprovalSku = "IP-16";
-    public const long PartialApprovalLoanPaisa = 10_000_000;
-
     public bool IsSimulated => true;
 
     public TimeSpan ReviewTime { get; } = TimeSpan.FromSeconds(3);
@@ -35,10 +32,12 @@ public sealed class SimulatedPlusGateway : IPlusGatewayClient
 
     public Task<BankDecision> DecideAsync(LoanApplication application, string accountNumber, CancellationToken cancellationToken)
     {
-        if (accountNumber.EndsWith('0')) return Task.FromResult(new BankDecision(false, null, LoanRules.NotEligible));
-        var partial = application.Sku.Equals(PartialApprovalSku, StringComparison.OrdinalIgnoreCase)
-            && application.LoanPaisa > PartialApprovalLoanPaisa;
-        return Task.FromResult(new BankDecision(true, partial ? PartialApprovalLoanPaisa : null, null));
+        if (application.Sku.Equals(DemoProducts.FailedSku, StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(new BankDecision(false, null, LoanRules.NotEligible));
+        }
+        var partial = application.Sku.Equals(DemoProducts.PartialSku, StringComparison.OrdinalIgnoreCase);
+        return Task.FromResult(new BankDecision(true, partial ? application.LoanPaisa / 2 : null, null));
     }
 
     public Task<QrCode> CreateQrAsync(LoanApplication application, long amountPaisa, DateTime now, CancellationToken cancellationToken) =>

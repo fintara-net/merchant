@@ -30,3 +30,7 @@ public sealed record ProductRequest(
     bool? DeviceLockEnabled = null);
 
 public sealed record CategoryRequest(string Name, bool? NeedsImei);
+
+public sealed record BrandResponse(string Slug, string Name);
+
+public sealed record BrandRequest(string Name);

@@ -13,6 +13,8 @@ export interface TransactionScope {
   showMerchantFilter: boolean
   /** Bank users only ever see their own bank, so the column adds nothing */
   showBankColumn: boolean
+  /** Branch and outlet filters: merchant users, and Fintara for a chosen merchant */
+  showPlaceFilter: boolean
   /** Filters that are fixed for this user and override anything in the URL */
   locked: Pick<TransactionSearch, 'bank' | 'merchant'>
   /** Shown under the page title, e.g. the bank's name */
@@ -29,6 +31,7 @@ export function transactionScope(user: Pick<User, 'userType' | 'organisation'>):
         showBankFilter: false,
         showMerchantFilter: true,
         showBankColumn: false,
+        showPlaceFilter: false,
         locked: { bank: orgId },
         organisationName,
       }
@@ -37,6 +40,7 @@ export function transactionScope(user: Pick<User, 'userType' | 'organisation'>):
         showBankFilter: true,
         showMerchantFilter: false,
         showBankColumn: true,
+        showPlaceFilter: true,
         locked: { merchant: orgId },
         organisationName,
       }
@@ -45,6 +49,7 @@ export function transactionScope(user: Pick<User, 'userType' | 'organisation'>):
         showBankFilter: true,
         showMerchantFilter: true,
         showBankColumn: true,
+        showPlaceFilter: true,
         locked: {},
         organisationName: null,
       }

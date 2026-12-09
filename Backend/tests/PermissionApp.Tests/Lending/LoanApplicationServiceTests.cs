@@ -7,6 +7,7 @@ using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authentication.TwoFactor;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Lending.Applications;
+using PermissionApp.Application.Features.Organisations.Places;
 using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
 using PermissionApp.Infrastructure.Authentication;
@@ -29,6 +30,8 @@ public sealed class LoanApplicationServiceTests : IDisposable
     private readonly User _kingswayUser;
     private readonly User _himalUser;
     private readonly Product _iphone;
+    private readonly Product _demoFailed;
+    private readonly Product _demoPartial;
     private readonly Product _samsung;
     private readonly Product _tv;
 
@@ -58,7 +61,10 @@ public sealed class LoanApplicationServiceTests : IDisposable
         _iphone = new Product(null, mobiles.Id, "IP-16", "Apple iPhone 16 (128 GB)", "Apple", 187_499m, "A3287", []);
         _samsung = new Product(null, mobiles.Id, "SM-A56", "Samsung Galaxy A56", "Samsung", 69_999m, null, []);
         _tv = new Product(null, tvs.Id, "LG-55UHD", "LG 55\" UHD Smart TV", "LG", 112_499m, null, []);
-        _db.Products.AddRange(_iphone, _samsung, _tv);
+        // The demo products decide the bank's answer (SimulatedPlusGateway)
+        _demoFailed = new Product(null, tvs.Id, "DEMO-FAILED", "Demo Product - Failed", "Demo", 100_000m, null, []);
+        _demoPartial = new Product(null, tvs.Id, "DEMO-PARTIAL", "Demo Product - Partial", "Demo", 100_000m, null, []);
+        _db.Products.AddRange(_iphone, _samsung, _tv, _demoFailed, _demoPartial);
         _db.SaveChanges();
 
         _protector = new AesGcmSecretProtector(Options.Create(new TwoFactorSettings
@@ -68,7 +74,7 @@ public sealed class LoanApplicationServiceTests : IDisposable
         }));
         _loans = new LoanApplicationService(
             new EfLoanStore(_db), new SimulatedPlusGateway(), new FakeLosClient(), new EfProductStore(_db),
-            new EfUserRepository(_db), new EfTenantRepository(_db), _protector, new EfAuditLog(_db), _files, _clock);
+            new EfUserRepository(_db), new EfTenantRepository(_db), _protector, new EfAuditLog(_db), _files, _clock, new OrgScopeService(new EfOrgPlaceStore(_db)));
     }
 
     private readonly AesGcmSecretProtector _protector;
@@ -76,7 +82,7 @@ public sealed class LoanApplicationServiceTests : IDisposable
     /// <summary>The same service, with an audit log that fails for one action.</summary>
     private LoanApplicationService WithAuditFailingOn(string action) => new(
         new EfLoanStore(_db), new SimulatedPlusGateway(), new FakeLosClient(), new EfProductStore(_db),
-        new EfUserRepository(_db), new EfTenantRepository(_db), _protector, new FailingAuditLog(new EfAuditLog(_db), action), _files, _clock);
+        new EfUserRepository(_db), new EfTenantRepository(_db), _protector, new FailingAuditLog(new EfAuditLog(_db), action), _files, _clock, new OrgScopeService(new EfOrgPlaceStore(_db)));
 
     private sealed class FailingAuditLog(IAuditLog inner, string failOn) : IAuditLog
     {
@@ -181,12 +187,32 @@ public sealed class LoanApplicationServiceTests : IDisposable
         Assert.Null(decided.Offer.EligibleLoanPaisa);
     }
 
+    /// <summary>The outcome is driven by the product, never by the account number.</summary>
     [Fact]
-    public async Task An_account_number_ending_in_0_is_not_eligible()
+    public async Task An_account_number_ending_in_0_is_approved_like_any_other()
     {
         var app = await DecidedAsync(_samsung, account: "00115161230");
 
+        Assert.Equal("PRE_APPROVED", app.Stage);
+        Assert.Null(app.Offer!.EligibleLoanPaisa);
+    }
+
+    [Fact]
+    public async Task The_failed_demo_product_is_rejected_by_the_bank()
+    {
+        var app = await DecidedAsync(_demoFailed);
+
         Assert.Equal(("REJECTED", "BANK_REJECTED"), (app.Stage, app.CloseReason));
+    }
+
+    /// <summary>The outcome is driven by the product, never by the brand: Apple is approved in full.</summary>
+    [Fact]
+    public async Task An_iphone_is_approved_in_full()
+    {
+        var app = await DecidedAsync(_iphone);
+
+        Assert.Equal("PRE_APPROVED", app.Stage);
+        Assert.Null(app.Offer!.EligibleLoanPaisa);
     }
 
     [Fact]
@@ -202,19 +228,20 @@ public sealed class LoanApplicationServiceTests : IDisposable
     // ── Partial approval ───────────────────────────────────────
 
     [Fact]
-    public async Task A_partial_approval_waits_for_the_store_and_raises_the_down_payment_when_accepted()
+    public async Task The_partial_demo_product_is_approved_for_half_and_raises_the_down_payment_when_accepted()
     {
-        var offered = await DecidedAsync(_iphone);
-        Assert.Equal(("PRE_APPROVED", 10_000_000L), (offered.Stage, offered.Offer!.EligibleLoanPaisa!.Value));
+        var offered = await DecidedAsync(_demoPartial);
+        var requested = (await _db.LoanApplications.AsNoTracking().SingleAsync(a => a.Id == offered.Id, Token)).RequestedLoanPaisa;
+        Assert.Equal(("PRE_APPROVED", requested / 2), (offered.Stage, offered.Offer!.EligibleLoanPaisa!.Value));
 
         await Assert.ThrowsAsync<ConflictException>(() => PayByQrAsync(offered.Id));
         var accepted = await _loans.AcceptRevisedOfferAsync(_kingswayUser.Id, offered.Id, Token);
 
-        Assert.Equal(10_000_000L, accepted.Plan.LoanPaisa);
-        Assert.Equal(18_749_900L - 10_000_000L, accepted.Plan.DownPaymentPaisa);
+        Assert.Equal(requested / 2, accepted.Plan.LoanPaisa);
+        Assert.Equal(10_000_000L - requested / 2, accepted.Plan.DownPaymentPaisa);
         Assert.NotNull(accepted.Offer!.RevisedAcceptedAt);
         var row = await _db.LoanApplications.AsNoTracking().SingleAsync(a => a.Id == offered.Id, Token);
-        Assert.Equal(14_999_900L, row.RequestedLoanPaisa);
+        Assert.Equal(requested, row.RequestedLoanPaisa);
 
         await Assert.ThrowsAsync<ConflictException>(() => _loans.AcceptRevisedOfferAsync(_kingswayUser.Id, offered.Id, Token));
         Assert.Equal("DOWN_PAYMENT_PENDING", (await PayByQrAsync(offered.Id)).Stage);
@@ -324,7 +351,7 @@ public sealed class LoanApplicationServiceTests : IDisposable
     {
         await CreateAsync(_samsung);
         await DecidedAsync(_samsung);
-        await DecidedAsync(_samsung, account: "00115161230"); // not eligible
+        await DecidedAsync(_demoFailed); // not eligible
 
         var list = await _loans.ListAsync(_kingswayUser.Id, new LoanListQuery(null, "PRE_APPROVED", null, null, null, null, null, null, null, null, null, null), Token);
 

@@ -28,6 +28,39 @@ public sealed class EfProductStore(AppDbContext db) : IProductStore
     public async Task AddCategoryAsync(ProductCategory category, CancellationToken cancellationToken = default) =>
         await db.ProductCategories.AddAsync(category, cancellationToken);
 
+    public async Task<IReadOnlyList<Brand>> GetBrandsAsync(bool includeArchived = false, CancellationToken cancellationToken = default) =>
+        await db.Brands.Where(b => includeArchived || b.ArchivedAt == null).ToListAsync(cancellationToken);
+
+    public Task<Brand?> GetBrandAsync(string slug, CancellationToken cancellationToken = default) =>
+        db.Brands.FirstOrDefaultAsync(b => b.Slug == slug && b.ArchivedAt == null, cancellationToken);
+
+    public Task<Brand?> FindBrandByNameAsync(string name, CancellationToken cancellationToken = default)
+    {
+        var value = name.ToLower();
+        return db.Brands.FirstOrDefaultAsync(b => b.ArchivedAt == null && b.Name.ToLower() == value, cancellationToken);
+    }
+
+    public Task<bool> IsBrandNameTakenAsync(string name, Guid? exceptId, CancellationToken cancellationToken = default)
+    {
+        var value = name.ToLower();
+        return db.Brands.AnyAsync(b => b.ArchivedAt == null && b.Id != exceptId && b.Name.ToLower() == value, cancellationToken);
+    }
+
+    public Task<bool> IsBrandSlugTakenAsync(string slug, CancellationToken cancellationToken = default) =>
+        db.Brands.AnyAsync(b => b.Slug == slug, cancellationToken);
+
+    public Task<bool> BrandHasProductsAsync(string name, CancellationToken cancellationToken = default) =>
+        db.Products.AnyAsync(p => p.Brand == name && p.ArchivedAt == null, cancellationToken);
+
+    public async Task<IReadOnlyList<Product>> GetProductsOfBrandAsync(string name, CancellationToken cancellationToken = default) =>
+        await db.Products.Where(p => p.Brand == name).ToListAsync(cancellationToken);
+
+    public async Task AddBrandAsync(Brand brand, CancellationToken cancellationToken = default) =>
+        await db.Brands.AddAsync(brand, cancellationToken);
+
+    public Task<Product?> GetProductBySkuAsync(string sku, CancellationToken cancellationToken = default) =>
+        db.Products.FirstOrDefaultAsync(p => p.Sku == sku, cancellationToken);
+
     public async Task<IReadOnlyList<Product>> GetProductsAsync(IReadOnlySet<Guid>? owners, CancellationToken cancellationToken = default)
     {
         var query = db.Products.Where(p => p.ArchivedAt == null);

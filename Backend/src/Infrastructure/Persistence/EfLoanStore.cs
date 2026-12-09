@@ -72,6 +72,15 @@ public sealed class EfLoanStore(AppDbContext db) : ILoanStore
         }
     }
 
-    private IQueryable<LoanApplication> Scoped(LoanScope scope) =>
-        scope.All ? db.LoanApplications : db.LoanApplications.Where(a => a.MerchantId == scope.MerchantId);
+    /// <summary>Every query on applications starts here, so none can skip the caller's merchant and outlets.</summary>
+    private IQueryable<LoanApplication> Scoped(LoanScope scope)
+    {
+        var query = scope.All ? db.LoanApplications : db.LoanApplications.Where(a => a.MerchantId == scope.MerchantId);
+        if (scope.OutletIds is { } outlets)
+        {
+            var ids = outlets.ToList();
+            query = query.Where(a => a.OutletId != null && ids.Contains(a.OutletId.Value));
+        }
+        return query;
+    }
 }

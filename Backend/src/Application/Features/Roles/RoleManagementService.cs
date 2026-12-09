@@ -31,6 +31,7 @@ public sealed record ManagedRoleResponse(
     int UserCount,
     IReadOnlyDictionary<string, IReadOnlyList<string>> Permissions);
 
+/// <summary>What the role may do. Where its users work is chosen per user, not here.</summary>
 public sealed record SaveRoleRequest(
     string Name,
     string? Description,
@@ -131,6 +132,8 @@ public sealed class RoleManagementService
         var grants = ParseGrants(role.Code, request.Permissions);
         await CheckNameIsFreeAsync(name, exceptId: role.Id, cancellationToken);
 
+        var counts = await _userRoles.GetUserCountsByRoleAsync(cancellationToken);
+
         await _transaction.RunAsync(async () =>
         {
             role.UpdateDetails(name, Clean(request.Description));
@@ -141,7 +144,6 @@ public sealed class RoleManagementService
             return role;
         }, cancellationToken);
 
-        var counts = await _userRoles.GetUserCountsByRoleAsync(cancellationToken);
         return await ToResponseAsync(role, counts.GetValueOrDefault(role.Id), cancellationToken);
     }
 

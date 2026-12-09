@@ -10,6 +10,7 @@ using PermissionApp.Infrastructure.Transactions;
 using PermissionApp.Application.Features.Branches;
 using PermissionApp.Application.Features.LogLevelSettings;
 using PermissionApp.Application.Features.Organisations;
+using PermissionApp.Application.Features.Organisations.Places;
 using PermissionApp.Application.Features.Permissions;
 using PermissionApp.Application.Features.Products;
 using PermissionApp.Application.Features.Roles;
@@ -38,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantRepository, EfTenantRepository>();
         services.AddScoped<IMerchantOnboardingStore, EfMerchantOnboardingStore>();
         services.AddScoped<IProductStore, EfProductStore>();
+        services.AddScoped<IOrgPlaceStore, EfOrgPlaceStore>();
         services.AddScoped<ILoanStore, EfLoanStore>();
         services.AddScoped<ITerminalDirectory, EfTerminalDirectory>();
         services.AddSingleton<ISpreadsheetWriter, ClosedXmlSpreadsheetWriter>();

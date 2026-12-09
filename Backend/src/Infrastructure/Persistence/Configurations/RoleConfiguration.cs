@@ -1,3 +1,4 @@
+using PermissionApp.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PermissionApp.Domain.Entities;
@@ -11,6 +12,9 @@ public sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
         builder.ToTable("Roles");
 
         builder.HasKey(r => r.Id);
+
+        // Merchant = 0, so every existing role keeps seeing the whole merchant
+        builder.Property(r => r.Level).HasDefaultValue(RoleLevel.Merchant).HasSentinel(RoleLevel.Merchant);
 
         builder.Property(r => r.Name)
             .IsRequired()

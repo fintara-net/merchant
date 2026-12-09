@@ -66,6 +66,9 @@ public sealed class LoanApplicationConfiguration : IEntityTypeConfiguration<Loan
 
         builder.HasOne<Product>().WithMany().HasForeignKey(a => a.ProductId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Tenant>().WithMany().HasForeignKey(a => a.MerchantId).OnDelete(DeleteBehavior.Restrict);
+        // The outlet it was sold at: a Branch row (merchant → branch → outlet)
+        builder.HasOne<Branch>().WithMany().HasForeignKey(a => a.OutletId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(a => new { a.OutletId, a.CreatedAt });
         builder.HasOne<User>().WithMany().HasForeignKey(a => a.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(a => a.SettledByUserId).OnDelete(DeleteBehavior.Restrict);
 

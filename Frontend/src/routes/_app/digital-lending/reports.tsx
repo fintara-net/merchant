@@ -33,6 +33,7 @@ import {
 import { Can, PERMISSIONS, usePermissions } from '@/features/permissions'
 import { formatMoney, formatTransactionDate } from '@/features/transactions'
 import { Filter } from '@/components/ui/filter'
+import { PlaceFilter } from '@/features/organisations'
 import { byName, cn } from '@/lib/utils'
 
 const PAGE_SIZES = [10, 20, 50] as const
@@ -56,6 +57,9 @@ const searchSchema = z.object({
   /** Started from / to these days (YYYY-MM-DD) */
   from: z.string().regex(DAY).optional().catch(undefined),
   to: z.string().regex(DAY).optional().catch(undefined),
+  /** Only this branch's outlets, or this outlet (the server keeps it within what the user sees) */
+  branchId: z.string().optional().catch(undefined),
+  outletId: z.string().optional().catch(undefined),
   page: z.number().int().min(1).optional().catch(undefined),
   pageSize: z
     .number()
@@ -86,6 +90,8 @@ const formatDateTime = (value: string) =>
 
 /** Digital Lending reports: today and the last 30 days, and every application */
 function ReportsPage() {
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
   return (
     <Page
       title="Loan Applications Details"
@@ -102,6 +108,18 @@ function ReportsPage() {
       }
       panel={false}
     >
+      {/* Branch and outlet: the summary and the list below both follow it */}
+      <div className="mb-4 flex flex-wrap items-center gap-2 empty:hidden">
+        <PlaceFilter
+          value={{ branch: search.branchId, outlet: search.outletId }}
+          onChange={({ branch, outlet }) =>
+            void navigate({
+              search: (prev) => ({ ...prev, branchId: branch, outletId: outlet, page: undefined }),
+              replace: true,
+            })
+          }
+        />
+      </div>
       <Summary />
       <AllApplications />
     </Page>
@@ -111,7 +129,10 @@ function ReportsPage() {
 // --- Today and settlement due -------------------------------------------------------------------
 
 function Summary() {
-  const { data, isError, refetch } = useQuery(loanSummaryQueryOptions)
+  const search = Route.useSearch()
+  const { data, isError, refetch } = useQuery(
+    loanSummaryQueryOptions({ branchId: search.branchId, outletId: search.outletId }),
+  )
 
   if (isError) {
     return (
@@ -259,6 +280,8 @@ function AllApplications() {
       withoutImei: search.withoutImei,
       from: search.from,
       to: search.to,
+      branchId: search.branchId,
+      outletId: search.outletId,
       page,
       pageSize,
     }),
@@ -311,9 +334,17 @@ function AllApplications() {
     search.from ||
     search.to,
   )
+  // The branch and outlet stay: they're chosen above, for the summary too
   const clearFilters = () => {
     setText('')
-    void navigate({ search: (prev) => ({ pageSize: prev.pageSize }), replace: true })
+    void navigate({
+      search: (prev) => ({
+        pageSize: prev.pageSize,
+        branchId: prev.branchId,
+        outletId: prev.outletId,
+      }),
+      replace: true,
+    })
   }
   const items = data?.items ?? []
   const total = data?.total ?? 0
@@ -356,6 +387,8 @@ function AllApplications() {
                 withoutImei: search.withoutImei,
                 from: search.from,
                 to: search.to,
+                branchId: search.branchId,
+                outletId: search.outletId,
               })
             }
           />

@@ -39,10 +39,11 @@ export const loanKeys = {
 /** Stages where the bank is working, so the screen refreshes itself */
 const POLL_STAGES: readonly Stage[] = ['BANK_REVIEW', 'DOWN_PAYMENT_PENDING', 'BOOKING']
 
-export const loanSummaryQueryOptions = queryOptions({
-  queryKey: loanKeys.summary,
-  queryFn: () => los.summary(),
-})
+export const loanSummaryQueryOptions = (place: { branchId?: string; outletId?: string } = {}) =>
+  queryOptions({
+    queryKey: [...loanKeys.summary, place] as const,
+    queryFn: () => los.summary(place),
+  })
 
 export const catalogQueryOptions = queryOptions({
   queryKey: loanKeys.catalog,
@@ -62,6 +63,8 @@ export interface LoanSettlementSearch {
   /** A bank's LOS code */
   bank?: string
   state?: SettlementState
+  branchId?: string
+  outletId?: string
   page?: number
   pageSize?: number
 }
@@ -78,10 +81,15 @@ export const loanSettlementsQueryOptions = (search: LoanSettlementSearch) =>
 export type ApplicationSearch = ApplicationFilters
 
 /** Booked loans and EMI sales in each settlement period (Today … Last 30 Days) */
-export const emiSalesQueryOptions = queryOptions({
-  queryKey: loanKeys.emiSales,
-  queryFn: () => los.emiSales(LENDING_SETTLEMENT_RANGES.map((r) => r.value)),
-})
+export const emiSalesQueryOptions = (place: { branchId?: string; outletId?: string } = {}) =>
+  queryOptions({
+    queryKey: [...loanKeys.emiSales, place] as const,
+    queryFn: () =>
+      los.emiSales(
+        LENDING_SETTLEMENT_RANGES.map((r) => r.value),
+        place,
+      ),
+  })
 
 export const applicationsQueryOptions = (search: ApplicationSearch) =>
   queryOptions({

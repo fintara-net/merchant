@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Application\PermissionApp.Application.csproj" />
     <ProjectReference Include="..\..\src\Infrastructure\PermissionApp.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\WebApi\PermissionApp.WebApi.csproj" />
   </ItemGroup>
 
   <ItemGroup>

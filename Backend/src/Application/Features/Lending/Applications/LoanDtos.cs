@@ -6,8 +6,10 @@ namespace PermissionApp.Application.Features.Lending.Applications;
 
 // ── Requests ─────────────────────────────────────────────────
 
+/// <param name="OutletId">The outlet it's sold at; an outlet manager's own is used when left out.</param>
 public sealed record NewLoanApplicationRequest(
-    Guid? ProductId, int Tenure, string BankId, string AccountNumber, string AccountName, string Mobile, long? DiscountPaisa);
+    Guid? ProductId, int Tenure, string BankId, string AccountNumber, string AccountName, string Mobile, long? DiscountPaisa,
+    Guid? OutletId = null);
 
 public sealed record VerifyOtpRequest(string Code);
 
@@ -23,11 +25,20 @@ public sealed record CompletePaymentRequest(string? CashReceiptNo);
 
 public sealed record CancelLoanRequest(string? Reason);
 
+/// <param name="BranchId">Only this branch's outlets (within what the caller may see).</param>
+/// <param name="OutletId">Only this outlet (within what the caller may see).</param>
 public sealed record LoanListQuery(
     string? Q, string? Status, string? Category, string? Brand, Guid? ProductId, int? Tenure, string? BankId,
-    DateOnly? From, DateOnly? To, bool? WithoutImei, int? Page, int? PageSize);
+    DateOnly? From, DateOnly? To, bool? WithoutImei, int? Page, int? PageSize, Guid? BranchId = null, Guid? OutletId = null);
 
-public sealed record LoanSettlementQuery(string? Range, string? Bank, string? State, int? Page, int? PageSize);
+public sealed record LoanSettlementQuery(
+    string? Range, string? Bank, string? State, int? Page, int? PageSize, Guid? BranchId = null, Guid? OutletId = null);
+
+/// <summary>Narrows the summary to one branch or outlet.</summary>
+public sealed record LoanPlaceQuery(Guid? BranchId, Guid? OutletId);
+
+/// <summary>The outlet a loan was sold at, and its branch.</summary>
+public sealed record LoanOutletRef(Guid Id, string Name, Guid? BranchId, string? BranchName);
 
 // ── One application ─────────────────────────────────────────
 
@@ -88,7 +99,8 @@ public sealed record LoanApplicationResponse(
     LoanWaiverResponse? DeviceWaiver,
     LoanSettledResponse? Settlement,
     LoanRulesResponse Rules,
-    bool MockTools);
+    bool MockTools,
+    LoanOutletRef? Outlet = null);
 
 /// <summary>Settled by the store with the signed Delivery Order Invoice and the VAT bill.</summary>
 public sealed record LoanSettledResponse(DateTime SettledAt, string SettledBy, string DoiFileName, string BillFileName);
@@ -124,7 +136,8 @@ public sealed record LoanListItemResponse(
     string? EligibilityNo,
     string? PreApprovalNo,
     string? DeliveryInvoiceNo,
-    DateTime? SettledAt);
+    DateTime? SettledAt,
+    LoanOutletRef? Outlet = null);
 
 public sealed record LoanStatusCounts(int All, int Draft, int PreApproved, int Approved);
 

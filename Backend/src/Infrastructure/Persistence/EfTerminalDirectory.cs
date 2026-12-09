@@ -30,21 +30,11 @@ public sealed class EfTerminalDirectory : ITerminalDirectory
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<string>> TidsAtAsync(Guid? branchId, Guid? outletId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<string>> TidsAtOutletsAsync(IReadOnlyCollection<Guid> outletIds, CancellationToken cancellationToken = default)
     {
-        var outlets = _db.Branches.AsQueryable();
-        if (outletId is { } o)
-        {
-            outlets = outlets.Where(b => b.Id == o && b.ParentBranchId != null);
-        }
-        if (branchId is { } b)
-        {
-            outlets = outlets.Where(x => x.ParentBranchId == b);
-        }
-
-        var outletIds = outlets.Select(x => x.Id);
+        var ids = outletIds.ToList();
         return await _db.Terminals
-            .Where(t => outletIds.Contains(t.OutletId))
+            .Where(t => ids.Contains(t.OutletId))
             .Select(t => t.Tid)
             .ToListAsync(cancellationToken);
     }

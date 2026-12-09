@@ -22,6 +22,14 @@ public sealed class ProductRequestValidator : AbstractValidator<ProductRequest>
     }
 }
 
+public sealed class BrandRequestValidator : AbstractValidator<BrandRequest>
+{
+    public BrandRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().WithMessage("Enter the brand name.").MaximumLength(60).WithMessage("The name is too long.");
+    }
+}
+
 public sealed class CategoryRequestValidator : AbstractValidator<CategoryRequest>
 {
     public CategoryRequestValidator()

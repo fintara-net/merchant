@@ -48,6 +48,13 @@ public sealed class Role: BaseEntity
     public bool IsSystemRole { get; private set; }
     public bool IsActive { get; private set; }
 
+    /// <summary>
+    /// Unused: left from an earlier design where the role decided how much of a merchant its users
+    /// see. Where a user works (UserBranches) decides that now. Kept because columns are never
+    /// dropped; PlaceScopingRuleTests stops it being read.
+    /// </summary>
+    public RoleLevel Level { get; private set; } = RoleLevel.Merchant;
+
     public void UpdateDetails(string name, string? description)
     {
         if (string.IsNullOrWhiteSpace(name))

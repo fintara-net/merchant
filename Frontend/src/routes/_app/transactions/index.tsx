@@ -212,6 +212,7 @@ function TransactionsPage() {
         onChange={update}
         showBankFilter={scope.showBankFilter}
         showMerchantFilter={scope.showMerchantFilter}
+        showPlaceFilter={scope.showPlaceFilter}
       />
       {isError ? (
         <EmptyState

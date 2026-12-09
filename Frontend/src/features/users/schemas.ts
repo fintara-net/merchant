@@ -51,6 +51,11 @@ export const managedUserSchema = z.object({
   roleCode: z.string().nullable().default(null),
   /** The role's display name, e.g. "Viewer" */
   roleName: z.string().nullable().default(null),
+  /** Where a branch or outlet manager works; null for merchant-wide roles */
+  branchId: z.string().nullable().default(null),
+  branchName: z.string().nullable().default(null),
+  outletId: z.string().nullable().default(null),
+  outletName: z.string().nullable().default(null),
 })
 export type ManagedUser = z.infer<typeof managedUserSchema>
 
@@ -77,6 +82,10 @@ export const userFormSchema = z
     status: z.enum(USER_STATUSES),
     /** Only merchant users have a role to choose */
     roleCode: z.string().default(''),
+    /** A branch or outlet manager's branch; '' when none */
+    branchId: z.string().default(''),
+    /** An outlet manager's outlet; '' when none */
+    outletId: z.string().default(''),
   })
   .refine((v) => v.userType !== 'bank' || v.bankId !== '', {
     path: ['bankId'],
@@ -97,6 +106,8 @@ export const userFormSchema = z
     bankId: v.userType === 'bank' ? v.bankId : '',
     merchantId: v.userType === 'merchant' ? v.merchantId : '',
     roleCode: v.userType === 'merchant' ? v.roleCode : '',
+    branchId: v.userType === 'merchant' ? v.branchId : '',
+    outletId: v.userType === 'merchant' ? v.outletId : '',
   }))
 export type UserFormInput = z.input<typeof userFormSchema>
 export type UserFormValues = z.output<typeof userFormSchema>
@@ -105,6 +116,9 @@ export const usersSearchSchema = z.object({
   type: z.enum(USER_TYPES).optional().catch(undefined),
   /** Show only the users of one merchant (from the Merchants page "Manage users" link) */
   merchant: z.string().optional().catch(undefined),
+  /** A branch's or an outlet's id (merchant users, or Fintara with a merchant chosen) */
+  branch: z.string().optional().catch(undefined),
+  outlet: z.string().optional().catch(undefined),
   page: z.number().int().positive().optional().catch(undefined),
   pageSize: z.number().int().positive().max(100).optional().catch(undefined),
 })

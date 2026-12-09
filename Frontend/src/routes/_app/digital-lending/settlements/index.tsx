@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Pagination } from '@/components/ui/pagination'
 import { Segmented } from '@/components/ui/segmented'
 import { Select } from '@/components/ui/select'
+import { PlaceFilter } from '@/features/organisations'
 import { EmptyState } from '@/components/ui/table'
 import {
   downloadSettlementsExcel,
@@ -54,6 +55,9 @@ const searchSchema = z.object({
   /** A bank's LOS code */
   bank: z.string().optional().catch(undefined),
   state: z.enum(SETTLEMENT_STATES).optional().catch(undefined),
+  /** Only this branch's outlets, or this outlet (the server keeps it within what the user sees) */
+  branchId: z.string().optional().catch(undefined),
+  outletId: z.string().optional().catch(undefined),
   page: z.number().int().positive().optional().catch(undefined),
   pageSize: z.number().int().positive().max(100).optional().catch(undefined),
 })
@@ -71,12 +75,20 @@ function LoanSettlementsPage() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const range = search.range ?? DEFAULT_RANGE
+  const filters = {
+    bank: search.bank,
+    state: search.state,
+    branchId: search.branchId,
+    outletId: search.outletId,
+  }
   const page = search.page ?? 1
   const pageSize = search.pageSize ?? DEFAULT_PAGE_SIZE
   const { data, isPending, isError, refetch } = useQuery(
-    loanSettlementsQueryOptions({ range, bank: search.bank, state: search.state, page, pageSize }),
+    loanSettlementsQueryOptions({ range, ...filters, page, pageSize }),
   )
-  const { data: sales } = useQuery(emiSalesQueryOptions)
+  const { data: sales } = useQuery(
+    emiSalesQueryOptions({ branchId: search.branchId, outletId: search.outletId }),
+  )
   // The bank filter lists the real banks, A–Z
   const { data: bankList } = useQuery(lendingBanksQueryOptions)
   const banks = [...(bankList ?? [])].sort((a, b) => a.name.localeCompare(b.name))
@@ -94,11 +106,11 @@ function LoanSettlementsPage() {
     void navigate({ search: (prev) => ({ range: prev.range, pageSize: prev.pageSize }) })
 
   const empty =
-    search.bank || search.state ? (
+    search.bank || search.state || search.branchId || search.outletId ? (
       <EmptyState
         icon={<SearchX />}
         title={`No Approved Loans ${IN_RANGE[range]}`}
-        description="Try another status or bank."
+        description="Try another status, bank or place."
         action={
           <Button variant="outline" onClick={clearFilters}>
             Clear filters
@@ -188,14 +200,16 @@ function LoanSettlementsPage() {
               </option>
             ))}
           </Select>
+          <PlaceFilter
+            value={{ branch: search.branchId, outlet: search.outletId }}
+            onChange={({ branch, outlet }) => update({ branchId: branch, outletId: outlet })}
+          />
         </>
       }
       actions={
         <ExcelExportButton
           empty={total === 0}
-          onExport={() =>
-            downloadSettlementsExcel({ range, bank: search.bank, state: search.state })
-          }
+          onExport={() => downloadSettlementsExcel({ range, ...filters })}
         />
       }
       flush

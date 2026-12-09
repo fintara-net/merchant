@@ -70,4 +70,9 @@ describe('RoleForm', () => {
     expect(within(lending).getByText('Not used by banks')).toBeInTheDocument()
     expect(within(lending).getByRole('checkbox', { name: 'View' })).toBeDisabled()
   })
+
+  it('asks nothing about branches or outlets: that is chosen per user', () => {
+    renderForm(role('merchant'))
+    expect(screen.queryByLabelText('Covers')).not.toBeInTheDocument()
+  })
 })

@@ -1,6 +1,7 @@
 import type { LinkProps } from '@tanstack/react-router'
 import {
   ArrowLeftRight,
+  BadgeCheck,
   Banknote,
   Boxes,
   Briefcase,
@@ -8,7 +9,7 @@ import {
   ChartColumn,
   HandCoins,
   Landmark,
-  LayoutDashboard,
+  // LayoutDashboard, (Overview, switched off)
   Package,
   ShieldCheck,
   Store,
@@ -50,7 +51,8 @@ export const isNavGroup = (entry: NavEntry): entry is NavGroup => 'children' in 
 
 /** The fixed menu. The sidebar shows only the items the user has permission for. */
 export const NAV_ENTRIES: NavEntry[] = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, permission: PERMISSIONS.DASHBOARD_VIEW },
+  // Overview is switched off for now (see routes/_app/index.tsx)
+  // { to: '/', label: 'Overview', icon: LayoutDashboard, permission: PERMISSIONS.DASHBOARD_VIEW },
   {
     label: 'Payments',
     icon: Wallet,
@@ -108,6 +110,7 @@ export const NAV_ENTRIES: NavEntry[] = [
         icon: Tags,
         permission: PERMISSIONS.CATEGORIES_READ,
       },
+      { to: '/brands', label: 'Brands', icon: BadgeCheck, permission: PERMISSIONS.BRANDS_READ },
     ],
   },
   {

@@ -11,6 +11,9 @@ import {
 export interface UsersQuery {
   type?: UserType
   merchant?: string
+  /** Users at this branch (its manager) and its outlets, or at this outlet */
+  branch?: string
+  outlet?: string
   page: number
   pageSize: number
 }
@@ -51,6 +54,8 @@ export const usersQueryOptions = (query: UsersQuery) =>
         query: {
           type: query.type,
           merchant: query.merchant,
+          branch: query.branch,
+          outlet: query.outlet,
           page: query.page,
           pageSize: query.pageSize,
         },
@@ -91,6 +96,9 @@ const detailsOf = (values: UserFormValues) => ({
   phoneNumber: values.phoneNumber,
   email: values.email,
   status: values.status,
+  // Where a merchant user works; neither is the whole merchant
+  branchId: values.branchId || null,
+  outletId: values.outletId || null,
 })
 
 function useInvalidateUsers() {

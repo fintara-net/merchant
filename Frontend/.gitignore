@@ -80,3 +80,7 @@ PRODUCT.md
 
 # ── Design tool working files (impeccable plugin) ──
 .impeccable/
+
+# ── Local end-to-end run (Playwright), kept out of the repo ──
+e2e/
+playwright.config.ts

@@ -1,3 +1,4 @@
+using PermissionApp.Application.Features.Organisations.Places;
 using Microsoft.AspNetCore.Identity;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authentication;
@@ -41,6 +42,7 @@ public sealed class DashboardUserService
     private readonly IAuditLog _audit;
     private readonly TimeProvider _time;
     private readonly MerchantScope _scope;
+    private readonly OrgScopeService _places;
 
     public DashboardUserService(
         IUserRepository users,
@@ -58,8 +60,10 @@ public sealed class DashboardUserService
         ITransactionRunner transaction,
         IAuditLog audit,
         TimeProvider time,
-        MerchantScope scope)
+        MerchantScope scope,
+        OrgScopeService places)
     {
+        _places = places;
         _users = users;
         _tenants = tenants;
         _userTenants = userTenants;
@@ -78,8 +82,11 @@ public sealed class DashboardUserService
         _scope = scope;
     }
 
+    /// <param name="branchId">Only users at this branch (its manager) and its outlets, within the caller's scope.</param>
+    /// <param name="outletId">Only users at this outlet, within the caller's scope.</param>
     public async Task<DashboardUserPage> ListAsync(
-        Guid callerId, string? type, Guid? merchantId, int page, int pageSize, CancellationToken cancellationToken)
+        Guid callerId, string? type, Guid? merchantId, int page, int pageSize, CancellationToken cancellationToken,
+        Guid? branchId = null, Guid? outletId = null)
     {
         var caller = await GetCallerAsync(callerId, cancellationToken);
         page = Math.Max(1, page);
@@ -102,10 +109,26 @@ public sealed class DashboardUserService
             organisationIds = caller.OrganisationId is { } own ? [own] : [];
         }
 
-        var result = await _users.SearchAsync(new UserSearch(UserTypeNames.Parse(type), organisationIds, page, pageSize), cancellationToken);
+        // Branch and outlet managers see only the users placed within what they see
+        IReadOnlyCollection<Guid>? placeIds = null;
+        var org = caller.Type == UserType.Bank ? OrgScope.Nothing : await _places.OfAsync(caller, cancellationToken);
+        if (caller.Type == UserType.Merchant && org.IsNarrowed && org.MerchantId is { } placedAt)
+        {
+            placeIds = [.. OrgScopeService.UserPlacesOf(org)];
+            organisationIds = [placedAt];
+        }
+        // A branch or outlet filter, kept within the caller's scope
+        if (await _places.UserPlacesForFilterAsync(org, branchId, outletId, cancellationToken) is { } filtered)
+        {
+            placeIds = placeIds is null ? [.. filtered] : [.. placeIds.Intersect(filtered)];
+        }
+
+        var result = await _users.SearchAsync(new UserSearch(UserTypeNames.Parse(type), organisationIds, page, pageSize, placeIds), cancellationToken);
         var protectedId = await GetProtectedSuperAdminIdAsync(result.Items, cancellationToken);
-        var roles = await _userRoles.GetAssignedRolesAsync(result.Items.Select(u => u.Id).ToList(), cancellationToken);
-        var items = result.Items.Select(u => ToResponse(u, u.Id == protectedId, roles.GetValueOrDefault(u.Id))).ToList();
+        var ids = result.Items.Select(u => u.Id).ToList();
+        var roles = await _userRoles.GetAssignedRolesAsync(ids, cancellationToken);
+        var places = await PlacesOfAsync(ids, cancellationToken);
+        var items = result.Items.Select(u => ToResponse(u, u.Id == protectedId, roles.GetValueOrDefault(u.Id), places.GetValueOrDefault(u.Id))).ToList();
         return new DashboardUserPage(items, page, pageSize, result.Total, result.ActiveCount);
     }
 
@@ -142,6 +165,7 @@ public sealed class DashboardUserService
             throw new ForbiddenAccessException("Only merchant users can be given a role here.");
         }
 
+        // Only what they may do changes; where they work stays (that's edited with their details)
         var role = await GetMerchantRoleAsync(caller, request.RoleCode, cancellationToken);
 
         var current = await _userRoles.GetByUserAsync(user.Id, merchantId, cancellationToken);
@@ -180,6 +204,10 @@ public sealed class DashboardUserService
             _ => throw new ForbiddenAccessException("You can't create this type of user.")
         };
 
+        var placeId = type == UserType.Merchant
+            ? await PlaceForAsync(caller, organisation.Id, request.BranchId, request.OutletId, cancellationToken)
+            : null;
+
         var email = request.Email.Trim().ToLowerInvariant();
         var username = request.Username.Trim();
         await CheckUniqueAsync(username, email, exceptId: null, cancellationToken);
@@ -195,9 +223,10 @@ public sealed class DashboardUserService
             await _users.AddAsync(user, cancellationToken);
             await _userTenants.AddAsync(new UserTenant(user.Id, organisation.Id, isDefault: true, isActive: true), cancellationToken);
             await _userRoles.AddAsync(new UserRole(user.Id, organisation.Id, role.Id), cancellationToken);
+            if (placeId is not null) await _places.SetPlaceAsync(user.Id, organisation.Id, placeId, cancellationToken);
 
             await _audit.WriteAsync(callerId, "user.created", "User", user.Id,
-                new { user.Username, user.Email, Type = UserTypeNames.Of(user.Type), OrganisationId = organisation.Id, Role = role.Code, request.Status }, cancellationToken);
+                new { user.Username, user.Email, Type = UserTypeNames.Of(user.Type), OrganisationId = organisation.Id, Role = role.Code, PlaceId = placeId, request.Status }, cancellationToken);
             return user;
         }, cancellationToken);
 
@@ -227,10 +256,25 @@ public sealed class DashboardUserService
         var username = request.Username.Trim();
         await CheckUniqueAsync(username, email, exceptId: user.Id, cancellationToken);
 
+        // Where a merchant user works ("Works at"), checked like on creation. Nobody moves
+        // themselves: that would widen what they see.
+        (Guid Merchant, Guid? Place)? move = null;
+        if (user.Type == UserType.Merchant && user.OrganisationId is { } merchantId)
+        {
+            var wanted = await PlaceForAsync(caller, merchantId, request.BranchId, request.OutletId, cancellationToken);
+            var now = (await _places.PlacementsOfUsersAsync([user.Id], cancellationToken)).TryGetValue(user.Id, out var at) ? at : (Guid?)null;
+            if (wanted != now)
+            {
+                RefuseOwnAccount(caller, user, "You can't change where you work.");
+                move = (merchantId, wanted);
+            }
+        }
+
         var wasActive = user.Status == UserStatus.Active;
         user.UpdateDetails(username, email, request.FirstName.Trim(), request.MiddleName?.Trim(), request.LastName.Trim(), request.PhoneNumber);
         user.SetActive(active);
         await _users.UpdateAsync(user, cancellationToken);
+        if (move is { } m) await _places.SetPlaceAsync(user.Id, m.Merchant, m.Place, cancellationToken);
         if (wasActive && !active)
         {
             await _refreshTokens.RevokeAllActiveForUserAsync(user.Id, cancellationToken);
@@ -394,6 +438,18 @@ public sealed class DashboardUserService
             throw new NotFoundException("User not found.");
         }
 
+        // Branch and outlet managers only reach users placed within what they see
+        var org = await _places.OfAsync(caller, cancellationToken);
+        if (org.IsNarrowed)
+        {
+            var visible = OrgScopeService.UserPlacesOf(org);
+            var targetPlace = (await PlacesOfAsync([target.Id], cancellationToken)).GetValueOrDefault(target.Id);
+            if (targetPlace is null || !visible.Contains(targetPlace.OutletId ?? targetPlace.BranchId ?? Guid.Empty))
+            {
+                throw new NotFoundException("User not found.");
+            }
+        }
+
         var callerGrants = await _effectivePermissions.ResolveAsync(caller.Id, caller.OrganisationId, cancellationToken);
         var targetGrants = await _effectivePermissions.ResolveAsync(target.Id, target.OrganisationId, cancellationToken);
         if (!IsWithin(targetGrants, callerGrants))
@@ -523,10 +579,27 @@ public sealed class DashboardUserService
     private async Task<DashboardUserResponse> RespondAsync(User user, bool isProtected, CancellationToken cancellationToken)
     {
         var roles = await _userRoles.GetAssignedRolesAsync([user.Id], cancellationToken);
-        return ToResponse(user, isProtected, roles.GetValueOrDefault(user.Id));
+        var places = await PlacesOfAsync([user.Id], cancellationToken);
+        return ToResponse(user, isProtected, roles.GetValueOrDefault(user.Id), places.GetValueOrDefault(user.Id));
     }
 
-    private DashboardUserResponse ToResponse(User user, bool isProtected, AssignedRole? role) => new(
+    /// <summary>Each user's place (branch, or outlet and its branch), for those placed somewhere.</summary>
+    private async Task<IReadOnlyDictionary<Guid, PlaceDetails>> PlacesOfAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
+    {
+        var placements = await _places.PlacementsOfUsersAsync(userIds, cancellationToken);
+        var details = await _places.DetailsAsync(placements.Values, cancellationToken);
+        return placements.Where(p => details.ContainsKey(p.Value)).ToDictionary(p => p.Key, p => details[p.Value]);
+    }
+
+    /// <summary>Where a merchant user works, or field errors (OrgScopeService.PlaceForAsync).</summary>
+    private async Task<Guid?> PlaceForAsync(User caller, Guid merchantId, Guid? branchId, Guid? outletId, CancellationToken cancellationToken)
+    {
+        var (placeId, errors) = await _places.PlaceForAsync(
+            await _places.OfAsync(caller, cancellationToken), merchantId, branchId, outletId, cancellationToken);
+        return errors is null ? placeId : throw new ConflictException(errors);
+    }
+
+    private DashboardUserResponse ToResponse(User user, bool isProtected, AssignedRole? role, PlaceDetails? place = null) => new(
         user.Id,
         user.Username,
         user.FirstName,
@@ -542,5 +615,9 @@ public sealed class DashboardUserService
         isProtected,
         user.TwoFactorEnabled,
         role?.Code,
-        role?.Name);
+        role?.Name,
+        place?.BranchId,
+        place?.BranchName,
+        place?.OutletId,
+        place?.OutletName);
 }

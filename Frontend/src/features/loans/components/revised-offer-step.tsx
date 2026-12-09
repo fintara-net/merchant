@@ -49,6 +49,7 @@ export function RevisedOfferStep(props: StepProps) {
       tenure: app.plan.tenure,
       accountName: app.customer.accountName,
       excludeBankId: app.bank.id,
+      outletId: app.outlet?.id,
     })
     void navigate({ to: '/digital-lending/loans/apply' })
   }

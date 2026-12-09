@@ -78,8 +78,8 @@ public sealed class LendingController(
     /// <summary>Today's figures, loans still to settle, the latest applications and EMI sales by period</summary>
     [HttpGet("applications/summary")]
     [RequirePermission(DashboardResources.Lending, PermissionAction.Read)]
-    public async Task<IActionResult> Summary(CancellationToken cancellationToken) =>
-        Ok(await applications.SummaryAsync(CallerId, cancellationToken));
+    public async Task<IActionResult> Summary([FromQuery] LoanPlaceQuery place, CancellationToken cancellationToken) =>
+        Ok(await applications.SummaryAsync(CallerId, place, cancellationToken));
 
     /// <summary>Booked loans in a period, with what the bank pays the store (read from the applications)</summary>
     [HttpGet("applications/settlements")]

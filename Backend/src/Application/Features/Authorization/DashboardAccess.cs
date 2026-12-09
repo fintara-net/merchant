@@ -14,6 +14,7 @@ public static class DashboardResources
     public const string Lending = "lending";
     public const string Products = "products";
     public const string ProductCategories = "product_categories";
+    public const string ProductBrands = "product_brands";
 
     public static readonly (string Code, string Name)[] All =
     [
@@ -24,7 +25,8 @@ public static class DashboardResources
         (Users, "Users"),
         (Lending, "Digital Lending"),
         (Products, "Products"),
-        (ProductCategories, "Categories")
+        (ProductCategories, "Categories"),
+        (ProductBrands, "Brands")
     ];
 }
 
@@ -61,9 +63,11 @@ public static class PermissionCatalogue
             [View, new("export", "Export", PermissionAction.Export)], BankActions: ["read", "export"]),
         new(DashboardResources.Lending, "Digital Lending", true, [View, Add]),
         new(DashboardResources.Products, "Products", true, [View, Add, Edit, Delete]),
-        // One list shared by every merchant. Merchant roles start with View only; a merchant role
-        // the super admin gives Add, Edit or Delete changes the list for everyone
+        // Products, categories and brands are one catalogue shared by every merchant. Merchant roles
+        // start with View only; a merchant role the super admin gives Add, Edit or Delete changes
+        // the shared lists for everyone (a merchant's added product is its own)
         new(DashboardResources.ProductCategories, "Categories", true, [View, Add, Edit, Delete]),
+        new(DashboardResources.ProductBrands, "Brands", true, [View, Add, Edit, Delete]),
         new(DashboardResources.Users, "Users", true,
         [
             View, Add, Edit,
@@ -79,7 +83,10 @@ public static class PermissionCatalogue
     ];
 }
 
-/// <summary>A role the dashboard seeds, with what it allows.</summary>
+/// <summary>
+/// A role the dashboard seeds, with what it allows. Roles only say what a user may do; where they
+/// work (a branch, an outlet, or the whole merchant) is chosen per user.
+/// </summary>
 public sealed record DashboardRoleDefinition(
     string Code,
     string Name,
@@ -136,30 +143,33 @@ public static class DashboardRoles
     /// </summary>
     public static readonly IReadOnlyList<DashboardRoleDefinition> MerchantRoles =
     [
-        new(Merchant, "Merchant Admin", "Sees and exports transactions, runs Digital Lending, and manages this merchant's products and users.", new Dictionary<string, PermissionAction>
+        new(Merchant, "Merchant Admin", "Sees and exports transactions, runs Digital Lending, sees the product catalogue, and manages this merchant's users.", new Dictionary<string, PermissionAction>
         {
             [DashboardResources.Transactions] = PermissionAction.Read | PermissionAction.Export,
             [DashboardResources.Lending] = PermissionAction.Read | PermissionAction.Create,
-            [DashboardResources.Products] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete,
+            [DashboardResources.Products] = PermissionAction.Read,
             [DashboardResources.ProductCategories] = PermissionAction.Read,
+            [DashboardResources.ProductBrands] = PermissionAction.Read,
             [DashboardResources.Users] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update | PermissionAction.Delete
                 | PermissionAction.Lock | PermissionAction.ResetPassword | PermissionAction.ResetTwoFactor
         }),
         // Not OrganisationGrants: that is also the bank role's, and banks don't run Digital Lending
-        new(MerchantManager, "Manager", "Sees and exports transactions, runs Digital Lending, adds and edits this merchant's products, and sees its users.", new Dictionary<string, PermissionAction>
+        new(MerchantManager, "Manager", "Sees and exports transactions, runs Digital Lending, sees the product catalogue and this merchant's users.", new Dictionary<string, PermissionAction>
         {
             [DashboardResources.Transactions] = PermissionAction.Read | PermissionAction.Export,
             [DashboardResources.Users] = PermissionAction.Read,
             [DashboardResources.Lending] = PermissionAction.Read | PermissionAction.Create,
-            [DashboardResources.Products] = PermissionAction.Read | PermissionAction.Create | PermissionAction.Update,
-            [DashboardResources.ProductCategories] = PermissionAction.Read
+            [DashboardResources.Products] = PermissionAction.Read,
+            [DashboardResources.ProductCategories] = PermissionAction.Read,
+            [DashboardResources.ProductBrands] = PermissionAction.Read
         }),
         new(MerchantViewer, "Viewer", "Sees transactions, Digital Lending and products.", new Dictionary<string, PermissionAction>
         {
             [DashboardResources.Transactions] = PermissionAction.Read,
             [DashboardResources.Lending] = PermissionAction.Read,
             [DashboardResources.Products] = PermissionAction.Read,
-            [DashboardResources.ProductCategories] = PermissionAction.Read
+            [DashboardResources.ProductCategories] = PermissionAction.Read,
+            [DashboardResources.ProductBrands] = PermissionAction.Read
         })
     ];
 }

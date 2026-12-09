@@ -67,4 +67,16 @@ describe('ApplicationDetailsSheet', () => {
     expect(screen.getByRole('link', { name: /^settle$/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /open application/i })).toBeInTheDocument()
   })
+
+  it('names the branch and outlet the loan was sold at', async () => {
+    await renderSheet(
+      {
+        ...item('APPROVED'),
+        storeName: 'Kingsway Mobiles',
+        outlet: { id: 'o1', name: 'Outlet A1', branchId: 'b1', branchName: 'Branch A' },
+      },
+      false,
+    )
+    expect(screen.getByText('Branch A · Outlet A1')).toBeInTheDocument()
+  })
 })

@@ -28,6 +28,7 @@ import { PERMISSIONS, requirePermission, usePermissions } from '@/features/permi
 import {
   DeviceLockTag,
   ProductFormDialog,
+  brandsQueryOptions,
   productCatalogQueryOptions,
   useProductMutations,
   type Product,
@@ -90,6 +91,12 @@ function ProductsPage() {
   const all = catalog?.products ?? []
   const categories = [...(catalog?.categories ?? [])].sort((a, b) => byName(a.name, b.name))
   const brands = [...new Set(all.map((p) => p.brand))].sort(byName)
+  // The form chooses from the brand list; without Brands View, from the brands products use
+  const { data: brandList } = useQuery({
+    ...brandsQueryOptions,
+    enabled: can(PERMISSIONS.BRANDS_READ),
+  })
+  const formBrands = brandList ? brandList.map((b) => b.name) : brands
   const text = q.trim().toLowerCase()
   const items = all
     .filter((p) => !category || p.categorySlug === category)
@@ -329,7 +336,7 @@ function ProductsPage() {
         open={panel !== null}
         product={panel?.mode === 'edit' ? panel.product : null}
         categories={categories}
-        brands={brands}
+        brands={formBrands}
         onClose={() => setPanel(null)}
       />
 

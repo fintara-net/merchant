@@ -19,11 +19,17 @@ public sealed record DashboardUserResponse(
     /// <summary>The user has set up an authenticator app.</summary>
     bool TwoFactorEnabled,
     string? RoleCode,
-    string? RoleName);
+    string? RoleName,
+    /// <summary>Where a merchant user works ("Works at"); both null: the whole merchant.</summary>
+    Guid? BranchId = null,
+    string? BranchName = null,
+    Guid? OutletId = null,
+    string? OutletName = null);
 
 /// <summary>A role that can be chosen for a merchant user.</summary>
 public sealed record DashboardRoleOption(string Code, string Name, string Description);
 
+/// <summary>A new role only: where the user works stays as it is.</summary>
 public sealed record ChangeUserRoleRequest(string RoleCode);
 
 public sealed record DashboardUserPage(
@@ -59,8 +65,12 @@ public sealed record CreateDashboardUserRequest(
     string UserType,
     Guid? BankId,
     Guid? MerchantId = null,
-    string? RoleCode = null) : IUserDetailFields;
+    string? RoleCode = null,
+    Guid? BranchId = null,
+    Guid? OutletId = null) : IUserDetailFields;
 
+/// <param name="BranchId">Where a merchant user works: a branch, or the outlet's branch. Neither: the whole merchant.</param>
+/// <param name="OutletId">An outlet of that branch, when they work at one outlet.</param>
 public sealed record UpdateDashboardUserRequest(
     string Username,
     string FirstName,
@@ -68,7 +78,9 @@ public sealed record UpdateDashboardUserRequest(
     string LastName,
     string PhoneNumber,
     string Email,
-    string Status) : IUserDetailFields;
+    string Status,
+    Guid? BranchId = null,
+    Guid? OutletId = null) : IUserDetailFields;
 
 /// <param name="TemporaryPassword">Shown once so the admin can pass it on.</param>
 public sealed record CreatedDashboardUserResponse(DashboardUserResponse User, string TemporaryPassword);

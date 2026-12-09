@@ -8,13 +8,18 @@ using PermissionApp.WebApi.Authorization;
 namespace PermissionApp.WebApi.Controllers;
 
 /// <summary>
-/// Product categories: needs the "Categories" permission, which only Fintara roles can hold.
-/// They're listed in the products catalog; a category is addressed by its slug.
+/// Product categories: one list shared by every merchant, under the "Categories" permission.
+/// Merchant roles start with View only; a category is addressed by its slug.
 /// </summary>
 [Route("api/v1/product-categories")]
 public sealed class ProductCategoriesController(ProductCategoryService categories, IValidator<CategoryRequest> validator)
     : DashboardControllerBase
 {
+    [HttpGet]
+    [RequirePermission(DashboardResources.ProductCategories, PermissionAction.Read)]
+    public async Task<IActionResult> List(CancellationToken cancellationToken) =>
+        Ok(await categories.ListAsync(cancellationToken));
+
     [HttpPost]
     [RequirePermission(DashboardResources.ProductCategories, PermissionAction.Create)]
     public async Task<IActionResult> Create(CategoryRequest request, CancellationToken cancellationToken)

@@ -91,27 +91,33 @@ public sealed class EffectivePermissionsTests : IDisposable
         Assert.Equal(PermissionAction.Read, granted[DashboardResources.Transactions]);
     }
 
-    [Fact]
-    public void Merchant_roles_start_with_categories_view_only()
+    /// <summary>Products, Categories and Brands are one list shared by every merchant: merchant roles start with View.</summary>
+    [Theory]
+    [InlineData(DashboardResources.Products)]
+    [InlineData(DashboardResources.ProductCategories)]
+    [InlineData(DashboardResources.ProductBrands)]
+    public void Merchant_roles_start_with_the_catalogue_view_only(string area)
     {
         Assert.All(DashboardRoles.MerchantRoles, role =>
-            Assert.Equal(PermissionAction.Read, role.Grants.GetValueOrDefault(DashboardResources.ProductCategories)));
+            Assert.Equal(PermissionAction.Read, role.Grants.GetValueOrDefault(area)));
         // The super admin can still give a merchant role more: every action stays in the matrix
-        var categories = PermissionCatalogue.Areas.Single(a => a.Code == DashboardResources.ProductCategories);
-        Assert.True(categories.AllowedForMerchants);
-        Assert.Equal(["read", "create", "update", "delete"], categories.Actions.Select(a => a.Key));
+        var definition = PermissionCatalogue.Areas.Single(a => a.Code == area);
+        Assert.True(definition.AllowedForMerchants);
+        Assert.Equal(["read", "create", "update", "delete"], definition.Actions.Select(a => a.Key));
     }
 
-    [Fact]
-    public async Task Category_writes_follow_the_role()
+    [Theory]
+    [InlineData(DashboardResources.ProductCategories)]
+    [InlineData(DashboardResources.ProductBrands)]
+    public async Task Catalogue_writes_follow_the_role(string area)
     {
-        var categories = _db.Permissions.Single(p => p.Code == DashboardResources.ProductCategories);
-        var grant = new RolePermission(_viewer.Id, categories.Id, PermissionAction.Read);
+        var permission = _db.Permissions.Single(p => p.Code == area);
+        var grant = new RolePermission(_viewer.Id, permission.Id, PermissionAction.Read);
         _db.RolePermissions.Add(grant);
         await _db.SaveChangesAsync(Token);
         var permissions = new PermissionService(_resolver);
         Task<bool> Can(PermissionAction action) => permissions.HasPermissionAsync(
-            _merchantUser.Id, _merchantUser.OrganisationId, DashboardResources.ProductCategories, action, Token);
+            _merchantUser.Id, _merchantUser.OrganisationId, area, action, Token);
 
         Assert.True(await Can(PermissionAction.Read));
         Assert.False(await Can(PermissionAction.Create));

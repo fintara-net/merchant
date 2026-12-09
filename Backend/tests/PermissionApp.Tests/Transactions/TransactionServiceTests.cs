@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Organisations;
+using PermissionApp.Application.Features.Organisations.Places;
 using PermissionApp.Application.Features.Transactions;
 using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
@@ -46,7 +47,8 @@ public sealed class TransactionServiceTests : IDisposable
         _db.SaveChanges();
 
         _service = new TransactionService(
-            new EfUserRepository(_db), new EfTenantRepository(_db), _source, new EfTerminalDirectory(_db), new EfAuditLog(_db), _time);
+            new EfUserRepository(_db), new EfTenantRepository(_db), _source, new EfTerminalDirectory(_db), new EfAuditLog(_db), _time,
+            new OrgScopeService(new EfOrgPlaceStore(_db)));
     }
 
     private static User NewUser(string username, UserType type, Guid? organisationId) =>
@@ -224,6 +226,75 @@ public sealed class TransactionServiceTests : IDisposable
 
         await _service.SearchAsync(_superAdmin.Id, Query() with { OutletId = outlet.Id }, Token);
         Assert.Equal(["TID-01"], _source.LastSearch!.TerminalIds);
+    }
+
+    // ── Branch and outlet managers ─────────────────────────────
+
+    /// <summary>A Himal user who works at one outlet or branch.</summary>
+    private User PlacedUser(string username, Branch place)
+    {
+        var role = new Role(null, $"role-{username}", $"role-{username}", null, isSystemRole: true, isActive: true);
+        var user = NewUser(username, UserType.Merchant, _himal.Id);
+        _db.Roles.Add(role);
+        _db.Users.Add(user);
+        _db.UserRoles.Add(new UserRole(user.Id, _himal.Id, role.Id));
+        _db.UserBranches.Add(new UserBranch(user.Id, _himal.Id, place.Id, isActive: true));
+        _db.SaveChanges();
+        return user;
+    }
+
+    /// <summary>A second Himal outlet, Thamel (TID-02), under the same branch</summary>
+    private Branch AddThamel(Branch branch)
+    {
+        var thamel = Branch.CreateForOnboarding(_himal.Id, branch.Id, 1, "Thamel", "9800000032");
+        _db.Branches.Add(thamel);
+        _db.Terminals.Add(new Terminal(thamel.Id, "TID-02"));
+        _db.SaveChanges();
+        return thamel;
+    }
+
+    [Fact]
+    public async Task Transactions_are_forced_to_the_outlet_managers_terminals()
+    {
+        var (branch, newRoad) = AddHimalOutlet();
+        var thamel = AddThamel(branch);
+        var manager = PlacedUser("new-road", newRoad);
+
+        await _service.SearchAsync(manager.Id, Query(), Token);
+        Assert.Equal(["TID-01"], _source.LastSearch!.TerminalIds);
+
+        // Asking for the other outlet shows nothing, without reading
+        _source.LastSearch = null;
+        var other = await _service.SearchAsync(manager.Id, Query() with { OutletId = thamel.Id }, Token);
+        Assert.Equal(0, other.Total);
+        Assert.Null(_source.LastSearch);
+
+        await _service.SearchSettlementsAsync(manager.Id, Query(), Token);
+        Assert.Equal(["TID-01"], _source.LastSettlementSearch!.TerminalIds);
+    }
+
+    [Fact]
+    public async Task A_branch_managers_transactions_are_their_branchs_outlets()
+    {
+        var (branch, _) = AddHimalOutlet();
+        AddThamel(branch);
+        var manager = PlacedUser("kathmandu", branch);
+
+        await _service.SearchAsync(manager.Id, Query(), Token);
+
+        Assert.Equal(["TID-01", "TID-02"], _source.LastSearch!.TerminalIds!.Order());
+    }
+
+    [Fact]
+    public async Task A_branch_of_another_merchant_cannot_be_requested()
+    {
+        AddHimalOutlet();
+        var everestBranch = _db.Branches.Single(b => b.TenantId == _everest.Id && b.ParentBranchId == null);
+
+        var page = await _service.SearchAsync(_merchantUser.Id, Query() with { BranchId = everestBranch.Id }, Token);
+
+        Assert.Equal(0, page.Total);
+        Assert.Null(_source.LastSearch);
     }
 
     // ── Settlements ────────────────────────────────────────────

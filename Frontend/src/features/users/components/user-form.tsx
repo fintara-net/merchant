@@ -12,7 +12,7 @@ import { Switch } from '@/components/ui/switch'
 import { useQuery } from '@tanstack/react-query'
 import { issuingBanksQueryOptions } from '@/features/issuing-banks'
 import { merchantsQueryOptions } from '@/features/merchants'
-import { useOrganisationOptions } from '@/features/organisations'
+import { useOrganisationOptions, usePlaces } from '@/features/organisations'
 import { merchantRolesQueryOptions } from '../api'
 import { useOrganisationName } from '../organisation'
 import {
@@ -90,22 +90,41 @@ export function UserForm({
         : EMPTY),
   })
   const { errors, isSubmitting } = form.formState
-  const [userType, bankId, merchantId, roleCode] = useWatch({
+  const [userType, bankId, merchantId, roleCode, branchId] = useWatch({
     control: form.control,
-    name: ['userType', 'bankId', 'merchantId', 'roleCode'],
+    name: ['userType', 'bankId', 'merchantId', 'roleCode', 'branchId'],
   })
   const canChooseRole = userType === 'merchant'
   const { data: merchantRoles = [] } = useQuery({
     ...merchantRolesQueryOptions,
     enabled: canChooseRole,
   })
+  // Where the user works ("Works at") limits what they see, whatever their role. Only the
+  // places the signed-in user reaches are offered; a branch or outlet manager can't place
+  // anyone wider than themselves (the server checks the same).
+  const places = usePlaces(merchantId || undefined, canChooseRole && !!merchantId)
+  const branches = places?.branches ?? []
+  const outlets = branches.find((b) => b.id === branchId)?.outlets ?? []
+  const showWorksAt = canChooseRole && branches.length > 0
+  const canBeMerchantWide = places?.level === 'merchant'
+  const canBeBranchWide = places?.level !== 'outlet'
 
   return (
     <form
       noValidate
       className="flex flex-col gap-5"
       onSubmit={form.handleSubmit(async (values) => {
-        const errors = await onSubmit(values)
+        const branchId = showWorksAt ? values.branchId : ''
+        const outletId = branchId ? values.outletId : ''
+        if (showWorksAt && !branchId && !canBeMerchantWide) {
+          form.setError('branchId', { message: 'Choose a branch you look after' })
+          return
+        }
+        if (showWorksAt && branchId && !outletId && !canBeBranchWide) {
+          form.setError('outletId', { message: 'Choose an outlet you look after' })
+          return
+        }
+        const errors = await onSubmit({ ...values, branchId, outletId })
         if (errors) applyFormErrors(form.setError, errors)
       })}
     >
@@ -295,6 +314,70 @@ export function UserForm({
               />
             </Field>
           </div>
+        )}
+
+        {showWorksAt && (
+          <p className="-mb-2 text-sm font-medium sm:col-span-2">
+            Works at
+            <span className="ml-2 font-normal text-muted">
+              {isOwnAccount
+                ? "You can't change where you work."
+                : 'Limits what this user sees. Leave as is for the whole merchant.'}
+            </span>
+          </p>
+        )}
+        {showWorksAt && (
+          <Field id="user-branch" label="Branch" error={errors.branchId}>
+            <Controller
+              control={form.control}
+              name="branchId"
+              render={({ field }) => (
+                <Select
+                  id="user-branch"
+                  aria-invalid={!!errors.branchId}
+                  disabled={isOwnAccount}
+                  {...field}
+                  // Another branch's outlet doesn't apply
+                  onChange={(e) => {
+                    field.onChange(e.target.value)
+                    form.setValue('outletId', '')
+                  }}
+                >
+                  <option value="">
+                    {canBeMerchantWide ? 'Whole merchant' : 'Select a branch'}
+                  </option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            />
+          </Field>
+        )}
+        {showWorksAt && (
+          <Field id="user-outlet" label="Outlet" error={errors.outletId}>
+            <Select
+              id="user-outlet"
+              aria-invalid={!!errors.outletId}
+              disabled={isOwnAccount || !branchId}
+              {...form.register('outletId')}
+            >
+              <option value="">
+                {!branchId
+                  ? 'Choose a branch first'
+                  : canBeBranchWide
+                    ? 'Whole branch'
+                    : 'Select an outlet'}
+              </option>
+              {outlets.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
         )}
       </div>
 
