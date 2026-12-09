@@ -35,11 +35,16 @@ public sealed record PermissionActionDefinition(string Key, string Label, Permis
 /// False for areas that show every organisation's data. Their endpoints aren't limited to one
 /// merchant, so a merchant role must never hold them.
 /// </param>
+/// <param name="BankActions">
+/// The actions the Bank role may hold here, by key; null when bank users can't use the area at
+/// all. Bank endpoints only serve the bank's own transactions, and its users read-only.
+/// </param>
 public sealed record PermissionAreaDefinition(
     string Code,
     string Name,
     bool AllowedForMerchants,
-    IReadOnlyList<PermissionActionDefinition> Actions);
+    IReadOnlyList<PermissionActionDefinition> Actions,
+    IReadOnlyList<string>? BankActions = null);
 
 /// <summary>Every permission the Roles page can control.</summary>
 public static class PermissionCatalogue
@@ -53,7 +58,7 @@ public static class PermissionCatalogue
     [
         new(DashboardResources.Dashboard, "Overview", true, [View]),
         new(DashboardResources.Transactions, "Transactions", true,
-            [View, new("export", "Export", PermissionAction.Export)]),
+            [View, new("export", "Export", PermissionAction.Export)], BankActions: ["read", "export"]),
         new(DashboardResources.Lending, "Digital Lending", true, [View, Add]),
         new(DashboardResources.Products, "Products", true, [View, Add, Edit, Delete]),
         // One list shared by every merchant. Merchant roles start with View only; a merchant role
@@ -66,7 +71,7 @@ public static class PermissionCatalogue
             new("reset_password", "Reset password", PermissionAction.ResetPassword),
             new("reset_two_factor", "Reset two-factor", PermissionAction.ResetTwoFactor),
             new("delete", "Activate and deactivate", PermissionAction.Delete)
-        ]),
+        ], BankActions: ["read"]),
         // Merchant users see only the merchants they onboarded (MerchantScope)
         new(DashboardResources.Merchants, "Merchants", true, [View, Add, Edit]),
         new(DashboardResources.IssuingBanks, "Issuing banks", false, [View, Add, Edit]),

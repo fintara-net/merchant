@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { applyFormErrors, type FormErrors } from '@/lib/form-errors'
 import { cn } from '@/lib/utils'
 import {
+  canHoldAction,
   canHoldArea,
   roleFormSchema,
   toggleAction,
@@ -100,9 +101,17 @@ export function RoleForm({
                 key={area.code}
                 area={area}
                 permissions={field.value}
-                // Only the Super Admin role can hold areas that show every organisation
+                // Only the Super Admin role can hold areas that show every organisation, and the
+                // Bank role only what bank users can use
                 disabled={readOnly || !canHoldArea(role, area)}
-                restricted={!readOnly && !canHoldArea(role, area)}
+                restricted={
+                  readOnly || canHoldArea(role, area)
+                    ? null
+                    : role?.appliesTo === 'bank'
+                      ? 'Not used by banks'
+                      : 'Fintara staff only'
+                }
+                canHold={(key) => canHoldAction(role, area, key)}
                 onChange={field.onChange}
               />
             ))}
@@ -135,8 +144,10 @@ interface PermissionAreaCardProps {
   area: PermissionArea
   permissions: RolePermissions
   disabled: boolean
-  /** Explains why a merchant role can't have this area */
-  restricted: boolean
+  /** Why this role can't have the area, or null when it can */
+  restricted: string | null
+  /** Whether this role may hold one of the area's actions */
+  canHold: (actionKey: string) => boolean
   onChange: (permissions: RolePermissions) => void
 }
 
@@ -145,10 +156,13 @@ function PermissionAreaCard({
   permissions,
   disabled,
   restricted,
+  canHold,
   onChange,
 }: PermissionAreaCardProps) {
   const ticked = permissions[area.code] ?? []
   const allTicked = ticked.length === area.actions.length
+  // "Select all" would tick actions this role can't hold
+  const canHoldAll = area.actions.every((action) => canHold(action.key))
   const headingId = `role-area-${area.code}`
 
   return (
@@ -162,9 +176,10 @@ function PermissionAreaCard({
           {area.name}
         </span>
         {restricted ? (
-          <span className="text-xs text-muted">Fintara staff only</span>
+          <span className="text-xs text-muted">{restricted}</span>
         ) : (
           !disabled &&
+          canHoldAll &&
           area.actions.length > 1 && (
             <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
               <Checkbox
@@ -178,24 +193,27 @@ function PermissionAreaCard({
         )}
       </div>
       <div className="grid gap-x-4 gap-y-2.5 p-3 sm:grid-cols-2">
-        {area.actions.map((action) => (
-          <label
-            key={action.key}
-            className={cn(
-              'flex items-center gap-2 text-sm',
-              disabled ? 'cursor-not-allowed text-muted' : 'cursor-pointer',
-            )}
-          >
-            <Checkbox
-              checked={ticked.includes(action.key)}
-              disabled={disabled}
-              onChange={(e) =>
-                onChange(toggleAction(permissions, area, action.key, e.target.checked))
-              }
-            />
-            {action.label}
-          </label>
-        ))}
+        {area.actions.map((action) => {
+          const off = disabled || !canHold(action.key)
+          return (
+            <label
+              key={action.key}
+              className={cn(
+                'flex items-center gap-2 text-sm',
+                off ? 'cursor-not-allowed text-muted' : 'cursor-pointer',
+              )}
+            >
+              <Checkbox
+                checked={ticked.includes(action.key)}
+                disabled={off}
+                onChange={(e) =>
+                  onChange(toggleAction(permissions, area, action.key, e.target.checked))
+                }
+              />
+              {action.label}
+            </label>
+          )
+        })}
       </div>
     </div>
   )

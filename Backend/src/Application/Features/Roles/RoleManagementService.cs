@@ -10,11 +10,13 @@ namespace PermissionApp.Application.Features.Roles;
 
 public sealed record PermissionCatalogueAction(string Key, string Label);
 
+/// <param name="BankActions">The action keys the Bank role may hold here; empty when banks can't use the area.</param>
 public sealed record PermissionCatalogueArea(
     string Code,
     string Name,
     bool AllowedForMerchants,
-    IReadOnlyList<PermissionCatalogueAction> Actions);
+    IReadOnlyList<PermissionCatalogueAction> Actions,
+    IReadOnlyList<string> BankActions);
 
 /// <param name="AppliesTo">"fintara", "bank" or "merchant".</param>
 /// <param name="Permissions">Ticked actions per area, e.g. { "transactions": ["read", "export"] }.</param>
@@ -83,7 +85,8 @@ public sealed class RoleManagementService
     public static IReadOnlyList<PermissionCatalogueArea> GetCatalogue() =>
         PermissionCatalogue.Areas
             .Select(area => new PermissionCatalogueArea(area.Code, area.Name, area.AllowedForMerchants,
-                area.Actions.Select(a => new PermissionCatalogueAction(a.Key, a.Label)).ToList()))
+                area.Actions.Select(a => new PermissionCatalogueAction(a.Key, a.Label)).ToList(),
+                area.BankActions ?? []))
             .ToList();
 
     public async Task<IReadOnlyList<ManagedRoleResponse>> ListAsync(Guid callerId, CancellationToken cancellationToken)
@@ -186,8 +189,9 @@ public sealed class RoleManagementService
 
     /// <summary>
     /// Turns ticked actions into permission masks. Only the super admin role may hold areas that
-    /// show every organisation's data; the bank and merchant roles' endpoints are scoped to one
-    /// organisation. Any ticked action also grants View, because the page can't be used without it.
+    /// show every organisation's data. The Bank role may only hold what bank users can use
+    /// (PermissionAreaDefinition.BankActions). Any ticked action also grants View, because the page
+    /// can't be used without it.
     /// </summary>
     private static Dictionary<string, PermissionAction> ParseGrants(
         string? roleCode, IReadOnlyDictionary<string, IReadOnlyList<string>> permissions)
@@ -205,6 +209,12 @@ public sealed class RoleManagementService
             if (!area.AllowedForMerchants && roleCode != DashboardRoles.SuperAdmin)
             {
                 throw PermissionsError($"Only the Super Admin role can include {area.Name}.");
+            }
+            if (roleCode == DashboardRoles.Bank && (area.BankActions is null || actionKeys.Any(k => !area.BankActions.Contains(k))))
+            {
+                throw PermissionsError(area.BankActions is null
+                    ? $"Bank users can't use {area.Name}."
+                    : $"Bank users can only {string.Join(" and ", area.Actions.Where(a => area.BankActions.Contains(a.Key)).Select(a => a.Label.ToLowerInvariant()))} in {area.Name}.");
             }
 
             var mask = PermissionAction.Read;

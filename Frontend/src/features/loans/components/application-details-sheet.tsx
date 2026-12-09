@@ -20,8 +20,9 @@ function statusNote(a: ApplicationListItem) {
 
 /**
  * One application from Reports, in a side panel on the right so the list stays where it was.
- * `application` null closes it. With "Add" on Digital Lending, it links to the application
- * (and to its settlement once booked).
+ * `application` null closes it. Once booked, it links to the settlement for everyone who sees
+ * Reports ("Settle" only with "Add" on Digital Lending). `canOpen` ("Add") also links to the
+ * application itself.
  */
 export function ApplicationDetailsSheet({
   application: a,
@@ -33,6 +34,8 @@ export function ApplicationDetailsSheet({
   canOpen: boolean
 }) {
   const settleable = a && (a.status === 'APPROVED' || a.status === 'SETTLED')
+  // Settling needs "Add"; everyone else can still open the settlement to see where it is
+  const settleLabel = a?.status === 'APPROVED' && canOpen ? 'Settle' : 'View settlement'
   return (
     <Dialog
       variant="sheet"
@@ -42,7 +45,7 @@ export function ApplicationDetailsSheet({
       description={a ? formatTransactionDate(a.createdAt) : undefined}
       footer={
         a &&
-        canOpen && (
+        (canOpen || settleable) && (
           <>
             {settleable && (
               <Link
@@ -51,17 +54,19 @@ export function ApplicationDetailsSheet({
                 className={buttonVariants({ variant: 'outline' })}
               >
                 <Landmark aria-hidden />
-                {a.status === 'SETTLED' ? 'View settlement' : 'Settle'}
+                {settleLabel}
               </Link>
             )}
-            <Link
-              to="/digital-lending/loans/applications/$applicationId"
-              params={{ applicationId: a.id }}
-              className={buttonVariants()}
-            >
-              Open application
-              <ArrowRight aria-hidden />
-            </Link>
+            {canOpen && (
+              <Link
+                to="/digital-lending/loans/applications/$applicationId"
+                params={{ applicationId: a.id }}
+                className={buttonVariants()}
+              >
+                Open application
+                <ArrowRight aria-hidden />
+              </Link>
+            )}
           </>
         )
       }

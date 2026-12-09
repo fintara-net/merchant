@@ -240,14 +240,17 @@ public sealed class LoanApplicationService(
             var doiDoc = await SaveDocumentAsync(application.Id, "doi", doiFile, saved, cancellationToken);
             var billDoc = await SaveDocumentAsync(application.Id, "vat-bill", billFile, saved, cancellationToken);
             Step(() => application.Settle(doiDoc, billDoc, caller.Id, LoanRules.PersonLabel(caller), Now()));
-            await SaveAsync(caller, application, "loan.settled", cancellationToken);
+            await store.SaveChangesAsync(cancellationToken);
         }
         catch
         {
-            // Nothing half-done: a failed settle leaves no stray files
+            // Nothing half-done: a settle that wasn't saved leaves no stray files
             foreach (var key in saved) await files.DeleteAsync(key, CancellationToken.None);
             throw;
         }
+
+        // Saved: the files now belong to a settled loan and must stay, even if the audit row fails
+        await WriteAuditAsync(caller, application, "loan.settled", cancellationToken);
         return await RespondAsync(application, cancellationToken);
     }
 
@@ -288,7 +291,13 @@ public sealed class LoanApplicationService(
             ?? throw Field(field, "Upload a PDF, JPG or PNG file.");
         var name = Path.GetFileName(upload.FileName.Replace('\\', '/')).Trim();
         if (name.Length == 0) name = $"{field}.{format.Extension}";
-        if (name.Length > 255) name = name[^255..];
+        if (name.Length > 255)
+        {
+            // Keep the end (the extension), without starting on the second half of an emoji
+            var start = name.Length - 255;
+            if (char.IsLowSurrogate(name[start])) start++;
+            name = name[start..];
+        }
         return (bytes, format, name);
     }
 
@@ -536,9 +545,12 @@ public sealed class LoanApplicationService(
     private async Task SaveAsync(User caller, LoanApplication application, string action, CancellationToken cancellationToken)
     {
         await store.SaveChangesAsync(cancellationToken);
-        await audit.WriteAsync(caller.Id, action, "LoanApplication", application.Id,
-            new { application.Reference, Stage = LoanRules.StageName(application.Stage) }, cancellationToken);
+        await WriteAuditAsync(caller, application, action, cancellationToken);
     }
+
+    private Task WriteAuditAsync(User caller, LoanApplication application, string action, CancellationToken cancellationToken) =>
+        audit.WriteAsync(caller.Id, action, "LoanApplication", application.Id,
+            new { application.Reference, Stage = LoanRules.StageName(application.Stage) }, cancellationToken);
 
     /// <summary>A step the application refuses at its stage reads as "moved on", not as a server error.</summary>
     private static T Step<T>(Func<T> step)

@@ -267,6 +267,48 @@ public sealed class RoleManagementTests : IDisposable
             new SaveRoleRequest("Bank", null, Grants(DashboardResources.IssuingBanks, "read")), Token));
     }
 
+    /// <summary>Bank endpoints only serve a bank's own transactions and users, read-only for users.</summary>
+    [Theory]
+    [InlineData(DashboardResources.Lending, "read")]
+    [InlineData(DashboardResources.Products, "read")]
+    [InlineData(DashboardResources.ProductCategories, "update")]
+    [InlineData(DashboardResources.Merchants, "read")]
+    [InlineData(DashboardResources.Users, "create")]
+    public async Task The_bank_role_cannot_hold_what_bank_users_cannot_use(string area, string action)
+    {
+        var error = await Assert.ThrowsAsync<ConflictException>(() => _service.UpdateAsync(_superAdmin.Id, _bank.Id,
+            new SaveRoleRequest("Bank", null, Grants(area, action)), Token));
+
+        Assert.True(error.FieldErrors.ContainsKey("permissions"));
+    }
+
+    /// <summary>What a new Bank role is seeded with must be something the Roles page lets it keep.</summary>
+    [Fact]
+    public void The_seeded_bank_grants_fit_what_the_bank_role_may_hold()
+    {
+        foreach (var (code, mask) in DashboardRoles.OrganisationGrants)
+        {
+            var area = PermissionCatalogue.Areas.Single(a => a.Code == code);
+            Assert.NotNull(area.BankActions);
+            var seeded = area.Actions.Where(a => mask.Has(a.Action)).Select(a => a.Key);
+            Assert.All(seeded, key => Assert.Contains(key, area.BankActions!));
+        }
+    }
+
+    [Fact]
+    public async Task The_bank_role_can_hold_its_transactions_and_seeing_its_users()
+    {
+        var bank = await _service.UpdateAsync(_superAdmin.Id, _bank.Id, new SaveRoleRequest("Bank", null,
+            new Dictionary<string, IReadOnlyList<string>>
+            {
+                [DashboardResources.Transactions] = ["read", "export"],
+                [DashboardResources.Users] = ["read"]
+            }), Token);
+
+        Assert.Equal(["read", "export"], bank.Permissions[DashboardResources.Transactions]);
+        Assert.Equal(["read"], bank.Permissions[DashboardResources.Users]);
+    }
+
     [Fact]
     public async Task Super_admin_can_deactivate_and_reactivate_an_unused_bank_role()
     {

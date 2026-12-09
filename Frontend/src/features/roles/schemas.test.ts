@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  canHoldAction,
   canHoldArea,
   roleFormSchema,
   toggleAction,
@@ -16,6 +17,7 @@ const users: PermissionArea = {
     { key: 'create', label: 'Add' },
     { key: 'lock', label: 'Lock and unlock' },
   ],
+  bankActions: ['read'],
 }
 
 describe('toggleAction', () => {
@@ -73,7 +75,9 @@ describe('canHoldArea', () => {
     ...users,
     code: 'issuing_banks',
     allowedForMerchants: false,
+    bankActions: [],
   }
+  const lending: PermissionArea = { ...users, code: 'lending', bankActions: [] }
 
   it('lets only the Super Admin role hold areas that show every organisation', () => {
     expect(canHoldArea({ appliesTo: 'fintara' }, issuingBanks)).toBe(true)
@@ -82,8 +86,25 @@ describe('canHoldArea', () => {
     expect(canHoldArea(undefined, issuingBanks)).toBe(false)
   })
 
-  it('lets every role hold the scoped areas', () => {
-    expect(canHoldArea({ appliesTo: 'bank' }, users)).toBe(true)
+  it('lets merchant roles hold the scoped areas', () => {
+    expect(canHoldArea({ appliesTo: 'merchant' }, lending)).toBe(true)
     expect(canHoldArea(undefined, users)).toBe(true)
+  })
+
+  it('lets the Bank role hold only what bank users can use', () => {
+    expect(canHoldArea({ appliesTo: 'bank' }, users)).toBe(true)
+    expect(canHoldArea({ appliesTo: 'bank' }, lending)).toBe(false)
+  })
+})
+
+describe('canHoldAction', () => {
+  it('limits the Bank role to its own actions', () => {
+    expect(canHoldAction({ appliesTo: 'bank' }, users, 'read')).toBe(true)
+    expect(canHoldAction({ appliesTo: 'bank' }, users, 'create')).toBe(false)
+  })
+
+  it('leaves other roles every action of an area they can hold', () => {
+    expect(canHoldAction({ appliesTo: 'merchant' }, users, 'create')).toBe(true)
+    expect(canHoldAction(undefined, users, 'lock')).toBe(true)
   })
 })

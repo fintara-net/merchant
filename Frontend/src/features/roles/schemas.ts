@@ -6,6 +6,8 @@ export const permissionAreaSchema = z.object({
   /** False for areas that show every organisation's data */
   allowedForMerchants: z.boolean(),
   actions: z.array(z.object({ key: z.string(), label: z.string() })),
+  /** The actions the Bank role may hold here; empty when bank users can't use the area */
+  bankActions: z.array(z.string()),
 })
 export type PermissionArea = z.infer<typeof permissionAreaSchema>
 
@@ -95,5 +97,17 @@ export function toggleArea(
  * Super Admin role; new roles are for merchants.
  */
 export function canHoldArea(role: Pick<Role, 'appliesTo'> | undefined, area: PermissionArea) {
-  return area.allowedForMerchants || role?.appliesTo === 'fintara'
+  if (role?.appliesTo === 'fintara') return true
+  if (role?.appliesTo === 'bank') return area.bankActions.length > 0
+  return area.allowedForMerchants
+}
+
+/** Whether a role may hold one action of an area: the Bank role only what bank users can use. */
+export function canHoldAction(
+  role: Pick<Role, 'appliesTo'> | undefined,
+  area: PermissionArea,
+  actionKey: string,
+) {
+  if (!canHoldArea(role, area)) return false
+  return role?.appliesTo !== 'bank' || area.bankActions.includes(actionKey)
 }

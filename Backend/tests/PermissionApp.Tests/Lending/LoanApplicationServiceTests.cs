@@ -61,14 +61,30 @@ public sealed class LoanApplicationServiceTests : IDisposable
         _db.Products.AddRange(_iphone, _samsung, _tv);
         _db.SaveChanges();
 
-        var protector = new AesGcmSecretProtector(Options.Create(new TwoFactorSettings
+        _protector = new AesGcmSecretProtector(Options.Create(new TwoFactorSettings
         {
             EncryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
             Issuer = "Fintara"
         }));
         _loans = new LoanApplicationService(
             new EfLoanStore(_db), new SimulatedPlusGateway(), new FakeLosClient(), new EfProductStore(_db),
-            new EfUserRepository(_db), new EfTenantRepository(_db), protector, new EfAuditLog(_db), _files, _clock);
+            new EfUserRepository(_db), new EfTenantRepository(_db), _protector, new EfAuditLog(_db), _files, _clock);
+    }
+
+    private readonly AesGcmSecretProtector _protector;
+
+    /// <summary>The same service, with an audit log that fails for one action.</summary>
+    private LoanApplicationService WithAuditFailingOn(string action) => new(
+        new EfLoanStore(_db), new SimulatedPlusGateway(), new FakeLosClient(), new EfProductStore(_db),
+        new EfUserRepository(_db), new EfTenantRepository(_db), _protector, new FailingAuditLog(new EfAuditLog(_db), action), _files, _clock);
+
+    private sealed class FailingAuditLog(IAuditLog inner, string failOn) : IAuditLog
+    {
+        public Task WriteAsync(Guid actorUserId, string action, string entityType, Guid? entityId, object? details = null,
+            CancellationToken cancellationToken = default) =>
+            action == failOn
+                ? throw new OperationCanceledException("The request was aborted while writing the audit row.")
+                : inner.WriteAsync(actorUserId, action, entityType, entityId, details, cancellationToken);
     }
 
     public void Dispose()
@@ -414,6 +430,49 @@ public sealed class LoanApplicationServiceTests : IDisposable
         _db.Users.Add(user);
         _db.SaveChanges();
         return user;
+    }
+
+    /// <summary>Once the loan is saved as settled, its documents must stay, whatever fails afterwards.</summary>
+    [Fact]
+    public async Task A_failure_after_the_settlement_is_saved_keeps_both_documents()
+    {
+        var booked = await BookedAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => WithAuditFailingOn("loan.settled").SettleAsync(
+            _kingswayUser.Id, booked.Id, Upload(Pdf, "DOI signed.pdf"), Upload(Png, "vat-bill.png"), Token));
+
+        _db.ChangeTracker.Clear();
+        var stored = await _db.LoanApplications.AsNoTracking().SingleAsync(a => a.Id == booked.Id, Token);
+        Assert.NotNull(stored.SettledAt);
+        Assert.Equal(2, _files.Keys.Count);
+        Assert.Equal("application/pdf", (await _loans.DocumentAsync(_kingswayUser.Id, booked.Id, "doi", Token)).ContentType);
+        Assert.Equal("image/png", (await _loans.DocumentAsync(_kingswayUser.Id, booked.Id, "vat-bill", Token)).ContentType);
+    }
+
+    [Fact]
+    public async Task A_failed_save_still_leaves_no_stray_documents()
+    {
+        var booked = await BookedAsync();
+        // Another tab settled it first: this save is the one that fails
+        await _db.Database.ExecuteSqlRawAsync(
+            "UPDATE LoanApplications SET Version = Version + 1 WHERE Id = {0}", [booked.Id], Token);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => SettleAsync(booked.Id));
+
+        Assert.Empty(_files.Keys);
+    }
+
+    /// <summary>Keeping the last 255 characters must not start halfway through an emoji.</summary>
+    [Fact]
+    public async Task A_long_file_name_is_never_cut_through_the_middle_of_a_character()
+    {
+        var booked = await BookedAsync();
+        // 260 units: the cut at 260 - 255 = 5 lands on the emoji's second half
+        var name = "xxxx" + "😀" + new string('a', 250) + ".pdf";
+
+        var settled = await _loans.SettleAsync(_kingswayUser.Id, booked.Id, Upload(Pdf, name), Upload(Png, "vat-bill.png"), Token);
+
+        Assert.Equal(new string('a', 250) + ".pdf", settled.Settlement!.DoiFileName);
     }
 
     [Fact]
