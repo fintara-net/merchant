@@ -51,7 +51,7 @@ export const managedUserSchema = z.object({
   roleCode: z.string().nullable().default(null),
   /** The role's display name, e.g. "Viewer" */
   roleName: z.string().nullable().default(null),
-  /** Where a branch or outlet manager works; null for merchant-wide roles */
+  /** Where a merchant user works ("Works at"); both null: the whole merchant */
   branchId: z.string().nullable().default(null),
   branchName: z.string().nullable().default(null),
   outletId: z.string().nullable().default(null),

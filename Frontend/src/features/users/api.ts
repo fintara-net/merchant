@@ -14,6 +14,8 @@ export interface UsersQuery {
   /** Users at this branch (its manager) and its outlets, or at this outlet */
   branch?: string
   outlet?: string
+  /** Leave merchant users out: Fintara's User Management lists them per merchant */
+  withoutMerchants?: boolean
   page: number
   pageSize: number
 }
@@ -31,7 +33,26 @@ export const userKeys = {
   all: ['users'] as const,
   list: (query: UsersQuery) => [...userKeys.all, 'list', query] as const,
   merchantRoles: () => [...userKeys.all, 'merchant-roles'] as const,
+  merchantGroups: () => [...userKeys.all, 'merchant-groups'] as const,
 }
+
+const merchantGroupSchema = z.object({
+  merchantId: z.string(),
+  name: z.string(),
+  code: z.string(),
+  status: z.enum(['active', 'inactive']),
+  /** All the merchant's users the signed-in user reaches */
+  users: z.number().int(),
+  /** Of those, the ones who can sign in now (active, not locked) */
+  active: z.number().int(),
+})
+export type MerchantGroup = z.infer<typeof merchantGroupSchema>
+
+/** Each merchant whose users the signed-in user reaches, with its user counts, by name */
+export const merchantGroupsQueryOptions = queryOptions({
+  queryKey: userKeys.merchantGroups(),
+  queryFn: ({ signal }) => api.get('/users/merchants', z.array(merchantGroupSchema), { signal }),
+})
 
 /** The roles a merchant user can be given */
 export const merchantRolesQueryOptions = queryOptions({
@@ -56,6 +77,7 @@ export const usersQueryOptions = (query: UsersQuery) =>
           merchant: query.merchant,
           branch: query.branch,
           outlet: query.outlet,
+          withoutMerchants: query.withoutMerchants || undefined,
           page: query.page,
           pageSize: query.pageSize,
         },

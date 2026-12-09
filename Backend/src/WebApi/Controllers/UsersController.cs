@@ -38,8 +38,15 @@ public sealed class UsersController : DashboardControllerBase
         [FromQuery] int pageSize = 10,
         [FromQuery] Guid? branch = null,
         [FromQuery] Guid? outlet = null,
+        [FromQuery] bool withoutMerchants = false,
         CancellationToken cancellationToken = default) =>
-        Ok(await _users.ListAsync(CallerId, type, merchant, page, pageSize, cancellationToken, branch, outlet));
+        Ok(await _users.ListAsync(CallerId, type, merchant, page, pageSize, cancellationToken, branch, outlet, withoutMerchants));
+
+    /// <summary>Each merchant whose users the caller reaches, with its user counts (User Management).</summary>
+    [HttpGet("merchants")]
+    [RequirePermission(DashboardResources.Users, PermissionAction.Read)]
+    public async Task<IActionResult> MerchantGroups(CancellationToken cancellationToken) =>
+        Ok(await _users.ListMerchantGroupsAsync(CallerId, cancellationToken));
 
     /// <summary>The active roles the caller can give to a merchant user.</summary>
     [HttpGet("merchant-roles")]

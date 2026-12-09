@@ -687,4 +687,95 @@ public sealed class MerchantRoleTests : IDisposable
         Assert.Empty(await Seen(kathmandu.Id, p.Pokhara.Id, null));
         Assert.Empty(await Seen(_merchantUser.Id, p.Elsewhere.Id, null));
     }
+
+    // ── Users grouped by merchant (User Management) ────────────
+
+    private Tenant AddMerchant(string name, string code)
+    {
+        var merchant = Tenant.CreateMerchant(name, code, "555555555", "9800000020", $"{code.ToLowerInvariant()}@example.test");
+        _db.Tenants.Add(merchant);
+        _db.SaveChanges();
+        return merchant;
+    }
+
+    private static IReadOnlyList<string> Summary(IReadOnlyList<MerchantUserGroup> groups) =>
+        groups.Select(g => $"{g.Name} ({g.Code}) {g.Users}/{g.Active}").ToList();
+
+    [Fact]
+    public async Task Fintara_gets_every_merchant_with_its_user_counts()
+    {
+        var everest = AddMerchant("Everest Mart", "MER002");
+        var off = AddMerchantUser("himal-off", _merchant.Id, DashboardRoles.MerchantViewer);
+        off.SetActive(false);
+        var locked = AddMerchantUser("himal-locked", _merchant.Id, DashboardRoles.MerchantViewer);
+        locked.LockIndefinitely();
+        AddMerchantUser("everest-1", everest.Id, DashboardRoles.MerchantManager);
+        await _db.SaveChangesAsync(Token);
+
+        var groups = await _service.ListMerchantGroupsAsync(_superAdmin.Id, Token);
+
+        // By name; inactive and locked users count, but not as active
+        Assert.Equal(["Everest Mart (MER002) 1/1", "Himal Traders (MER001) 3/1"], Summary(groups));
+        Assert.Equal((everest.Id, "active"), (groups[0].MerchantId, groups[0].Status));
+    }
+
+    [Fact]
+    public async Task A_merchant_with_no_users_yet_is_listed_with_zero()
+    {
+        AddMerchant("Everest Mart", "MER002");
+
+        var groups = await _service.ListMerchantGroupsAsync(_superAdmin.Id, Token);
+
+        Assert.Contains("Everest Mart (MER002) 0/0", Summary(groups));
+    }
+
+    [Fact]
+    public async Task A_merchant_admin_gets_only_their_own_merchant()
+    {
+        var everest = AddMerchant("Everest Mart", "MER002");
+        AddMerchantUser("everest-1", everest.Id, DashboardRoles.MerchantManager);
+
+        var groups = await _service.ListMerchantGroupsAsync(_merchantUser.Id, Token);
+
+        Assert.Equal(["Himal Traders (MER001) 1/1"], Summary(groups));
+    }
+
+    [Fact]
+    public async Task A_bank_user_gets_no_merchants()
+    {
+        Assert.Empty(await _service.ListMerchantGroupsAsync(_bankUser.Id, Token));
+    }
+
+    [Fact]
+    public async Task A_placed_user_counts_only_the_users_within_their_place()
+    {
+        var p = AddPlaces();
+        var branchAdmin = (await CreateAtAsync("ktm-admin", DashboardRoles.Merchant, p.Kathmandu.Id, null)).User;
+        await CreateAtAsync("thamel", DashboardRoles.MerchantViewer, p.Kathmandu.Id, p.Thamel.Id);
+        await CreateAtAsync("lakeside", DashboardRoles.MerchantViewer, p.Pokhara.Id, p.Lakeside.Id);
+
+        var groups = await _service.ListMerchantGroupsAsync(branchAdmin.Id, Token);
+
+        // Themselves and Thamel; not Lakeside, nor the merchant-wide admin
+        Assert.Equal(["Himal Traders (MER001) 2/2"], Summary(groups));
+    }
+
+    [Fact]
+    public async Task Without_merchants_lists_only_fintara_and_bank_users()
+    {
+        var page = await _service.ListAsync(_superAdmin.Id, null, null, 1, 50, Token, withoutMerchants: true);
+
+        Assert.Equal(["root", "teller"], page.Items.Select(u => u.Username).Order().ToList());
+        Assert.Equal(2, page.Total);
+    }
+
+    [Fact]
+    public void The_merchant_groups_endpoint_needs_users_view()
+    {
+        var endpoint = typeof(PermissionApp.WebApi.Controllers.UsersController).GetMethod("MerchantGroups")!;
+        var check = endpoint.CustomAttributes.Single(a => a.AttributeType == typeof(PermissionApp.WebApi.Authorization.RequirePermissionAttribute));
+
+        Assert.Equal(DashboardResources.Users, check.ConstructorArguments[0].Value);
+        Assert.Equal(PermissionAction.Read, (PermissionAction)check.ConstructorArguments[1].Value!);
+    }
 }

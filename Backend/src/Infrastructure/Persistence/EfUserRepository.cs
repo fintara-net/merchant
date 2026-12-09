@@ -67,6 +67,10 @@ public sealed class EfUserRepository : IUserRepository
             var places = placeIds.ToList();
             query = query.Where(u => _dbContext.UserBranches.Any(ub => ub.UserId == u.Id && ub.IsActive && places.Contains(ub.BranchId)));
         }
+        if (search.WithoutMerchants)
+        {
+            query = query.Where(u => u.Type != UserType.Merchant);
+        }
 
         var now = DateTime.UtcNow;
         var total = await query.CountAsync(cancellationToken);
@@ -79,6 +83,35 @@ public sealed class EfUserRepository : IUserRepository
             .ToListAsync(cancellationToken);
 
         return new UserSearchResult(items, total, activeCount);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, UserCounts>> CountMerchantUsersAsync(
+        IReadOnlyCollection<Guid>? merchantIds, IReadOnlyCollection<Guid>? placeIds, CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.Users.Where(u => u.Type == UserType.Merchant && u.OrganisationId != null);
+        if (merchantIds is not null)
+        {
+            var ids = merchantIds.ToList();
+            query = query.Where(u => ids.Contains(u.OrganisationId!.Value));
+        }
+        if (placeIds is not null)
+        {
+            var places = placeIds.ToList();
+            query = query.Where(u => _dbContext.UserBranches.Any(ub => ub.UserId == u.Id && ub.IsActive && places.Contains(ub.BranchId)));
+        }
+
+        // Active as in SearchAsync: can sign in now (not deactivated, not locked)
+        var now = DateTime.UtcNow;
+        var counts = await query
+            .GroupBy(u => u.OrganisationId!.Value)
+            .Select(g => new
+            {
+                MerchantId = g.Key,
+                Users = g.Count(),
+                Active = g.Count(u => u.Status == UserStatus.Active && (u.LockedUntil == null || u.LockedUntil <= now))
+            })
+            .ToListAsync(cancellationToken);
+        return counts.ToDictionary(c => c.MerchantId, c => new UserCounts(c.Users, c.Active));
     }
 
     public async Task<IReadOnlyList<User>> GetAllAsync(CancellationToken cancellationToken = default)

@@ -41,6 +41,8 @@ interface UsersTableProps {
   emptyAction?: ReactNode
   /** Set when a filter hides every user */
   onClearFilters?: () => void
+  /** Leave out the organisation, e.g. in a merchant's own dropdown where it's already named */
+  hideOrganisation?: boolean
 }
 
 const COLUMNS = 8
@@ -58,6 +60,7 @@ export function UsersTable({
   currentUserId,
   emptyAction,
   onClearFilters,
+  hideOrganisation = false,
 }: UsersTableProps) {
   const organisationName = useOrganisationName()
   const selectedOnPage = users.filter((u) => selected.has(u.id)).length
@@ -168,7 +171,8 @@ export function UsersTable({
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{fullName(u)}</p>
                   <p className="truncate text-xs text-muted">
-                    {u.username}, {roleLabel(u)}, {organisationName(u)}
+                    {u.username}, {roleLabel(u)}
+                    {!hideOrganisation && `, ${organisationName(u)}`}
                   </p>
                   <div className="mt-1">
                     <UserStatusBadge user={u} />
@@ -197,7 +201,7 @@ export function UsersTable({
               <Th>Username</Th>
               <Th>Contact</Th>
               <Th>Type</Th>
-              <Th>Organisation</Th>
+              {!hideOrganisation && <Th>Organisation</Th>}
               <Th>Status</Th>
               {actions && (
                 <Th className="w-14">
@@ -208,7 +212,10 @@ export function UsersTable({
           </THead>
           <TBody>
             {loading ? (
-              <SkeletonRows rows={6} columns={actions ? COLUMNS : COLUMNS - 1} />
+              <SkeletonRows
+                rows={6}
+                columns={COLUMNS - (actions ? 0 : 1) - (hideOrganisation ? 1 : 0)}
+              />
             ) : (
               users.map((u) => (
                 <tr
@@ -245,9 +252,11 @@ export function UsersTable({
                       </span>
                     )}
                   </Td>
-                  <Td className="max-w-44 truncate" title={organisationName(u)}>
-                    {organisationName(u)}
-                  </Td>
+                  {!hideOrganisation && (
+                    <Td className="max-w-44 truncate" title={organisationName(u)}>
+                      {organisationName(u)}
+                    </Td>
+                  )}
                   <Td>
                     <UserStatusBadge user={u} />
                   </Td>

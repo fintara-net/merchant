@@ -16,8 +16,12 @@ import { useOrganisationOptions } from '@/features/organisations'
 import { PERMISSIONS, requirePermission, usePermissions } from '@/features/permissions'
 import { PlaceFilter } from '@/features/organisations'
 import {
+  MerchantUserGroups,
+  merchantGroupsQueryOptions,
+  userListLayout,
   UserForm,
   UsersTable,
+  type UserActions,
   USER_TYPE_LABELS,
   USER_TYPES,
   usersQueryOptions,
@@ -133,20 +137,36 @@ function UsersPage() {
   const close = () => setDialog(null)
 
   const pageSize = search.pageSize ?? DEFAULT_PAGE_SIZE
-  const { data, isPending, isError, refetch } = useQuery(
-    usersQueryOptions({
+  // The super admin sees merchant users per merchant, below Fintara and bank users
+  const layout = userListLayout({
+    viewer: me?.userType,
+    type: search.type,
+    merchant: search.merchant,
+  })
+  const grouped = layout.others || layout.merchants
+  const { data, isPending, isError, refetch } = useQuery({
+    ...usersQueryOptions({
       type: search.type,
       merchant: search.merchant,
       branch: search.branch,
       outlet: search.outlet,
+      withoutMerchants: grouped,
       page: search.page ?? 1,
       pageSize,
     }),
-  )
+    // Wait for the session, so the super admin's first list is already without merchant users
+    enabled: !!me && (!grouped || layout.others),
+  })
+  const { data: groups } = useQuery({ ...merchantGroupsQueryOptions, enabled: layout.merchants })
   const users = data?.items ?? []
-  const total = data?.total ?? 0
   const page = data?.page ?? search.page ?? 1
-  const activeCount = data?.activeCount ?? 0
+  // Figures cover both lists when the super admin sees them grouped
+  const listed = layout.others || !grouped ? (data?.total ?? 0) : 0
+  const listedActive = layout.others || !grouped ? (data?.activeCount ?? 0) : 0
+  const inGroups = layout.merchants ? (groups ?? []).reduce((n, g) => n + g.users, 0) : 0
+  const activeInGroups = layout.merchants ? (groups ?? []).reduce((n, g) => n + g.active, 0) : 0
+  const total = listed + inGroups
+  const activeCount = listedActive + activeInGroups
   const hasFilters = !!search.type || !!search.merchant || !!search.branch || !!search.outlet
   // Branch and outlet: a merchant's own users, or Fintara's view of one merchant
   const placeFilter = (
@@ -245,6 +265,18 @@ function UsersPage() {
 
   const confirmText = dialog?.mode === 'confirm' ? CONFIRM_TEXT[dialog.action] : null
 
+  const rowActions: UserActions | undefined = hasRowActions
+    ? {
+        onEdit: canUpdate ? (user) => setDialog({ mode: 'edit', user }) : undefined,
+        onToggleLock: canLock ? (user) => ask(user.locked ? 'unlock' : 'lock', user) : undefined,
+        onToggleStatus: canDeactivate
+          ? (user) => ask(user.status === 'active' ? 'deactivate' : 'activate', user)
+          : undefined,
+        onResetPassword: canResetPassword ? (user) => ask('reset-password', user) : undefined,
+        onResetTwoFactor: canResetTwoFactor ? (user) => ask('reset-2fa', user) : undefined,
+      }
+    : undefined
+
   const clearFilters = () =>
     void navigate({
       search: (prev) => ({
@@ -261,7 +293,7 @@ function UsersPage() {
     <Page
       title="User management"
       figures={
-        data
+        data || groups
           ? [
               { label: hasFilters ? 'Users shown' : 'Users', value: total },
               { label: 'Active', value: activeCount },
@@ -341,48 +373,60 @@ function UsersPage() {
         />
       ) : (
         <>
-          <UsersTable
-            users={users}
-            loading={isPending}
-            selected={selected}
-            onSelectedChange={setSelected}
-            currentUserId={me?.id}
-            emptyAction={newUserButton}
-            onClearFilters={hasFilters ? clearFilters : undefined}
-            actions={
-              hasRowActions
-                ? {
-                    onEdit: canUpdate ? (user) => setDialog({ mode: 'edit', user }) : undefined,
-                    onToggleLock: canLock
-                      ? (user) => ask(user.locked ? 'unlock' : 'lock', user)
-                      : undefined,
-                    onToggleStatus: canDeactivate
-                      ? (user) => ask(user.status === 'active' ? 'deactivate' : 'activate', user)
-                      : undefined,
-                    onResetPassword: canResetPassword
-                      ? (user) => ask('reset-password', user)
-                      : undefined,
-                    onResetTwoFactor: canResetTwoFactor
-                      ? (user) => ask('reset-2fa', user)
-                      : undefined,
-                  }
-                : undefined
-            }
-          />
-          {total > 0 && (
-            <div className="border-t border-border px-4 py-3">
-              <Pagination
-                page={page}
-                pageSize={pageSize}
-                total={total}
-                onPageChange={(p) => void navigate({ search: (prev) => ({ ...prev, page: p }) })}
-                onPageSizeChange={(size) =>
+          {(!grouped || layout.others) && (
+            <>
+              {grouped && <SectionHeading>Fintara and bank users</SectionHeading>}
+              <UsersTable
+                users={users}
+                loading={isPending}
+                selected={selected}
+                onSelectedChange={setSelected}
+                currentUserId={me?.id}
+                emptyAction={grouped ? undefined : newUserButton}
+                onClearFilters={hasFilters ? clearFilters : undefined}
+                actions={rowActions}
+              />
+              {(data?.total ?? 0) > 0 && (
+                <div className="border-t border-border px-4 py-3">
+                  <Pagination
+                    page={page}
+                    pageSize={pageSize}
+                    total={data?.total ?? 0}
+                    onPageChange={(p) =>
+                      void navigate({ search: (prev) => ({ ...prev, page: p }) })
+                    }
+                    onPageSizeChange={(size) =>
+                      void navigate({
+                        search: (prev) => ({ ...prev, pageSize: size, page: undefined }),
+                      })
+                    }
+                  />
+                </div>
+              )}
+            </>
+          )}
+          {layout.merchants && (
+            <>
+              <SectionHeading>Merchants</SectionHeading>
+              <MerchantUserGroups
+                selected={selected}
+                onSelectedChange={setSelected}
+                currentUserId={me?.id}
+                actions={rowActions}
+                onOpenAll={(merchant) =>
                   void navigate({
-                    search: (prev) => ({ ...prev, pageSize: size, page: undefined }),
+                    search: (prev) => ({
+                      ...prev,
+                      merchant,
+                      type: undefined,
+                      branch: undefined,
+                      outlet: undefined,
+                      page: undefined,
+                    }),
                   })
                 }
               />
-            </div>
+            </>
           )}
         </>
       )}
@@ -448,5 +492,14 @@ function UsersPage() {
         })}
       />
     </Page>
+  )
+}
+
+/** A heading between the user lists when the super admin sees them grouped */
+function SectionHeading({ children }: { children: string }) {
+  return (
+    <h2 className="border-b border-border bg-surface-sunken px-4 py-2 text-xs font-semibold text-muted [&:not(:first-child)]:border-t">
+      {children}
+    </h2>
   )
 }

@@ -32,6 +32,11 @@ public sealed record DashboardRoleOption(string Code, string Name, string Descri
 /// <summary>A new role only: where the user works stays as it is.</summary>
 public sealed record ChangeUserRoleRequest(string RoleCode);
 
+/// <summary>A merchant on User Management, with its users counted (they load when it's opened).</summary>
+/// <param name="Status">"active" or "inactive".</param>
+/// <param name="Active">Users who can sign in now: active and not locked.</param>
+public sealed record MerchantUserGroup(Guid MerchantId, string Name, string Code, string Status, int Users, int Active);
+
 public sealed record DashboardUserPage(
     IReadOnlyList<DashboardUserResponse> Items,
     int Page,

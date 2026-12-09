@@ -19,4 +19,11 @@ public interface IUserRepository
     Task<bool> IsEmailTakenAsync(string email, Guid? exceptUserId = null, CancellationToken cancellationToken = default);
 
     Task<UserSearchResult> SearchAsync(UserSearch search, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Merchant users counted per merchant, for those of the given merchants (all when null) that
+    /// have any; within the given places when set (as SearchAsync).
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, UserCounts>> CountMerchantUsersAsync(
+        IReadOnlyCollection<Guid>? merchantIds, IReadOnlyCollection<Guid>? placeIds, CancellationToken cancellationToken = default);
 }

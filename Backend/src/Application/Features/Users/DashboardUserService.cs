@@ -84,14 +84,57 @@ public sealed class DashboardUserService
 
     /// <param name="branchId">Only users at this branch (its manager) and its outlets, within the caller's scope.</param>
     /// <param name="outletId">Only users at this outlet, within the caller's scope.</param>
+    /// <param name="withoutMerchants">Leave merchant users out: User Management lists them per merchant.</param>
     public async Task<DashboardUserPage> ListAsync(
         Guid callerId, string? type, Guid? merchantId, int page, int pageSize, CancellationToken cancellationToken,
-        Guid? branchId = null, Guid? outletId = null)
+        Guid? branchId = null, Guid? outletId = null, bool withoutMerchants = false)
     {
         var caller = await GetCallerAsync(callerId, cancellationToken);
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
+        var (organisationIds, placeIds) = await ReachAsync(caller, merchantId, branchId, outletId, cancellationToken);
+        var result = await _users.SearchAsync(
+            new UserSearch(UserTypeNames.Parse(type), organisationIds, page, pageSize, placeIds, withoutMerchants), cancellationToken);
+        var protectedId = await GetProtectedSuperAdminIdAsync(result.Items, cancellationToken);
+        var ids = result.Items.Select(u => u.Id).ToList();
+        var roles = await _userRoles.GetAssignedRolesAsync(ids, cancellationToken);
+        var places = await PlacesOfAsync(ids, cancellationToken);
+        var items = result.Items.Select(u => ToResponse(u, u.Id == protectedId, roles.GetValueOrDefault(u.Id), places.GetValueOrDefault(u.Id))).ToList();
+        return new DashboardUserPage(items, page, pageSize, result.Total, result.ActiveCount);
+    }
+
+    /// <summary>
+    /// Each merchant whose users the caller reaches, with how many users it has and how many can
+    /// sign in, by name. Merchants still being onboarded are left out unless they have users.
+    /// Bank users reach no merchant.
+    /// </summary>
+    public async Task<IReadOnlyList<MerchantUserGroup>> ListMerchantGroupsAsync(Guid callerId, CancellationToken cancellationToken)
+    {
+        var caller = await GetCallerAsync(callerId, cancellationToken);
+        if (caller.Type == UserType.Bank) return [];
+
+        var (organisationIds, placeIds) = await ReachAsync(caller, null, null, null, cancellationToken);
+        var counts = await _users.CountMerchantUsersAsync(organisationIds, placeIds, cancellationToken);
+        return (await _tenants.GetByTypeAsync(TenantType.Merchant, cancellationToken))
+            .Where(m => organisationIds is null || organisationIds.Contains(m.Id))
+            .Where(m => m.OnboardingStatus is null or MerchantOnboardingStatus.Active || counts.ContainsKey(m.Id))
+            .OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(m =>
+            {
+                var c = counts.GetValueOrDefault(m.Id) ?? new UserCounts(0, 0);
+                return new MerchantUserGroup(m.Id, m.Name, m.Code, m.Status == TenantStatus.Active ? "active" : "inactive", c.Users, c.Active);
+            })
+            .ToList();
+    }
+
+    /// <summary>
+    /// Whose users the caller reaches: organisations (null for all) and, for a branch or outlet
+    /// manager or a branch/outlet filter, places.
+    /// </summary>
+    private async Task<(IReadOnlyCollection<Guid>? OrganisationIds, IReadOnlyCollection<Guid>? PlaceIds)> ReachAsync(
+        User caller, Guid? merchantId, Guid? branchId, Guid? outletId, CancellationToken cancellationToken)
+    {
         // Bank users are pinned to their own bank; merchant users to their own merchant and the
         // merchants it onboarded, whatever they ask for
         IReadOnlyCollection<Guid>? organisationIds;
@@ -122,14 +165,7 @@ public sealed class DashboardUserService
         {
             placeIds = placeIds is null ? [.. filtered] : [.. placeIds.Intersect(filtered)];
         }
-
-        var result = await _users.SearchAsync(new UserSearch(UserTypeNames.Parse(type), organisationIds, page, pageSize, placeIds), cancellationToken);
-        var protectedId = await GetProtectedSuperAdminIdAsync(result.Items, cancellationToken);
-        var ids = result.Items.Select(u => u.Id).ToList();
-        var roles = await _userRoles.GetAssignedRolesAsync(ids, cancellationToken);
-        var places = await PlacesOfAsync(ids, cancellationToken);
-        var items = result.Items.Select(u => ToResponse(u, u.Id == protectedId, roles.GetValueOrDefault(u.Id), places.GetValueOrDefault(u.Id))).ToList();
-        return new DashboardUserPage(items, page, pageSize, result.Total, result.ActiveCount);
+        return (organisationIds, placeIds);
     }
 
     /// <summary>The active merchant roles the caller may give: built-in roles first, then by name.</summary>
