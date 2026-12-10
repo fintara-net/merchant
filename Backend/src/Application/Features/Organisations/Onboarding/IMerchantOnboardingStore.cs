@@ -19,9 +19,10 @@ public interface IMerchantOnboardingStore
 {
     Task<OnboardingRecords> LoadAsync(Guid merchantId, CancellationToken cancellationToken = default);
 
+    /// <param name="usedUploads">Uploads the new documents were made from; removed in the same transaction.</param>
     Task SaveShareholdersAsync(
         Guid merchantId, IReadOnlyList<MerchantShareholder> shareholders, IReadOnlyList<MerchantDocument> documents,
-        CancellationToken cancellationToken = default);
+        IReadOnlyList<MerchantUpload> usedUploads, CancellationToken cancellationToken = default);
 
     Task SaveContactsAsync(Guid merchantId, IReadOnlyList<MerchantContact> contacts, CancellationToken cancellationToken = default);
 
@@ -29,9 +30,26 @@ public interface IMerchantOnboardingStore
     /// Branches and outlets that come back with their id keep it (and any account linked to
     /// them); those left out are removed with their terminals and accounts.
     /// </summary>
-    Task SaveOutletsAsync(Guid merchantId, IReadOnlyList<BranchInput> branches, CancellationToken cancellationToken = default);
+    /// <returns>The stored cheque copies of the accounts that went with removed outlets.</returns>
+    Task<IReadOnlyList<string>> SaveOutletsAsync(Guid merchantId, IReadOnlyList<BranchInput> branches, CancellationToken cancellationToken = default);
 
-    Task SaveSettlementAccountsAsync(Guid merchantId, IReadOnlyList<SettlementAccount> accounts, CancellationToken cancellationToken = default);
+    /// <param name="usedUploads">Uploads the new cheque copies were made from; removed in the same transaction.</param>
+    Task SaveSettlementAccountsAsync(
+        Guid merchantId, IReadOnlyList<SettlementAccount> accounts, IReadOnlyList<MerchantUpload> usedUploads,
+        CancellationToken cancellationToken = default);
+
+    // ── Uploads waiting for their step to be saved ─────────────
+
+    Task AddUploadAsync(MerchantUpload upload, CancellationToken cancellationToken = default);
+
+    /// <summary>This merchant's uploads with these ids; others are left out.</summary>
+    Task<IReadOnlyList<MerchantUpload>> GetUploadsAsync(
+        Guid merchantId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
+
+    /// <summary>Uploads from before this time, oldest first (at most <paramref name="limit"/>).</summary>
+    Task<IReadOnlyList<MerchantUpload>> GetUploadsOlderThanAsync(DateTime before, int limit, CancellationToken cancellationToken = default);
+
+    Task RemoveUploadAsync(MerchantUpload upload, CancellationToken cancellationToken = default);
 
     /// <summary>The TIDs from the list that another merchant's outlets already use.</summary>
     Task<IReadOnlyList<string>> FindTerminalsUsedElsewhereAsync(

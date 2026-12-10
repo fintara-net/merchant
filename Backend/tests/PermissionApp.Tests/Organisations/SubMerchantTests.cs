@@ -47,7 +47,8 @@ public sealed class SubMerchantTests : IDisposable
         var rolePermissions = new EfRolePermissionRepository(_db);
         var permissions = new EfPermissionRepository(_db);
         _onboarding = new MerchantOnboardingService(
-            tenants, new EfMerchantOnboardingStore(_db), new NotConfiguredTransactionSource(), new EfAuditLog(_db), users, scope);
+            tenants, new EfMerchantOnboardingStore(_db), new NotConfiguredTransactionSource(), new EfAuditLog(_db), users, scope,
+            new MemoryFileStorage(), TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<MerchantOnboardingService>.Instance);
         _organisations = new OrganisationService(tenants, users, new EfAuditLog(_db), scope);
         _users = new DashboardUserService(
             users, tenants, new EfUserTenantRepository(_db), userRoles, roles,
@@ -99,12 +100,10 @@ public sealed class SubMerchantTests : IDisposable
     private static MerchantCompanyRequest Company(string code, string pan) =>
         new("Retail Shop Pvt Ltd", code, pan, "REG-2071/72", new DateOnly(2015, 4, 14), "9800000002", "shop@retail.test");
 
-    private static DocumentInput Pdf(string name) => new(name, "application/pdf", 120_000);
-
     private static ContactInput Person(string name) => new(name, "9800000020", $"{name.ToLowerInvariant()}@retail.test");
 
     private static AccountInput Account(string number = "0123456789012") =>
-        new(null, "Nabil Bank", "Retail Shop Pvt Ltd", number, "Kathmandu", Pdf("cheque.pdf"));
+        new(null, "Nabil Bank", "Retail Shop Pvt Ltd", number, "Kathmandu", OnboardingFiles.Keep);
 
     private async Task<Guid> StartAsync(User actor, string code = "MER-010", string pan = "555666777") =>
         (await _onboarding.StartAsync(actor.Id, Company(code, pan), Token)).Id;
@@ -114,12 +113,14 @@ public sealed class SubMerchantTests : IDisposable
     {
         var id = await StartAsync(actor);
         await _onboarding.SaveShareholdersAsync(actor.Id, id, new ShareholdersRequest(
-            [new ShareholderInput("Owner", 100, "9800000010", "owner@retail.test")], Pdf("registration.pdf"), Pdf("pan.pdf")), Token);
+            [new ShareholderInput("Owner", 100, "9800000010", "owner@retail.test")],
+            await _onboarding.UploadAsync(actor.Id, id, "registration"), await _onboarding.UploadAsync(actor.Id, id, "pan-vat")), Token);
         await _onboarding.SaveContactsAsync(actor.Id, id, new ContactsRequest(Person("Sita"), Person("Ram"), Person("Gita")), Token);
         await _onboarding.SaveOutletsAsync(actor.Id, id, new OutletsRequest(
             [new BranchInput(null, "Kathmandu", "01-4412345", [new OutletInput(null, "New Road", "9800000030", [])])]), Token);
         await _onboarding.SaveBusinessAsync(actor.Id, id, new BusinessRequest("private-limited", "retail"), Token);
-        await _onboarding.SaveSettlementAsync(actor.Id, id, new SettlementRequest(Account(), []), Token);
+        await _onboarding.SaveSettlementAsync(actor.Id, id,
+            new SettlementRequest(Account() with { Cheque = await _onboarding.UploadAsync(actor.Id, id, "cheque") }, []), Token);
         await _onboarding.SubmitAsync(actor.Id, id, Token);
         await _onboarding.ApproveAsync(_superAdmin.Id, id, Token);
         return id;
@@ -188,6 +189,9 @@ public sealed class SubMerchantTests : IDisposable
         await Assert.ThrowsAsync<ForbiddenAccessException>(() => _onboarding.SaveSettlementAsync(
             _distributorAdmin.Id, sub, new SettlementRequest(Account("9999999999999"), []), Token));
         await _onboarding.SaveSettlementAsync(_superAdmin.Id, sub, new SettlementRequest(Account("9999999999999"), []), Token);
+        // Nor upload a new cheque copy for them
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            _onboarding.UploadAsync(_distributorAdmin.Id, sub, "cheque", OnboardingFiles.Pdf(), Token));
 
         // Other details stay editable by the merchant that onboarded it
         var edited = await _onboarding.SaveBusinessAsync(_distributorAdmin.Id, sub, new BusinessRequest("partnership", "retail"), Token);

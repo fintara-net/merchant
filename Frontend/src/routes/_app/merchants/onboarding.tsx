@@ -19,6 +19,7 @@ import {
   OnboardingSteps,
   OutletsStep,
   outletsDefaults,
+  MerchantFilesProvider,
   previousStep,
   ReviewStep,
   SettlementStep,
@@ -243,7 +244,8 @@ function OnboardingPage() {
             {current.label}
           </h2>
           <p className="mb-5 text-sm text-muted">{current.hint}</p>
-          {body()}
+          {/* Steps 2 and 6 upload files for this merchant (it exists once step 1 is saved) */}
+          {id ? <MerchantFilesProvider merchantId={id}>{body()}</MerchantFilesProvider> : body()}
         </section>
       </div>
 

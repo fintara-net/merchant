@@ -67,6 +67,7 @@ public static class DependencyInjection
         services.AddScoped<IValidator<BrandRequest>, BrandRequestValidator>();
         services.AddScoped<OrganisationService>();
         services.AddScoped<MerchantOnboardingService>();
+        services.AddScoped<MerchantUploadSweeper>();
         services.AddScoped<DashboardUserService>();
         services.AddScoped<RoleManagementService>();
         services.AddScoped<IValidator<SaveRoleRequest>, SaveRoleRequestValidator>();

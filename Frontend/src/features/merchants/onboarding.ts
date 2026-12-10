@@ -45,39 +45,44 @@ export const MAX_BRANCHES = 50
 export const MAX_OUTLETS_PER_BRANCH = 50
 export const MAX_TERMINALS_PER_OUTLET = 10
 
-// ── Documents (details only until file storage exists) ────────
+// ── Documents ─────────────────────────────────────────────────
+// A file is uploaded as soon as it's picked (to private storage) and attached when its step is
+// saved. The server checks the real bytes; the type and size here only give quicker feedback.
 
 export const DOCUMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'] as const
 export const DOCUMENT_ACCEPT = '.pdf,.jpg,.jpeg,.png'
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
 
+/** What an upload is for, as the server names it */
+export type DocumentKind = 'registration' | 'pan-vat' | 'cheque'
+
 export const documentSchema = z.object({
   fileName: z.string(),
   contentType: z.string(),
   sizeBytes: z.number(),
+  /** Saved and in storage. False only for documents saved before files were stored. */
+  stored: z.boolean().optional(),
+  /** Just uploaded, waiting for the step to be saved: sent in the document's slot */
+  uploadId: z.string().optional(),
+  /** Where a stored file is downloaded from, e.g. "registration" or "cheque/{outletId}" */
+  path: z.string().optional(),
 })
 export type DocumentValue = z.infer<typeof documentSchema>
 
-/** A required document: present, a PDF/JPG/PNG, and no bigger than 5 MB */
+/** A required document: a new upload, or a file stored before */
 const requiredDocument = (label: string) =>
   documentSchema
     .nullable()
-    .refine((d) => d !== null, `Attach the ${label}`)
-    .refine(
-      (d) => d === null || (DOCUMENT_TYPES as readonly string[]).includes(d.contentType),
-      'Use a PDF, JPG or PNG file',
-    )
-    .refine(
-      (d) => d === null || (d.sizeBytes > 0 && d.sizeBytes <= MAX_DOCUMENT_BYTES),
-      'The file must be 5 MB or smaller',
-    )
+    .refine((d) => d !== null && (!!d.uploadId || d.stored === true), `Attach the ${label}`)
 
-/** What's kept of a chosen file: its name, type and size, not its contents */
-export const documentFromFile = (file: File): DocumentValue => ({
-  fileName: file.name,
-  contentType: file.type,
-  sizeBytes: file.size,
-})
+/** The type and size a file must have before it's uploaded; null when it's fine */
+export function documentProblem(file: File): string | null {
+  if (!(DOCUMENT_TYPES as readonly string[]).includes(file.type))
+    return 'Use a PDF, JPG or PNG file'
+  if (file.size === 0) return 'This file is empty'
+  if (file.size > MAX_DOCUMENT_BYTES) return 'The file must be 5 MB or smaller'
+  return null
+}
 
 // ── Step 1: company ───────────────────────────────────────────
 
@@ -419,14 +424,28 @@ export const outletChoices = (onboarding: MerchantOnboarding) =>
 
 // ── Saved values → form defaults ──────────────────────────────
 
+/** A saved document, with where to download it from */
+const savedDocument = (d: DocumentValue | null, path: string): DocumentValue | null =>
+  d && { ...d, path }
+
+/** Download paths, relative to /merchants/{id}/onboarding/documents/ */
+export const documentPath = {
+  registration: 'registration',
+  panVat: 'pan-vat',
+  cheque: (outletId: string | null) => (outletId ? `cheque/${outletId}` : 'cheque'),
+}
+
 export function shareholdersDefaults(o: MerchantOnboarding): ShareholdersFormInput {
   const list = o.shareholders.shareholders
   return {
     shareholders: list.length
       ? list.map((s) => ({ ...s, sharePercent: String(s.sharePercent) }))
       : [emptyShareholder()],
-    registrationCertificate: o.shareholders.registrationCertificate,
-    panVatCertificate: o.shareholders.panVatCertificate,
+    registrationCertificate: savedDocument(
+      o.shareholders.registrationCertificate,
+      documentPath.registration,
+    ),
+    panVatCertificate: savedDocument(o.shareholders.panVatCertificate, documentPath.panVat),
   }
 }
 
@@ -462,7 +481,7 @@ const accountDefaults = (a: z.infer<typeof savedAccount>): AccountFormInput => (
   accountName: a.accountName,
   accountNumber: a.accountNumber,
   bankBranch: a.bankBranch,
-  cheque: a.cheque,
+  cheque: savedDocument(a.cheque, documentPath.cheque(a.outletId)),
 })
 
 export const settlementDefaults = (o: MerchantOnboarding): SettlementFormInput => ({
@@ -477,11 +496,6 @@ export const settlementDefaults = (o: MerchantOnboarding): SettlementFormInput =
 
 const digits = (n: number) =>
   Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('')
-const sampleDocument = (fileName: string): DocumentValue => ({
-  fileName,
-  contentType: 'application/pdf',
-  sizeBytes: 240_000,
-})
 
 /** Random code, PAN and terminals so each sample merchant is unique */
 export const sampleCompany = (): CompanyFormInput => ({
@@ -509,8 +523,9 @@ export const sampleShareholders = (): ShareholdersFormInput => ({
       email: 'sita@sample.test',
     },
   ],
-  registrationCertificate: sampleDocument('company-registration.pdf'),
-  panVatCertificate: sampleDocument('pan-vat-certificate.pdf'),
+  // Files can't be made up: the step keeps whatever is already attached
+  registrationCertificate: null,
+  panVatCertificate: null,
 })
 
 export const sampleContacts = (): ContactsFormInput => ({
@@ -553,7 +568,7 @@ export const sampleSettlement = (o: MerchantOnboarding): SettlementFormInput => 
     accountName: name,
     accountNumber: `0${digits(12)}`,
     bankBranch: 'Kathmandu',
-    cheque: sampleDocument('cheque.pdf'),
+    cheque: null,
   })
   return {
     company: account(o.company.name),

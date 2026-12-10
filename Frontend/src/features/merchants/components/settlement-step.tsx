@@ -146,7 +146,12 @@ export function SettlementStep({
         saving={isSubmitting}
         readOnly={readOnly}
         onNext={onNext}
-        onFillSample={() => form.reset(sampleSettlement(onboarding), { keepDefaultValues: true })}
+        onFillSample={() => {
+          const sample = sampleSettlement(onboarding)
+          // Files can't be made up: keep the company account's cheque if one is attached
+          sample.company.cheque = form.getValues('company.cheque')
+          form.reset(sample, { keepDefaultValues: true })
+        }}
       />
     </form>
   )
@@ -215,6 +220,7 @@ function AccountFields({
         render={({ field, fieldState }) => (
           <FileField
             label="Copy of a cheque"
+            kind="cheque"
             value={field.value}
             onChange={field.onChange}
             error={fieldState.error?.message}

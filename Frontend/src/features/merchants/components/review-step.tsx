@@ -1,11 +1,14 @@
-import { CircleAlert, CircleCheck, SquarePen } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { CircleAlert, CircleCheck, Download, SquarePen } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { toast } from '@/components/ui/toast'
 import { Button } from '@/components/ui/button'
 import { FormActions } from '@/components/ui/form-actions'
+import { downloadDocument } from '../api'
 import {
   BUSINESS_NATURES,
   BUSINESS_TYPES,
   CONTACT_ROLES,
+  documentPath,
   labelOf,
   ONBOARDING_STEPS,
   outletChoices,
@@ -67,10 +70,18 @@ export function ReviewStep({
           </Row>
         ))}
         <Row label="Registration certificate">
-          <Document value={o.shareholders.registrationCertificate} />
+          <Document
+            merchantId={o.id}
+            value={o.shareholders.registrationCertificate}
+            path={documentPath.registration}
+          />
         </Row>
         <Row label="PAN/VAT certificate">
-          <Document value={o.shareholders.panVatCertificate} />
+          <Document
+            merchantId={o.id}
+            value={o.shareholders.panVatCertificate}
+            path={documentPath.panVat}
+          />
         </Row>
       </ReviewSection>
 
@@ -128,12 +139,13 @@ export function ReviewStep({
 
       <ReviewSection title="Settlement accounts" step="settlement" onEdit={onEdit}>
         {o.settlement.company ? (
-          <AccountRow label="Company account" account={o.settlement.company} />
+          <AccountRow merchantId={o.id} label="Company account" account={o.settlement.company} />
         ) : (
           <Row label="Company account">–</Row>
         )}
         {o.settlement.outletAccounts.map((a) => (
           <AccountRow
+            merchantId={o.id}
             key={a.outletId}
             label={outletName.get(a.outletId ?? '') ?? 'Outlet account'}
             account={a}
@@ -240,21 +252,61 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function Document({ value }: { value: DocumentValue | null }) {
-  return value ? (
-    <>
-      {value.fileName}
-      <span className="block text-xs text-muted">Details only, the file isn't stored yet</span>
-    </>
-  ) : (
-    '–'
+/** A saved file: its name and a download link, or a note that it must be uploaded again */
+function Document({
+  merchantId,
+  value,
+  path,
+}: {
+  merchantId: string
+  value: DocumentValue | null
+  path: string
+}) {
+  const [downloading, setDownloading] = useState(false)
+  if (!value) return '–'
+  if (!value.stored) {
+    return (
+      <>
+        {value.fileName}
+        <span className="block text-xs font-medium text-danger">
+          The file wasn’t kept. Upload it again.
+        </span>
+      </>
+    )
+  }
+  const download = async () => {
+    setDownloading(true)
+    try {
+      await downloadDocument(merchantId, path, value.fileName)
+    } catch {
+      toast.error(`Couldn't download ${value.fileName}. Try again.`)
+    } finally {
+      setDownloading(false)
+    }
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2">
+      <span className="break-all">{value.fileName}</span>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-my-1 h-7 px-2"
+        loading={downloading}
+        onClick={() => void download()}
+        aria-label={`Download ${value.fileName}`}
+      >
+        <Download /> Download
+      </Button>
+    </span>
   )
 }
 
 function AccountRow({
+  merchantId,
   label,
   account,
 }: {
+  merchantId: string
   label: string
   account: NonNullable<MerchantOnboarding['settlement']['company']>
 }) {
@@ -264,7 +316,14 @@ function AccountRow({
       <span className="block text-xs text-muted">
         {account.accountName}, {account.accountNumber}
       </span>
-      <span className="block text-xs text-muted">Cheque: {account.cheque.fileName}</span>
+      <span className="mt-0.5 block text-xs text-muted">
+        Cheque:{' '}
+        <Document
+          merchantId={merchantId}
+          value={account.cheque}
+          path={documentPath.cheque(account.outletId)}
+        />
+      </span>
     </Row>
   )
 }

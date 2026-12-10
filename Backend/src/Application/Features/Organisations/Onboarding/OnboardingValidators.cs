@@ -5,7 +5,7 @@ namespace PermissionApp.Application.Features.Organisations;
 
 // Same rules as the dashboard's onboarding forms (Frontend/src/features/merchants/onboarding.ts).
 
-internal static class OnboardingRules
+public static class OnboardingRules
 {
     public const int MaxShareholders = 20;
     public const int MaxBranches = 50;
@@ -13,18 +13,14 @@ internal static class OnboardingRules
     public const int MaxTerminalsPerOutlet = 10;
     public const long MaxDocumentBytes = 5 * 1024 * 1024;
 
-    public static readonly string[] DocumentTypes = ["application/pdf", "image/jpeg", "image/png"];
+    public const string AttachRegistration = "Attach the company registration certificate";
+    public const string AttachPanVat = "Attach the PAN/VAT certificate";
+    public const string AttachCheque = "Attach a copy of a cheque";
 
     /// <summary>Mobile or landline, e.g. 9801234567 or 01-4412345</summary>
     public const string ContactNumberPattern = @"^[0-9+][0-9 -]{5,19}$";
 
     public const string TidPattern = "^[A-Z0-9-]{1,50}$";
-
-    public static bool IsValidDocument(DocumentInput? d) =>
-        d is not null
-        && !string.IsNullOrWhiteSpace(d.FileName) && d.FileName.Length <= 255
-        && DocumentTypes.Contains(d.ContentType)
-        && d.SizeBytes is > 0 and <= MaxDocumentBytes;
 
     /// <summary>Nepal is up to 5h45 ahead of UTC, so "today" there may already be tomorrow in UTC.</summary>
     public static DateOnly NepalToday => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5.75));
@@ -70,10 +66,9 @@ public sealed class ShareholdersRequestValidator : AbstractValidator<Shareholder
             h.RuleFor(x => x.Email).NotEmpty().EmailAddress().WithMessage("Enter a valid email").MaximumLength(254);
         });
 
-        RuleFor(x => x.RegistrationCertificate).Must(OnboardingRules.IsValidDocument)
-            .WithMessage("Attach the company registration certificate (PDF, JPG or PNG, up to 5 MB)");
-        RuleFor(x => x.PanVatCertificate).Must(OnboardingRules.IsValidDocument)
-            .WithMessage("Attach the PAN/VAT certificate (PDF, JPG or PNG, up to 5 MB)");
+        // The file itself is checked when it's uploaded; the slot just has to be there
+        RuleFor(x => x.RegistrationCertificate).NotNull().WithMessage(OnboardingRules.AttachRegistration);
+        RuleFor(x => x.PanVatCertificate).NotNull().WithMessage(OnboardingRules.AttachPanVat);
     }
 }
 
@@ -165,8 +160,7 @@ public sealed class SettlementRequestValidator : AbstractValidator<SettlementReq
             RuleFor(x => x.AccountNumber).NotEmpty().WithMessage("Account number is required")
                 .Matches("^[A-Za-z0-9]{5,30}$").WithMessage("Use 5–30 letters or numbers, without spaces");
             RuleFor(x => x.BankBranch).NotEmpty().WithMessage("Bank branch is required").Length(2, 100);
-            RuleFor(x => x.Cheque).Must(OnboardingRules.IsValidDocument)
-                .WithMessage("Attach a copy of a cheque (PDF, JPG or PNG, up to 5 MB)");
+            RuleFor(x => x.Cheque).NotNull().WithMessage(OnboardingRules.AttachCheque);
         }
     }
 }

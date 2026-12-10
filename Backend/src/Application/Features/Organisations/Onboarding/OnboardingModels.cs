@@ -15,8 +15,12 @@ public sealed record MerchantCompanyRequest(
     string PhoneNumber,
     string Email);
 
-/// <summary>A file's details. The file itself isn't stored yet.</summary>
-public sealed record DocumentInput(string FileName, string ContentType, long? SizeBytes);
+/// <summary>
+/// A document slot in a step. <paramref name="UploadId"/> is a file uploaded for it (POST
+/// onboarding/files); without one the slot keeps the file saved before. Other fields the
+/// dashboard sends (name, size) are ignored: the upload is the source of truth.
+/// </summary>
+public sealed record DocumentInput(Guid? UploadId);
 
 public sealed record ShareholderInput(string Name, decimal? SharePercent, string PhoneNumber, string Email);
 
@@ -57,7 +61,18 @@ public sealed record SettlementRequest(AccountInput? Company, IReadOnlyList<Acco
 
 // ── Response: everything saved so far ─────────────────────────
 
-public sealed record DocumentDetails(string FileName, string ContentType, long SizeBytes);
+/// <param name="Stored">The file is in storage and can be downloaded. False only for documents saved
+/// before files were stored: they count as missing until a file is uploaded again.</param>
+public sealed record DocumentDetails(string FileName, string ContentType, long SizeBytes, bool Stored);
+
+/// <summary>A file just uploaded; its id goes in the step's document slot when the step is saved.</summary>
+public sealed record MerchantUploadResponse(Guid Id, string FileName, string ContentType, long SizeBytes);
+
+/// <summary>A file as it arrives in a request.</summary>
+public sealed record IncomingFile(Stream Content, long Length, string FileName);
+
+/// <summary>A stored file, opened for download.</summary>
+public sealed record StoredFile(Stream Content, string ContentType, string FileName);
 
 public sealed record MerchantCompanyDetails(
     string Name,

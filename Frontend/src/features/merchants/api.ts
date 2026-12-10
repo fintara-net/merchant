@@ -2,9 +2,12 @@ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query
 import { z } from 'zod'
 import { organisationKeys } from '@/features/organisations'
 import { api } from '@/lib/api-client'
+import { saveFile } from '@/lib/save-file'
 import {
   onboardingSchema,
   type CompanyFormValues,
+  type DocumentKind,
+  type DocumentValue,
   type MerchantOnboarding,
   type OnboardingStepKey,
 } from './onboarding'
@@ -79,3 +82,41 @@ export const useSubmitOnboarding = () =>
 /** Approves a submitted merchant, making it active so it can have users */
 export const useApproveMerchant = () =>
   useOnboardingMutation((id: string) => api.post(`/merchants/${id}/approve`, onboardingSchema))
+
+// ── Files ─────────────────────────────────────────────────────
+
+const uploadSchema = z.object({
+  id: z.string(),
+  fileName: z.string(),
+  contentType: z.string(),
+  sizeBytes: z.number(),
+})
+
+/**
+ * Uploads a picked file straight away, to private storage. It's attached when the step is
+ * saved, by sending the returned value (with its uploadId) in the document's field.
+ */
+export async function uploadDocument(
+  merchantId: string,
+  kind: DocumentKind,
+  file: File,
+): Promise<DocumentValue> {
+  const form = new FormData()
+  form.append('kind', kind)
+  form.append('file', file)
+  const uploaded = await api.post(`/merchants/${merchantId}/onboarding/files`, uploadSchema, {
+    body: form,
+  })
+  return {
+    fileName: uploaded.fileName,
+    contentType: uploaded.contentType,
+    sizeBytes: uploaded.sizeBytes,
+    uploadId: uploaded.id,
+  }
+}
+
+/** Saves a stored document to the user's computer (signed in: these are never public) */
+export async function downloadDocument(merchantId: string, path: string, fallbackName: string) {
+  const file = await api.download(`/merchants/${merchantId}/onboarding/documents/${path}`)
+  saveFile(file.blob, file.fileName ?? fallbackName)
+}

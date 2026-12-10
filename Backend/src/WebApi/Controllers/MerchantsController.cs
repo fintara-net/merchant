@@ -128,6 +128,33 @@ public sealed class MerchantsController : DashboardControllerBase
         return Ok(await _onboarding.SaveSettlementAsync(CallerId, id, request, cancellationToken));
     }
 
+    /// <summary>
+    /// A file picked in an onboarding step: form upload with "kind" (registration, pan-vat or
+    /// cheque) and "file" (PDF, JPG or PNG, up to 5 MB). Returns the upload's id, which the step
+    /// sends in that document's slot when it's saved.
+    /// </summary>
+    [HttpPost("{id:guid}/onboarding/files")]
+    [RequestSizeLimit(MaxDocumentRequestBytes)]
+    [RequirePermission(DashboardResources.Merchants, PermissionAction.Update)]
+    public async Task<IActionResult> UploadFile(Guid id, [FromForm] string? kind, IFormFile? file, CancellationToken cancellationToken)
+    {
+        await using var content = file?.OpenReadStream();
+        return Ok(await _onboarding.UploadAsync(CallerId, id, kind,
+            file is null ? null : new IncomingFile(content!, file.Length, file.FileName), cancellationToken));
+    }
+
+    /// <summary>A saved company paper or the company account's cheque copy: registration, pan-vat or cheque (signed in, never public)</summary>
+    [HttpGet("{id:guid}/onboarding/documents/{document}")]
+    [RequirePermission(DashboardResources.Merchants, PermissionAction.Read)]
+    public Task<IActionResult> Document(Guid id, string document, CancellationToken cancellationToken) =>
+        SendDocumentAsync(id, document, outletId: null, cancellationToken);
+
+    /// <summary>An outlet account's cheque copy (signed in, never public)</summary>
+    [HttpGet("{id:guid}/onboarding/documents/cheque/{outletId:guid}")]
+    [RequirePermission(DashboardResources.Merchants, PermissionAction.Read)]
+    public Task<IActionResult> OutletCheque(Guid id, Guid outletId, CancellationToken cancellationToken) =>
+        SendDocumentAsync(id, "cheque", outletId, cancellationToken);
+
     /// <summary>All steps done: the merchant waits for approval.</summary>
     [HttpPost("{id:guid}/onboarding/submit")]
     [RequirePermission(DashboardResources.Merchants, PermissionAction.Update)]
@@ -139,6 +166,16 @@ public sealed class MerchantsController : DashboardControllerBase
     [RequirePermission(DashboardResources.Merchants, PermissionAction.Update)]
     public async Task<IActionResult> Approve(Guid id, CancellationToken cancellationToken) =>
         Ok(await _onboarding.ApproveAsync(CallerId, id, cancellationToken));
+
+    /// <summary>The 5 MB file plus room for the form around it</summary>
+    private const long MaxDocumentRequestBytes = 5 * 1024 * 1024 + 64 * 1024;
+
+    private async Task<IActionResult> SendDocumentAsync(Guid id, string document, Guid? outletId, CancellationToken cancellationToken)
+    {
+        var file = await _onboarding.DownloadAsync(CallerId, id, document, outletId, cancellationToken);
+        Response.Headers.CacheControl = "private, no-store";
+        return File(file.Content, file.ContentType, file.FileName);
+    }
 
     private static MerchantCompanyRequest WithCleanCode(MerchantCompanyRequest request) =>
         request with { MerchantCode = (request.MerchantCode ?? "").Trim().ToUpperInvariant() };

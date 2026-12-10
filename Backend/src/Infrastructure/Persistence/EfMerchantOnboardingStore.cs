@@ -29,7 +29,7 @@ public sealed class EfMerchantOnboardingStore : IMerchantOnboardingStore
 
     public Task SaveShareholdersAsync(
         Guid merchantId, IReadOnlyList<MerchantShareholder> shareholders, IReadOnlyList<MerchantDocument> documents,
-        CancellationToken cancellationToken = default)
+        IReadOnlyList<MerchantUpload> usedUploads, CancellationToken cancellationToken = default)
     {
         var kinds = documents.Select(d => d.Kind).ToList();
         return ReplaceAsync(
@@ -39,6 +39,7 @@ public sealed class EfMerchantOnboardingStore : IMerchantOnboardingStore
                     await _db.MerchantShareholders.Where(s => s.TenantId == merchantId).ToListAsync(cancellationToken));
                 _db.MerchantDocuments.RemoveRange(
                     await _db.MerchantDocuments.Where(d => d.TenantId == merchantId && kinds.Contains(d.Kind)).ToListAsync(cancellationToken));
+                _db.MerchantUploads.RemoveRange(usedUploads);
             },
             () =>
             {
@@ -55,11 +56,12 @@ public sealed class EfMerchantOnboardingStore : IMerchantOnboardingStore
             () => _db.MerchantContacts.AddRange(contacts),
             cancellationToken);
 
-    public Task SaveOutletsAsync(Guid merchantId, IReadOnlyList<BranchInput> branches, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<string>> SaveOutletsAsync(Guid merchantId, IReadOnlyList<BranchInput> branches, CancellationToken cancellationToken = default)
     {
         // Built while the old rows are cleared, added once they're gone
         var newTerminals = new List<Terminal>();
-        return ReplaceAsync(
+        var droppedCheques = new List<string>();
+        await ReplaceAsync(
             async () =>
             {
                 var existing = await _db.Branches.Where(b => b.TenantId == merchantId).ToListAsync(cancellationToken);
@@ -136,20 +138,50 @@ public sealed class EfMerchantOnboardingStore : IMerchantOnboardingStore
                         ["branches"] = $"{names} has users. Move them to another branch or outlet first."
                     });
                 }
-                _db.SettlementAccounts.RemoveRange(
-                    await _db.SettlementAccounts.Where(a => a.OutletId != null && removedIds.Contains(a.OutletId.Value)).ToListAsync(cancellationToken));
+                var droppedAccounts = await _db.SettlementAccounts
+                    .Where(a => a.OutletId != null && removedIds.Contains(a.OutletId.Value)).ToListAsync(cancellationToken);
+                droppedCheques.AddRange(droppedAccounts.Select(a => a.ChequeStorageKey).OfType<string>());
+                _db.SettlementAccounts.RemoveRange(droppedAccounts);
                 _db.Branches.RemoveRange(removed);
             },
             () => _db.Terminals.AddRange(newTerminals),
             cancellationToken);
+        return droppedCheques;
     }
 
-    public Task SaveSettlementAccountsAsync(Guid merchantId, IReadOnlyList<SettlementAccount> accounts, CancellationToken cancellationToken = default) =>
+    public Task SaveSettlementAccountsAsync(
+        Guid merchantId, IReadOnlyList<SettlementAccount> accounts, IReadOnlyList<MerchantUpload> usedUploads,
+        CancellationToken cancellationToken = default) =>
         ReplaceAsync(
-            async () => _db.SettlementAccounts.RemoveRange(
-                await _db.SettlementAccounts.Where(a => a.TenantId == merchantId).ToListAsync(cancellationToken)),
+            async () =>
+            {
+                _db.SettlementAccounts.RemoveRange(
+                    await _db.SettlementAccounts.Where(a => a.TenantId == merchantId).ToListAsync(cancellationToken));
+                _db.MerchantUploads.RemoveRange(usedUploads);
+            },
             () => _db.SettlementAccounts.AddRange(accounts),
             cancellationToken);
+
+    public async Task AddUploadAsync(MerchantUpload upload, CancellationToken cancellationToken = default)
+    {
+        _db.MerchantUploads.Add(upload);
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<MerchantUpload>> GetUploadsAsync(
+        Guid merchantId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default) =>
+        ids.Count == 0
+            ? []
+            : await _db.MerchantUploads.Where(u => u.TenantId == merchantId && ids.Contains(u.Id)).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<MerchantUpload>> GetUploadsOlderThanAsync(DateTime before, int limit, CancellationToken cancellationToken = default) =>
+        await _db.MerchantUploads.Where(u => u.UploadedAt < before).OrderBy(u => u.UploadedAt).Take(limit).ToListAsync(cancellationToken);
+
+    public async Task RemoveUploadAsync(MerchantUpload upload, CancellationToken cancellationToken = default)
+    {
+        _db.MerchantUploads.Remove(upload);
+        await _db.SaveChangesAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyList<string>> FindTerminalsUsedElsewhereAsync(
         Guid merchantId, IReadOnlyCollection<string> tids, CancellationToken cancellationToken = default)

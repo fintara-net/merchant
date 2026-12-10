@@ -171,6 +171,7 @@ try
     builder.Services.AddHostedService<LogLevelRefreshService>();
     // Sends queued emails (and any other outbox work) in the background, with retries
     builder.Services.AddHostedService<PermissionApp.WebApi.Outbox.OutboxWorker>();
+    builder.Services.AddHostedService<PermissionApp.WebApi.Uploads.MerchantUploadSweeperWorker>();
 
     //default claims mapping disabled to avoid issues with claim types like "sub" being mapped to ClaimTypes.NameIdentifier
     System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.DefaultMapInboundClaims = false;

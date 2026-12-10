@@ -1,16 +1,68 @@
-import { FileText, Paperclip, Wand2 } from 'lucide-react'
-import { useId, type ReactNode } from 'react'
+import { CircleAlert, Download, FileText, LoaderCircle, Paperclip, Wand2 } from 'lucide-react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useId,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import { Button } from '@/components/ui/button'
 import { FormActions } from '@/components/ui/form-actions'
 import { Label } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { formErrorsFrom } from '@/lib/form-errors'
 import { cn } from '@/lib/utils'
-import { DOCUMENT_ACCEPT, documentFromFile, type DocumentValue } from '../onboarding'
+import { downloadDocument, uploadDocument } from '../api'
+import {
+  DOCUMENT_ACCEPT,
+  documentProblem,
+  type DocumentKind,
+  type DocumentValue,
+} from '../onboarding'
 
 // Building blocks shared by the onboarding steps.
 
 /** Sample data is for trying the flow locally; it never shows in a production build */
 const canFillSample = import.meta.env.DEV
+
+// ── Files ─────────────────────────────────────────────────────
+
+interface MerchantFiles {
+  merchantId: string
+  /** Some file is still uploading, so the step can't be saved yet */
+  uploading: boolean
+  /** Marks an upload as started; call the returned function when it ends */
+  begin: () => () => void
+}
+
+const MerchantFilesContext = createContext<MerchantFiles | null>(null)
+
+/** The merchant whose files the steps inside upload and download, and whether any is uploading */
+export function MerchantFilesProvider({
+  merchantId,
+  children,
+}: {
+  merchantId: string
+  children: ReactNode
+}) {
+  const [running, setRunning] = useState(0)
+  const begin = useCallback(() => {
+    setRunning((n) => n + 1)
+    let ended = false
+    return () => {
+      if (ended) return
+      ended = true
+      setRunning((n) => n - 1)
+    }
+  }, [])
+  const value = useMemo(
+    () => ({ merchantId, uploading: running > 0, begin }),
+    [merchantId, running, begin],
+  )
+  return <MerchantFilesContext.Provider value={value}>{children}</MerchantFilesContext.Provider>
+}
 
 interface StepFooterProps {
   /** Goes to the previous step without saving */
@@ -33,6 +85,7 @@ export function StepFooter({
   onFillSample,
   submitLabel = 'Save and continue',
 }: StepFooterProps) {
+  const uploading = useContext(MerchantFilesContext)?.uploading ?? false
   return (
     <FormActions>
       {canFillSample && onFillSample && !readOnly && (
@@ -48,8 +101,9 @@ export function StepFooter({
       {readOnly ? (
         onNext && <Button onClick={onNext}>Next</Button>
       ) : (
-        <Button type="submit" loading={saving}>
-          {submitLabel}
+        // Saving attaches the uploads, so it waits for them to finish
+        <Button type="submit" loading={saving} disabled={uploading}>
+          {uploading ? 'Uploading files…' : submitLabel}
         </Button>
       )}
     </FormActions>
@@ -125,28 +179,69 @@ const formatSize = (bytes: number) =>
     : `${Math.max(1, Math.round(bytes / 1024))} KB`
 
 /**
- * Picks a PDF, JPG or PNG. Only the file's name, type and size are saved: the file itself
- * isn't uploaded until file storage is set up, and the hint says so.
+ * Picks a PDF, JPG or PNG and uploads it straight away; the step attaches it when it's saved.
+ * A saved file can be downloaded. Needs a MerchantFilesProvider around it.
  */
 export function FileField({
   label,
+  kind,
   value,
   onChange,
   error,
   disabled = false,
 }: {
   label: string
+  kind: DocumentKind
   value: DocumentValue | null
   onChange: (value: DocumentValue | null) => void
   error?: string
   disabled?: boolean
 }) {
   const id = useId()
+  const files = useContext(MerchantFilesContext)
+  const [uploading, setUploading] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [downloading, setDownloading] = useState(false)
 
-  // A wrong type or size is reported by the step's form rules when it's saved
-  const pick = (file: File | undefined) => {
-    if (file) onChange(documentFromFile(file))
+  const pick = async (file: File | undefined) => {
+    if (!file || !files) return
+    const wrong = documentProblem(file)
+    if (wrong) {
+      setProblem(wrong)
+      return
+    }
+    setProblem(null)
+    setUploading(file.name)
+    const end = files.begin()
+    try {
+      onChange(await uploadDocument(files.merchantId, kind, file))
+    } catch (e) {
+      const failure = formErrorsFrom(e)
+      setProblem(
+        failure.fields.file ?? failure.fields.kind ?? failure.root ?? "Couldn't upload the file",
+      )
+    } finally {
+      setUploading(null)
+      end()
+    }
   }
+
+  const download = async () => {
+    if (!files || !value?.path) return
+    setDownloading(true)
+    try {
+      await downloadDocument(files.merchantId, value.path, value.fileName)
+    } catch (e) {
+      setProblem(formErrorsFrom(e).root ?? "Couldn't download the file")
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  // A document saved before files were stored: it has to be chosen again
+  const missingFile = !!value && !value.uploadId && value.stored === false
+  const canDownload = !!value && !value.uploadId && value.stored === true && !!value.path
+  const message = problem ?? error
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -154,33 +249,61 @@ export function FileField({
       <div
         className={cn(
           'flex items-center gap-3 rounded-md border border-dashed px-3 py-2.5',
-          error ? 'border-danger' : 'border-border',
+          message || missingFile ? 'border-danger' : 'border-border',
         )}
       >
-        {value ? (
+        {uploading ? (
+          <LoaderCircle className="size-5 shrink-0 animate-spin text-primary" aria-hidden />
+        ) : value && !missingFile ? (
           <FileText className="size-5 shrink-0 text-primary" aria-hidden />
+        ) : missingFile ? (
+          <CircleAlert className="size-5 shrink-0 text-danger" aria-hidden />
         ) : (
           <Paperclip className="size-5 shrink-0 text-muted" aria-hidden />
         )}
-        <span className="min-w-0 flex-1 text-sm">
-          {value ? (
+        <span className="min-w-0 flex-1 text-sm" aria-live="polite">
+          {uploading ? (
+            <>
+              <span className="block truncate font-medium" title={uploading}>
+                {uploading}
+              </span>
+              <span className="block text-xs text-muted">Uploading…</span>
+            </>
+          ) : value ? (
             <>
               <span className="block truncate font-medium" title={value.fileName}>
                 {value.fileName}
               </span>
-              <span className="block text-xs text-muted">
-                {value.sizeBytes > 0 ? formatSize(value.sizeBytes) : 'Empty file'}
+              <span className={cn('block text-xs', missingFile ? 'text-danger' : 'text-muted')}>
+                {missingFile
+                  ? 'The file wasn’t kept. Choose it again.'
+                  : value.uploadId
+                    ? `${formatSize(value.sizeBytes)}, uploaded. Saved with this step.`
+                    : formatSize(value.sizeBytes)}
               </span>
             </>
           ) : (
             <span className="text-muted">PDF, JPG or PNG, up to 5 MB</span>
           )}
         </span>
+        {canDownload && (
+          <Button
+            variant="ghost"
+            size="sm"
+            loading={downloading}
+            onClick={() => void download()}
+            aria-label={`Download ${value.fileName}`}
+          >
+            <Download /> Download
+          </Button>
+        )}
         <label
           htmlFor={id}
           className={cn(
             'inline-flex h-8 shrink-0 items-center rounded-md border border-border px-3 text-sm font-medium',
-            disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-accent',
+            disabled || uploading
+              ? 'cursor-not-allowed opacity-60'
+              : 'cursor-pointer hover:bg-accent',
           )}
         >
           {value ? 'Change' : 'Choose file'}
@@ -189,19 +312,19 @@ export function FileField({
           id={id}
           type="file"
           accept={DOCUMENT_ACCEPT}
-          disabled={disabled}
-          aria-invalid={!!error}
+          disabled={disabled || !!uploading}
+          aria-invalid={!!message || missingFile}
           className="sr-only"
           onChange={(e) => {
-            pick(e.target.files?.[0])
+            void pick(e.target.files?.[0])
             e.target.value = ''
           }}
         />
       </div>
-      {error ? (
-        <p className="text-xs font-medium text-danger">{error}</p>
+      {message ? (
+        <p className="text-xs font-medium text-danger">{message}</p>
       ) : (
-        <p className="text-xs text-muted">Only the file's name and size are saved for now.</p>
+        <p className="text-xs text-muted">PDF, JPG or PNG, up to 5 MB. Kept private.</p>
       )}
     </div>
   )

@@ -1,6 +1,7 @@
 export * from './schemas'
 export * from './onboarding'
 export {
+  downloadDocument,
   merchantsQueryOptions,
   onboardingQueryOptions,
   useApproveMerchant,
@@ -14,6 +15,7 @@ export { MerchantsTable } from './components/merchants-table'
 export { OnboardingSteps } from './components/onboarding-steps'
 export { CompanyStep } from './components/company-step'
 export { ShareholdersStep } from './components/shareholders-step'
+export { MerchantFilesProvider } from './components/onboarding-ui'
 export { ContactsStep } from './components/contacts-step'
 export { OutletsStep } from './components/outlets-step'
 export { BusinessStep } from './components/business-step'

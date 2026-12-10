@@ -26,6 +26,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<MerchantShareholder> MerchantShareholders => Set<MerchantShareholder>();
     public DbSet<MerchantContact> MerchantContacts => Set<MerchantContact>();
     public DbSet<MerchantDocument> MerchantDocuments => Set<MerchantDocument>();
+    public DbSet<MerchantUpload> MerchantUploads => Set<MerchantUpload>();
     public DbSet<Terminal> Terminals => Set<Terminal>();
     public DbSet<SettlementAccount> SettlementAccounts => Set<SettlementAccount>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();

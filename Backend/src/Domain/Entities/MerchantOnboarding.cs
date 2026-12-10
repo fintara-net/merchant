@@ -53,20 +53,21 @@ public sealed class MerchantContact : BaseEntity
 }
 
 /// <summary>
-/// A company paper. Only its name, type and size are kept for now: the file itself isn't
-/// stored until file storage is set up, so StorageKey stays empty.
+/// A company paper: its file is in private storage under <see cref="StorageKey"/>, read only
+/// through the API. Rows saved before files were stored have no key, and count as missing.
 /// </summary>
 public sealed class MerchantDocument : BaseEntity
 {
     private MerchantDocument() { }
 
-    public MerchantDocument(Guid tenantId, MerchantDocumentKind kind, string fileName, string contentType, long sizeBytes)
+    public MerchantDocument(Guid tenantId, MerchantDocumentKind kind, string fileName, string contentType, long sizeBytes, string storageKey)
     {
         TenantId = tenantId;
         Kind = kind;
         FileName = fileName;
         ContentType = contentType;
         SizeBytes = sizeBytes;
+        StorageKey = storageKey;
     }
 
     public Guid TenantId { get; private set; }
@@ -75,7 +76,7 @@ public sealed class MerchantDocument : BaseEntity
     public string ContentType { get; private set; } = null!;
     public long SizeBytes { get; private set; }
 
-    /// <summary>Where the file is stored; empty until file storage exists.</summary>
+    /// <summary>Where the file is stored; empty only on rows saved before files were stored.</summary>
     public string? StorageKey { get; private set; }
 }
 
@@ -98,7 +99,7 @@ public sealed class Terminal : BaseEntity
 
 /// <summary>
 /// A bank account settlements are paid into: the company's own (no outlet), or one for an outlet.
-/// The cheque copy is kept like other documents: details only, until file storage exists.
+/// The cheque copy's file is in private storage under <see cref="ChequeStorageKey"/>.
 /// </summary>
 public sealed class SettlementAccount : BaseEntity
 {
@@ -106,7 +107,7 @@ public sealed class SettlementAccount : BaseEntity
 
     public SettlementAccount(
         Guid tenantId, Guid? outletId, string bankName, string accountName, string accountNumber, string bankBranch,
-        string chequeFileName, string chequeContentType, long chequeSizeBytes)
+        string chequeFileName, string chequeContentType, long chequeSizeBytes, string chequeStorageKey)
     {
         TenantId = tenantId;
         OutletId = outletId;
@@ -117,6 +118,7 @@ public sealed class SettlementAccount : BaseEntity
         ChequeFileName = chequeFileName;
         ChequeContentType = chequeContentType;
         ChequeSizeBytes = chequeSizeBytes;
+        ChequeStorageKey = chequeStorageKey;
     }
 
     public Guid TenantId { get; private set; }
@@ -131,4 +133,40 @@ public sealed class SettlementAccount : BaseEntity
     public string ChequeFileName { get; private set; } = null!;
     public string ChequeContentType { get; private set; } = null!;
     public long ChequeSizeBytes { get; private set; }
+
+    /// <summary>Where the cheque copy is stored; empty only on rows saved before files were stored.</summary>
+    public string? ChequeStorageKey { get; private set; }
+}
+
+/// <summary>
+/// A file picked in an onboarding step, uploaded straight away and waiting for the step to be
+/// saved. Saving the step turns it into a document or cheque and removes this row; one that is
+/// never used is cleared away (file and row) after a day.
+/// </summary>
+public sealed class MerchantUpload : BaseEntity
+{
+    private MerchantUpload() { }
+
+    public MerchantUpload(
+        Guid tenantId, MerchantFileKind kind, string storageKey, string fileName, string contentType, long sizeBytes,
+        Guid uploadedBy, DateTime uploadedAt)
+    {
+        TenantId = tenantId;
+        Kind = kind;
+        StorageKey = storageKey;
+        FileName = fileName;
+        ContentType = contentType;
+        SizeBytes = sizeBytes;
+        UploadedBy = uploadedBy;
+        UploadedAt = uploadedAt;
+    }
+
+    public Guid TenantId { get; private set; }
+    public MerchantFileKind Kind { get; private set; }
+    public string StorageKey { get; private set; } = null!;
+    public string FileName { get; private set; } = null!;
+    public string ContentType { get; private set; } = null!;
+    public long SizeBytes { get; private set; }
+    public Guid UploadedBy { get; private set; }
+    public DateTime UploadedAt { get; private set; }
 }

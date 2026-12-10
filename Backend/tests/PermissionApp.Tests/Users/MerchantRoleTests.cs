@@ -434,7 +434,9 @@ public sealed class MerchantRoleTests : IDisposable
 
     private MerchantOnboardingService NewOnboardingService() =>
         new(new EfTenantRepository(_db), new EfMerchantOnboardingStore(_db), new NotConfiguredTransactionSource(), new EfAuditLog(_db),
-            new EfUserRepository(_db), new MerchantScope(new EfTenantRepository(_db)));
+            new EfUserRepository(_db), new MerchantScope(new EfTenantRepository(_db)),
+            new PermissionApp.Tests.Support.MemoryFileStorage(), TimeProvider.System,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<MerchantOnboardingService>.Instance);
 
     [Fact]
     public async Task Bank_users_cannot_be_given_a_merchant_role()

@@ -7,6 +7,8 @@ using PermissionApp.Application.Features.Transactions;
 using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
 using PermissionApp.Infrastructure.Persistence;
+using PermissionApp.Tests.Support;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace PermissionApp.Tests.Organisations;
 
@@ -17,6 +19,7 @@ public sealed class MerchantOnboardingTests : IDisposable
     private readonly StubTransactions _transactions = new();
     private readonly MerchantOnboardingService _service;
     private readonly Guid _actor;
+    private readonly MemoryFileStorage _files = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -36,7 +39,8 @@ public sealed class MerchantOnboardingTests : IDisposable
         var tenants = new EfTenantRepository(_db);
         _service = new MerchantOnboardingService(
             tenants, new EfMerchantOnboardingStore(_db), _transactions, new EfAuditLog(_db),
-            new EfUserRepository(_db), new MerchantScope(tenants));
+            new EfUserRepository(_db), new MerchantScope(tenants), _files, TimeProvider.System,
+            NullLogger<MerchantOnboardingService>.Instance);
     }
 
     // ── Sample input ───────────────────────────────────────────
@@ -44,11 +48,17 @@ public sealed class MerchantOnboardingTests : IDisposable
     private static MerchantCompanyRequest Company(string code = "MER-002", string pan = "987654321") =>
         new("Everest Mart Pvt Ltd", code, pan, "REG-2071/72", new DateOnly(2015, 4, 14), "9800000002", " Accounts@Everest.test ");
 
-    private static DocumentInput Pdf(string name) => new(name, "application/pdf", 120_000);
-
+    /// <summary>Shareholders keeping the saved papers (for the validator, and for saves after the first)</summary>
     private static ShareholdersRequest Shareholders(params decimal[] shares) => new(
         shares.Select((s, i) => new ShareholderInput($"Owner {i + 1}", s, "9800000010", $"owner{i}@everest.test")).ToList(),
-        Pdf("registration.pdf"), Pdf("pan.pdf"));
+        OnboardingFiles.Keep, OnboardingFiles.Keep);
+
+    /// <summary>Shareholders with both papers freshly uploaded</summary>
+    private async Task<ShareholdersRequest> ShareholdersWithFilesAsync(Guid id, params decimal[] shares) => Shareholders(shares) with
+    {
+        RegistrationCertificate = await _service.UploadAsync(_actor, id, "registration", "registration.pdf"),
+        PanVatCertificate = await _service.UploadAsync(_actor, id, "pan-vat", "pan.pdf")
+    };
 
     private static ContactInput Person(string name) => new(name, "9800000020", $"{name.ToLowerInvariant()}@everest.test");
 
@@ -60,8 +70,12 @@ public sealed class MerchantOnboardingTests : IDisposable
 
     private static OutletInput Outlet(string name, params string[] tids) => new(null, name, "9800000030", tids);
 
-    private static AccountInput Account(Guid? outletId = null) =>
-        new(outletId, "Nabil Bank", "Everest Mart Pvt Ltd", "0123456789012", "Kathmandu", Pdf("cheque.pdf"));
+    private static AccountInput Account(Guid? outletId = null, DocumentInput? cheque = null) =>
+        new(outletId, "Nabil Bank", "Everest Mart Pvt Ltd", "0123456789012", "Kathmandu", cheque ?? OnboardingFiles.Keep);
+
+    /// <summary>An account with a freshly uploaded cheque copy</summary>
+    private async Task<AccountInput> AccountWithChequeAsync(Guid id, Guid? outletId = null) =>
+        Account(outletId, await _service.UploadAsync(_actor, id, "cheque", "cheque.pdf"));
 
     private async Task<Guid> StartAsync() => (await _service.StartAsync(_actor, Company(), Token)).Id;
 
@@ -109,7 +123,7 @@ public sealed class MerchantOnboardingTests : IDisposable
     {
         var id = await StartAsync();
 
-        await _service.SaveShareholdersAsync(_actor, id, Shareholders(60, 40), Token);
+        await _service.SaveShareholdersAsync(_actor, id, await ShareholdersWithFilesAsync(id, 60, 40), Token);
         var saved = await _service.SaveShareholdersAsync(_actor, id, Shareholders(100), Token);
 
         Assert.Single(saved.Shareholders.Shareholders);
@@ -160,7 +174,7 @@ public sealed class MerchantOnboardingTests : IDisposable
         var newRoad = branch.Outlets[0];
         var thamel = branch.Outlets[1];
         await _service.SaveSettlementAsync(_actor, id,
-            new SettlementRequest(Account(), [Account(newRoad.Id), Account(thamel.Id)]), Token);
+            new SettlementRequest(await AccountWithChequeAsync(id), [await AccountWithChequeAsync(id, newRoad.Id), await AccountWithChequeAsync(id, thamel.Id)]), Token);
 
         // Rename New Road and move its TID, drop Thamel
         var second = await _service.SaveOutletsAsync(_actor, id, Outlets(
@@ -205,11 +219,11 @@ public sealed class MerchantOnboardingTests : IDisposable
         var early = await Assert.ThrowsAsync<ConflictException>(() => _service.SubmitAsync(_actor, id, Token));
         Assert.Contains("shareholders", early.Message);
 
-        await _service.SaveShareholdersAsync(_actor, id, Shareholders(100), Token);
+        await _service.SaveShareholdersAsync(_actor, id, await ShareholdersWithFilesAsync(id, 100), Token);
         await _service.SaveContactsAsync(_actor, id, Contacts(), Token);
         await _service.SaveOutletsAsync(_actor, id, Outlets(Branch("Kathmandu", Outlet("New Road"))), Token);
         await _service.SaveBusinessAsync(_actor, id, new BusinessRequest("private-limited", "retail"), Token);
-        await _service.SaveSettlementAsync(_actor, id, new SettlementRequest(Account(), []), Token);
+        await _service.SaveSettlementAsync(_actor, id, new SettlementRequest(await AccountWithChequeAsync(id), []), Token);
 
         var submitted = await _service.SubmitAsync(_actor, id, Token);
         Assert.Equal("submitted", submitted.Status);
@@ -272,7 +286,7 @@ public sealed class MerchantOnboardingTests : IDisposable
     }
 
     [Fact]
-    public void Shares_must_add_up_to_100_and_documents_are_required()
+    public void Shares_must_add_up_to_100_and_document_slots_are_required()
     {
         var validator = new ShareholdersRequestValidator();
 
@@ -280,9 +294,7 @@ public sealed class MerchantOnboardingTests : IDisposable
         Assert.Contains(validator.Validate(Shareholders(60, 30)).Errors, e => e.PropertyName == "Shareholders");
         Assert.Contains(validator.Validate(Shareholders(100) with { PanVatCertificate = null }).Errors,
             e => e.PropertyName == "PanVatCertificate");
-        Assert.Contains(validator.Validate(Shareholders(100) with { RegistrationCertificate = new("big.pdf", "application/pdf", 6_000_000) }).Errors,
-            e => e.PropertyName == "RegistrationCertificate");
-        Assert.Contains(validator.Validate(Shareholders(100) with { RegistrationCertificate = new("a.exe", "application/x-msdownload", 100) }).Errors,
+        Assert.Contains(validator.Validate(Shareholders(100) with { RegistrationCertificate = null }).Errors,
             e => e.PropertyName == "RegistrationCertificate");
     }
 

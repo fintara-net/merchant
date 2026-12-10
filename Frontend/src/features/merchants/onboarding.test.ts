@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   businessFormSchema,
   companyFormSchema,
+  documentProblem,
   contactsFormSchema,
   nepalToday,
   nextStep,
@@ -142,7 +143,11 @@ describe('shareholders', () => {
   })
 
   it('requires shares to total 100% and both certificates', () => {
-    const sample = sampleShareholders()
+    const sample = {
+      ...sampleShareholders(),
+      registrationCertificate: storedDoc,
+      panVatCertificate: uploadedDoc,
+    }
     expect(shareholdersFormSchema.safeParse(sample).success).toBe(true)
 
     const short = {
@@ -155,16 +160,28 @@ describe('shareholders', () => {
     )
   })
 
-  it('rejects a document of the wrong type or over 5 MB', () => {
-    const sample = sampleShareholders()
-    const exe = { fileName: 'a.exe', contentType: 'application/x-msdownload', sizeBytes: 100 }
-    const big = { fileName: 'big.pdf', contentType: 'application/pdf', sizeBytes: 6 * 1024 * 1024 }
-    expect(
-      shareholdersFormSchema.safeParse({ ...sample, registrationCertificate: exe }).success,
-    ).toBe(false)
-    expect(
-      shareholdersFormSchema.safeParse({ ...sample, registrationCertificate: big }).success,
-    ).toBe(false)
+  it('needs each document uploaded or stored, not just its details', () => {
+    const sample = { ...sampleShareholders(), panVatCertificate: storedDoc }
+    // Saved before files were stored: only the details, so it must be uploaded again
+    for (const registrationCertificate of [doc, { ...doc, stored: false }, null]) {
+      expect(shareholdersFormSchema.safeParse({ ...sample, registrationCertificate }).success).toBe(
+        false,
+      )
+    }
+  })
+
+  it('checks a picked file’s type and size before uploading it', () => {
+    const file = (name: string, type: string, size: number) =>
+      new File([new Uint8Array(size)], name, { type })
+    expect(documentProblem(file('reg.pdf', 'application/pdf', 1000))).toBeNull()
+    expect(documentProblem(file('scan.png', 'image/png', 1000))).toBeNull()
+    expect(documentProblem(file('a.exe', 'application/x-msdownload', 100))).toBe(
+      'Use a PDF, JPG or PNG file',
+    )
+    expect(documentProblem(file('empty.pdf', 'application/pdf', 0))).toBe('This file is empty')
+    expect(documentProblem(file('big.pdf', 'application/pdf', 5 * 1024 * 1024 + 1))).toBe(
+      'The file must be 5 MB or smaller',
+    )
   })
 })
 
@@ -193,7 +210,7 @@ describe('settlement', () => {
       accountName: 'Shop',
       accountNumber: '0123456789',
       bankBranch: 'Kathmandu',
-      cheque: { fileName: 'cheque.pdf', contentType: 'application/pdf', sizeBytes: 1000 },
+      cheque: storedDoc,
     }
     const company = { ...account, outletId: undefined }
     expect(
@@ -206,19 +223,34 @@ describe('settlement', () => {
 })
 
 describe('sample data', () => {
-  it('passes every step’s rules, so filling it in can always be saved', () => {
+  it('passes every step’s rules once the files are attached', () => {
     expect(companyFormSchema.safeParse(sampleCompany()).success).toBe(true)
-    expect(shareholdersFormSchema.safeParse(sampleShareholders()).success).toBe(true)
+    // Files can't be made up, so the sample leaves them for the user
+    expect(sampleShareholders().registrationCertificate).toBeNull()
+    expect(
+      shareholdersFormSchema.safeParse({
+        ...sampleShareholders(),
+        registrationCertificate: uploadedDoc,
+        panVatCertificate: uploadedDoc,
+      }).success,
+    ).toBe(true)
     expect(contactsFormSchema.safeParse(sampleContacts()).success).toBe(true)
     expect(outletsFormSchema.safeParse(sampleOutlets()).success).toBe(true)
     expect(businessFormSchema.safeParse(sampleBusiness()).success).toBe(true)
-    expect(settlementFormSchema.safeParse(sampleSettlement(saved)).success).toBe(true)
+    const settlement = sampleSettlement(saved)
+    settlement.company.cheque = uploadedDoc
+    for (const a of settlement.outletAccounts) a.cheque = uploadedDoc
+    expect(settlementFormSchema.safeParse(settlement).success).toBe(true)
   })
 })
 
 describe('saved onboarding → form', () => {
   it('turns saved details back into form values that pass', () => {
-    expect(shareholdersFormSchema.safeParse(shareholdersDefaults(saved)).success).toBe(true)
+    const defaults = shareholdersDefaults(saved)
+    expect(shareholdersFormSchema.safeParse(defaults).success).toBe(true)
+    // Stored files can be downloaded again
+    expect(defaults.registrationCertificate?.path).toBe('registration')
+    expect(defaults.panVatCertificate?.path).toBe('pan-vat')
     expect(outletsDefaults(saved).branches[0]?.outlets[0]?.terminals).toBe('TID-01, TID-02')
     expect(outletsFormSchema.safeParse(outletsDefaults(saved)).success).toBe(true)
     expect(outletChoices(saved)).toEqual([{ id: 'o1', label: 'New Road (Kathmandu)' }])
@@ -236,6 +268,8 @@ describe('saved onboarding → form', () => {
 })
 
 const doc = { fileName: 'file.pdf', contentType: 'application/pdf', sizeBytes: 1000 }
+const storedDoc = { ...doc, stored: true }
+const uploadedDoc = { ...doc, uploadId: 'u1' }
 const saved: MerchantOnboarding = {
   id: 'm1',
   status: 'draft',
@@ -253,8 +287,8 @@ const saved: MerchantOnboarding = {
     shareholders: [
       { name: 'Ram Thapa', sharePercent: 100, phoneNumber: '9801234567', email: 'ram@x.test' },
     ],
-    registrationCertificate: doc,
-    panVatCertificate: doc,
+    registrationCertificate: storedDoc,
+    panVatCertificate: storedDoc,
   },
   contacts: { sales: null, operations: null, finance: null },
   branches: [

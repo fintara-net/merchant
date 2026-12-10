@@ -136,6 +136,7 @@ export function ShareholdersStep({
               render={({ field, fieldState }) => (
                 <FileField
                   label="Company registration certificate"
+                  kind="registration"
                   value={field.value}
                   onChange={field.onChange}
                   error={fieldState.error?.message}
@@ -149,6 +150,7 @@ export function ShareholdersStep({
               render={({ field, fieldState }) => (
                 <FileField
                   label="PAN/VAT certificate"
+                  kind="pan-vat"
                   value={field.value}
                   onChange={field.onChange}
                   error={fieldState.error?.message}
@@ -167,7 +169,17 @@ export function ShareholdersStep({
         saving={isSubmitting}
         readOnly={readOnly}
         onNext={onNext}
-        onFillSample={() => form.reset(sampleShareholders(), { keepDefaultValues: true })}
+        onFillSample={() =>
+          form.reset(
+            {
+              ...sampleShareholders(),
+              // Files can't be made up: keep the ones already attached
+              registrationCertificate: form.getValues('registrationCertificate'),
+              panVatCertificate: form.getValues('panVatCertificate'),
+            },
+            { keepDefaultValues: true },
+          )
+        }
       />
     </form>
   )

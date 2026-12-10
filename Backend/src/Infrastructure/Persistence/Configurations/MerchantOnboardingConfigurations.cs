@@ -53,6 +53,23 @@ public sealed class MerchantDocumentConfiguration : IEntityTypeConfiguration<Mer
     }
 }
 
+public sealed class MerchantUploadConfiguration : IEntityTypeConfiguration<MerchantUpload>
+{
+    public void Configure(EntityTypeBuilder<MerchantUpload> builder)
+    {
+        builder.ToTable("MerchantUploads");
+        builder.HasKey(u => u.Id);
+        builder.Property(u => u.Kind).IsRequired().HasConversion<string>().HasMaxLength(30);
+        builder.Property(u => u.StorageKey).IsRequired().HasMaxLength(500);
+        builder.Property(u => u.FileName).IsRequired().HasMaxLength(255);
+        builder.Property(u => u.ContentType).IsRequired().HasMaxLength(100);
+        builder.HasIndex(u => u.TenantId);
+        // The sweeper looks for old ones
+        builder.HasIndex(u => u.UploadedAt);
+        builder.HasOne<Tenant>().WithMany().HasForeignKey(u => u.TenantId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public sealed class TerminalConfiguration : IEntityTypeConfiguration<Terminal>
 {
     public void Configure(EntityTypeBuilder<Terminal> builder)
@@ -78,6 +95,7 @@ public sealed class SettlementAccountConfiguration : IEntityTypeConfiguration<Se
         builder.Property(a => a.BankBranch).IsRequired().HasMaxLength(100);
         builder.Property(a => a.ChequeFileName).IsRequired().HasMaxLength(255);
         builder.Property(a => a.ChequeContentType).IsRequired().HasMaxLength(100);
+        builder.Property(a => a.ChequeStorageKey).HasMaxLength(500);
         // One company account, and at most one account per outlet
         builder.HasIndex(a => a.TenantId).IsUnique().HasFilter("\"OutletId\" IS NULL");
         builder.HasIndex(a => a.OutletId).IsUnique().HasFilter("\"OutletId\" IS NOT NULL");
