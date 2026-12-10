@@ -56,9 +56,6 @@ function ChangePasswordPage() {
       }
     >
       <AuthHeading
-        step={
-          forced && user.twoFactorRequired && !user.twoFactorEnabled ? 'Step 1 of 2' : undefined
-        }
         title={forced ? 'Choose your password' : 'Change password'}
         description={
           forced

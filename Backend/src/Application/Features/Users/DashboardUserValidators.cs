@@ -14,7 +14,8 @@ public sealed class UserDetailFieldsValidator : AbstractValidator<IUserDetailFie
         RuleFor(x => x.LastName).NotEmpty().MaximumLength(50);
         RuleFor(x => x.PhoneNumber).NotEmpty()
             .Matches(UserFieldRules.PhonePattern).WithMessage(UserFieldRules.PhoneMessage);
-        RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(254);
+        RuleFor(x => x.Email).NotEmpty().MaximumLength(254)
+            .Must(UserFieldRules.IsEmailAddress).WithMessage(UserFieldRules.EmailMessage);
         RuleFor(x => x.Status).Must(StatusValues.IsValid).WithMessage("Status must be active or inactive");
     }
 }

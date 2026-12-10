@@ -82,3 +82,24 @@ export async function regenerateRecoveryCodes(
 
 /** "JBSWY3DPEHPK3PXP" → "JBSW Y3DP EHPK 3PXP", easier to type into an app by hand */
 export const formatSecret = (secret: string) => secret.match(/.{1,4}/g)?.join(' ') ?? secret
+
+const verifiedSchema = z.object({ verifiedUntil: z.string() })
+
+/**
+ * The check before a change: a code (or a recovery code) lets this sign-in, all its tabs
+ * included, make changes for a few minutes.
+ */
+export async function verifyTwoFactor(
+  body: { code: string } | { recoveryCode: string },
+): Promise<void> {
+  await api.post('/me/2fa/verify', verifiedSchema, { body })
+}
+
+const publicConfigSchema = z.object({ twoFactorEnabled: z.boolean() })
+
+/** Server settings anyone may read; with 2FA switched off, no 2FA screens or prompts show */
+export const publicConfigQueryOptions = queryOptions({
+  queryKey: ['public-config'] as const,
+  queryFn: ({ signal }) => api.get('/config', publicConfigSchema, { signal }),
+  staleTime: Infinity,
+})

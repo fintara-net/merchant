@@ -39,6 +39,11 @@ public sealed class AuthHarness : IDisposable
     public ISecretProtector Protector { get; }
     public TwoFactorService TwoFactor { get; }
 
+    /// <summary>Change these in a test: TwoFactor:Enabled and TwoFactor:StepUpMinutes</summary>
+    public TwoFactorSettings TwoFactorSettings { get; }
+    public TwoFactorPolicy Policy { get; }
+    public StepUpCheck StepUp { get; }
+
     public AuthHarness()
     {
         _connection = new SqliteConnection("DataSource=:memory:");
@@ -59,26 +64,34 @@ public sealed class AuthHarness : IDisposable
         var userTenants = new EfUserTenantRepository(Db);
         var refreshTokens = new EfRefreshTokenRepository(Db);
         var access = new AccountAccess(new EfTenantRepository(Db), userTenants);
-        var tokens = new JwtTokenGenerator(jwt, Demo);
+        var tokens = new JwtTokenGenerator(jwt);
         var sessions = new SessionIssuer(refreshTokens, tokens, jwt);
         var recoveryCodes = new EfRecoveryCodeRepository(Db);
-        var twoFactorSettings = Options.Create(new TwoFactorSettings
+        TwoFactorSettings = new TwoFactorSettings
         {
             EncryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
             Issuer = "Fintara"
-        });
+        };
+        var twoFactorSettings = Options.Create(TwoFactorSettings);
         Protector = new AesGcmSecretProtector(twoFactorSettings);
+        Policy = new TwoFactorPolicy(twoFactorSettings, Demo);
+        StepUp = new StepUpCheck(users, refreshTokens, Policy, Clock);
 
-        Login = new LoginHandler(users, userTenants, _permissions, sessions, _hasher, tokens, access, Clock);
+        Login = new LoginHandler(users, userTenants, _permissions, sessions, _hasher, tokens, access, Policy, Clock);
         Refresh = new RefreshTokenHandler(refreshTokens, users, _permissions, tokens, access, Clock, jwt);
         Logout = new LogoutHandler(refreshTokens);
         ChangePassword = new ChangePasswordHandler(users, refreshTokens, _permissions, _hasher, tokens, access,
             new EfTransactionRunner(Db), new EfAuditLog(Db), Clock, jwt);
         TwoFactorLogin = new TwoFactorLoginHandler(tokens, users, recoveryCodes, _permissions, Protector, access, sessions,
-            new EfTransactionRunner(Db), new EfAuditLog(Db), Clock);
+            new EfTransactionRunner(Db), new EfAuditLog(Db), Policy, Clock);
         TwoFactor = new TwoFactorService(users, recoveryCodes, refreshTokens, _permissions, Protector, _hasher, access, sessions,
-            new EfTransactionRunner(Db), new EfAuditLog(Db), Clock, twoFactorSettings);
+            new EfTransactionRunner(Db), new EfAuditLog(Db), Clock, twoFactorSettings, Policy);
     }
+
+    /// <summary>The session (refresh token row) an access token belongs to</summary>
+    public static Guid SessionIdOf(LoginResult session) =>
+        Guid.Parse(new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(session.AccessToken)
+            .Claims.Single(c => c.Type == "session_id").Value);
 
     /// <summary>Signs in a user without 2FA and returns the session.</summary>
     public async Task<LoginResult> SignInAsync(string login, string password = Password)

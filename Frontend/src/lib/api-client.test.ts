@@ -7,6 +7,8 @@ import {
   NetworkError,
   refreshSession,
   setSession,
+  setStepUpHandler,
+  TWO_FACTOR_REQUIRED,
 } from './api-client'
 
 const json = (status: number, body?: unknown) =>
@@ -33,7 +35,10 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  setStepUpHandler(null)
+})
 
 describe('api client session handling', () => {
   it('sends the access token with requests', async () => {
@@ -100,5 +105,103 @@ describe('api client session handling', () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
 
     await expect(api.post('/auth/login', null, { body: {} })).rejects.toBeInstanceOf(NetworkError)
+  })
+})
+
+describe('a change that needs a recent 2FA check', () => {
+  const needsCode = (enrolled = true) =>
+    json(403, {
+      message: 'Enter a code from your authenticator app to continue.',
+      code: TWO_FACTOR_REQUIRED,
+      enrolled,
+    })
+  const ok = z.object({ ok: z.boolean() })
+
+  beforeEach(() => setSession(tokens('token-1')))
+
+  it('asks for a code, then sends the change again', async () => {
+    const handler = vi.fn().mockResolvedValue(true)
+    setStepUpHandler(handler)
+    fetchMock.mockResolvedValueOnce(needsCode()).mockResolvedValueOnce(json(200, { ok: true }))
+
+    await expect(api.post('/brands', ok, { body: { name: 'Apple' } })).resolves.toEqual({
+      ok: true,
+    })
+
+    expect(handler).toHaveBeenCalledWith({ enrolled: true })
+    expect(fetchMock.mock.calls.map(path)).toEqual(['/api/v1/brands', '/api/v1/brands'])
+    expect((fetchMock.mock.calls[1]![1] as RequestInit).body).toBe('{"name":"Apple"}')
+  })
+
+  it('tells the prompt when 2FA still has to be set up', async () => {
+    const handler = vi.fn().mockResolvedValue(true)
+    setStepUpHandler(handler)
+    fetchMock.mockResolvedValueOnce(needsCode(false)).mockResolvedValueOnce(json(200, { ok: true }))
+
+    await api.post('/brands', ok)
+
+    expect(handler).toHaveBeenCalledWith({ enrolled: false })
+  })
+
+  it('sends the change again with the token from setting up 2FA', async () => {
+    setStepUpHandler(async () => {
+      setSession(tokens('token-after-setup'))
+      return true
+    })
+    fetchMock.mockResolvedValueOnce(needsCode(false)).mockResolvedValueOnce(json(200, { ok: true }))
+
+    await api.post('/brands', ok)
+
+    expect(authHeader(fetchMock.mock.calls[1]!)).toBe('Bearer token-after-setup')
+  })
+
+  it('several changes at once share one prompt', async () => {
+    let finish: (verified: boolean) => void = () => undefined
+    const handler = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)))
+    setStepUpHandler(handler)
+    fetchMock
+      .mockResolvedValueOnce(needsCode())
+      .mockResolvedValueOnce(needsCode())
+      // A body can be read once: each retry gets its own response
+      .mockImplementation(() => Promise.resolve(json(200, { ok: true })))
+
+    const both = Promise.all([api.post('/brands', ok), api.put('/brands/1', ok)])
+    await vi.waitFor(() => expect(handler).toHaveBeenCalled())
+    finish(true)
+
+    await expect(both).resolves.toHaveLength(2)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancelling the prompt fails the change with the server message', async () => {
+    setStepUpHandler(() => Promise.resolve(false))
+    fetchMock.mockResolvedValueOnce(needsCode())
+
+    const error = await api.post('/brands', ok).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).status).toBe(403)
+    expect((error as ApiError).message).toBe(
+      'Enter a code from your authenticator app to continue.',
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks only once: a second refusal is returned as an error', async () => {
+    const handler = vi.fn().mockResolvedValue(true)
+    setStepUpHandler(handler)
+    fetchMock.mockResolvedValueOnce(needsCode()).mockResolvedValueOnce(needsCode())
+
+    await expect(api.post('/brands', ok)).rejects.toBeInstanceOf(ApiError)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves other refusals alone', async () => {
+    const handler = vi.fn()
+    setStepUpHandler(handler)
+    fetchMock.mockResolvedValueOnce(json(403, { message: 'You do not have permission.' }))
+
+    await expect(api.post('/brands', ok)).rejects.toMatchObject({ status: 403 })
+    expect(handler).not.toHaveBeenCalled()
   })
 })

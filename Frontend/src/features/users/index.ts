@@ -7,6 +7,7 @@ export {
   useUpdateUser,
   useChangeUserRole,
   useResetPassword,
+  useResendCredentials,
   useResetTwoFactor,
   useUserCommand,
   type UserCommand,

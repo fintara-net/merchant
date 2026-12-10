@@ -143,6 +143,41 @@ async function toApiError(res: Response) {
 
 const isAuthPath = (path: string) => path.startsWith('/auth/')
 
+/*
+ * Step-up: the server answers a change (POST, PUT, PATCH, DELETE) with 403 TWO_FACTOR_REQUIRED
+ * when the user hasn't proved 2FA in the last few minutes. The dashboard registers a handler that
+ * asks for a code (or sets 2FA up first); the change is then sent again, once.
+ */
+export const TWO_FACTOR_REQUIRED = 'TWO_FACTOR_REQUIRED'
+
+/** Resolves true once the user has verified (or set up) 2FA, false if they cancelled */
+export type StepUpHandler = (request: { enrolled: boolean }) => Promise<boolean>
+
+let stepUpHandler: StepUpHandler | null = null
+let stepUpInFlight: Promise<boolean> | null = null
+
+export function setStepUpHandler(handler: StepUpHandler | null) {
+  stepUpHandler = handler
+}
+
+/** The 403 body when it asks for 2FA, otherwise null */
+async function stepUpRequest(res: Response): Promise<{ enrolled: boolean } | null> {
+  if (res.status !== 403) return null
+  const body = (await res
+    .clone()
+    .json()
+    .catch(() => undefined)) as { code?: unknown; enrolled?: unknown } | undefined
+  return body?.code === TWO_FACTOR_REQUIRED ? { enrolled: body.enrolled !== false } : null
+}
+
+/** One prompt at a time: changes sent together wait for the same answer */
+function askForStepUp(handler: StepUpHandler, request: { enrolled: boolean }) {
+  stepUpInFlight ??= handler(request).finally(() => {
+    stepUpInFlight = null
+  })
+  return stepUpInFlight
+}
+
 /** Sends with a fresh access token, refreshing once on a 401; throws ApiError when not ok */
 async function authorisedResponse(
   method: string,
@@ -160,6 +195,14 @@ async function authorisedResponse(
   if (res.status === 401 && !isAuthPath(path) && accessToken !== null) {
     await refreshSession().catch(() => undefined)
     if (accessToken !== null) res = await send(method, path, opts)
+  }
+
+  // A change needs a recent 2FA check: ask, then send it again once (with the current token)
+  if (stepUpHandler && !isAuthPath(path)) {
+    const stepUp = await stepUpRequest(res)
+    if (stepUp && (await askForStepUp(stepUpHandler, stepUp))) {
+      res = await send(method, path, opts)
+    }
   }
 
   if (!res.ok) throw await toApiError(res)

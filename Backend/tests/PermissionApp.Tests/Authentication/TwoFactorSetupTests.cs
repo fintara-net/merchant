@@ -42,38 +42,32 @@ public sealed class TwoFactorSetupTests : IDisposable
     }
 
     [Fact]
-    public async Task Without_2FA_the_session_is_limited_to_setting_it_up()
+    public async Task Without_2FA_the_session_is_not_limited_to_setting_it_up()
     {
         await _h.AddSuperAdminAsync();
 
         var session = await _h.SignInAsync("admin");
 
-        Assert.True(HasClaim(session.AccessToken, AuthClaims.TwoFactorSetupRequired));
+        // The old forced-setup claim is gone: 2FA is optional, changes ask for it (StepUpTests)
+        Assert.False(HasClaim(session.AccessToken, "mfa_setup"));
     }
 
     [Fact]
-    public async Task A_demo_account_signs_in_without_setting_up_2FA()
+    public async Task Demo_accounts_are_the_listed_usernames()
     {
         var demo = await _h.AddSuperAdminAsync("demo-merchant", "demo@fintara.test");
         var other = await _h.AddSuperAdminAsync("someone", "someone@fintara.test");
 
-        var demoSession = await _h.SignInAsync("demo-merchant");
-        var otherSession = await _h.SignInAsync("someone");
-
-        Assert.False(HasClaim(demoSession.AccessToken, AuthClaims.TwoFactorSetupRequired));
-        Assert.True(HasClaim(otherSession.AccessToken, AuthClaims.TwoFactorSetupRequired));
         Assert.True(_h.Demo.IsDemo(demo));
-        Assert.False(_h.Demo.RequiresTwoFactor(demo));
-        Assert.True(_h.Demo.RequiresTwoFactor(other));
+        Assert.False(_h.Demo.IsDemo(other));
     }
 
     [Fact]
-    public async Task With_no_demo_accounts_set_everyone_needs_2FA()
+    public async Task With_no_demo_accounts_set_nobody_is_one()
     {
         var user = await _h.AddSuperAdminAsync("demo-merchant", "demo@fintara.test");
         var none = new DemoAccounts(Microsoft.Extensions.Options.Options.Create(new DemoAccountSettings()));
 
-        Assert.True(none.RequiresTwoFactor(user));
         Assert.False(none.IsDemo(user));
     }
 
@@ -128,7 +122,8 @@ public sealed class TwoFactorSetupTests : IDisposable
 
         Assert.True((await Reload(user)).TwoFactorEnabled);
         Assert.Equal(RecoveryCodes.Count, result.RecoveryCodes.Count);
-        Assert.False(HasClaim(result.Session.AccessToken, AuthClaims.TwoFactorSetupRequired));
+        // Setting it up counts as this sign-in's 2FA check
+        Assert.Equal(StepUpOutcome.Allowed, await _h.StepUp.CheckAsync(user.Id, AuthHarness.SessionIdOf(result.Session), Ct));
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             _h.Refresh.Handle(new RefreshTokenRequest(otherDevice.RefreshToken), Ct));

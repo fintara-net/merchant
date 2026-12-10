@@ -1,4 +1,7 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using PermissionApp.Application.Features.Users.Credentials;
+using PermissionApp.Tests.Support;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Me;
 using PermissionApp.Application.Logging;
@@ -13,6 +16,7 @@ public sealed class MeQueryTests : IDisposable
     private readonly AuthHarness _h = new();
     private readonly FixedGrants _grants = new();
     private readonly MeQueryHandler _handler;
+    private readonly FakeEmailSender _email = new();
 
     public MeQueryTests()
     {
@@ -26,10 +30,38 @@ public sealed class MeQueryTests : IDisposable
             new EfBranchRepository(db),
             _grants,
             new NoLogging(),
-            _h.Demo);
+            _h.Demo,
+            _h.Policy,
+            new CredentialsEmailAvailability(_email, Options.Create(new CredentialsEmailSettings { LoginUrl = "https://x.test/login" })));
     }
 
     public void Dispose() => _h.Dispose();
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Me_says_whether_2fa_is_switched_on(bool enabled)
+    {
+        var user = await _h.AddSuperAdminAsync();
+        _h.TwoFactorSettings.Enabled = enabled;
+
+        var me = await _handler.Handle(new GetMeQuery(user.Id, null), TestContext.Current.CancellationToken);
+
+        Assert.Equal(enabled, me!.TwoFactorAvailable);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Me_says_whether_credentials_can_be_emailed(bool configured)
+    {
+        var user = await _h.AddSuperAdminAsync();
+        _email.IsConfigured = configured;
+
+        var me = await _handler.Handle(new GetMeQuery(user.Id, null), TestContext.Current.CancellationToken);
+
+        Assert.Equal(configured, me!.CredentialEmailAvailable);
+    }
 
     [Fact]
     public async Task Super_admin_gets_every_dashboard_permission_and_no_organisation()

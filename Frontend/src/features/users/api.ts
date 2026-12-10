@@ -88,15 +88,27 @@ export const usersQueryOptions = (query: UsersQuery) =>
 
 const createdUserSchema = z.object({
   user: managedUserSchema,
-  /** Shown once to the admin; the backend keeps only its hash */
-  temporaryPassword: z.string(),
+  /** Shown once to the admin; the backend keeps only its hash. Null when it was emailed */
+  temporaryPassword: z.string().nullable(),
 })
+export type CreatedUser = z.infer<typeof createdUserSchema>
+
+const resetUserSchema = z.object({ user: managedUserSchema, temporaryPassword: z.string() })
 
 /** New temporary password for an existing user; they are signed out everywhere */
 export function useResetPassword() {
   const invalidate = useInvalidateUsers()
   return useMutation({
-    mutationFn: (id: string) => api.post(`/users/${id}/reset-password`, createdUserSchema),
+    mutationFn: (id: string) => api.post(`/users/${id}/reset-password`, resetUserSchema),
+    onSuccess: invalidate,
+  })
+}
+
+/** Emails a fresh temporary password (after the first email failed); the old one stops working */
+export function useResendCredentials() {
+  const invalidate = useInvalidateUsers()
+  return useMutation({
+    mutationFn: (id: string) => api.post(`/users/${id}/resend-credentials`, managedUserSchema),
     onSuccess: invalidate,
   })
 }
@@ -139,6 +151,7 @@ export function useCreateUser() {
           bankId: values.bankId || null,
           merchantId: values.merchantId || null,
           roleCode: values.roleCode || null,
+          emailCredentials: values.emailCredentials,
         },
       }),
     onSuccess: invalidate,

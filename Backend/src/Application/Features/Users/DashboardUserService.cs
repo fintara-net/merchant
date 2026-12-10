@@ -1,6 +1,8 @@
 using PermissionApp.Application.Features.Organisations.Places;
 using Microsoft.AspNetCore.Identity;
 using PermissionApp.Application.Common;
+using PermissionApp.Application.Common.Outbox;
+using PermissionApp.Application.Features.Users.Credentials;
 using PermissionApp.Application.Features.Authentication;
 using PermissionApp.Application.Features.Authentication.TwoFactor;
 using PermissionApp.Application.Features.Authorization;
@@ -43,6 +45,8 @@ public sealed class DashboardUserService
     private readonly TimeProvider _time;
     private readonly MerchantScope _scope;
     private readonly OrgScopeService _places;
+    private readonly IOutbox _outbox;
+    private readonly CredentialsEmailAvailability _credentialsEmail;
 
     public DashboardUserService(
         IUserRepository users,
@@ -61,9 +65,13 @@ public sealed class DashboardUserService
         IAuditLog audit,
         TimeProvider time,
         MerchantScope scope,
-        OrgScopeService places)
+        OrgScopeService places,
+        IOutbox outbox,
+        CredentialsEmailAvailability credentialsEmail)
     {
         _places = places;
+        _outbox = outbox;
+        _credentialsEmail = credentialsEmail;
         _users = users;
         _tenants = tenants;
         _userTenants = userTenants;
@@ -248,21 +256,36 @@ public sealed class DashboardUserService
         var username = request.Username.Trim();
         await CheckUniqueAsync(username, email, exceptId: null, cancellationToken);
 
-        var temporaryPassword = TemporaryPassword.Generate();
+        if (request.EmailCredentials && !_credentialsEmail.IsAvailable)
+        {
+            throw new FieldErrorsException("emailCredentials", EmailNotSetUpMessage);
+        }
+
+        // Emailed: the worker makes the password when it sends, so it's never returned or stored.
+        // Until then the account has a random password nobody knows.
+        var temporaryPassword = request.EmailCredentials ? null : TemporaryPassword.Generate();
 
         var user = await _transaction.RunAsync(async () =>
         {
             var user = new User(username, email, "pending", request.FirstName.Trim(), request.LastName.Trim(),
                 request.PhoneNumber, type!.Value, organisation.Id, request.MiddleName?.Trim());
-            user.SetTemporaryPassword(_passwordHasher.HashPassword(user, temporaryPassword));
+            user.SetTemporaryPassword(_passwordHasher.HashPassword(user, temporaryPassword ?? TemporaryPassword.Generate()));
+            if (request.EmailCredentials)
+            {
+                user.AwaitCredentialEmail();
+            }
             user.SetActive(request.Status == StatusValues.Active);
             await _users.AddAsync(user, cancellationToken);
             await _userTenants.AddAsync(new UserTenant(user.Id, organisation.Id, isDefault: true, isActive: true), cancellationToken);
             await _userRoles.AddAsync(new UserRole(user.Id, organisation.Id, role.Id), cancellationToken);
             if (placeId is not null) await _places.SetPlaceAsync(user.Id, organisation.Id, placeId, cancellationToken);
+            if (request.EmailCredentials)
+            {
+                await _outbox.EnqueueAsync(CredentialsEmailHandler.Kind, user.Id, cancellationToken);
+            }
 
             await _audit.WriteAsync(callerId, "user.created", "User", user.Id,
-                new { user.Username, user.Email, Type = UserTypeNames.Of(user.Type), OrganisationId = organisation.Id, Role = role.Code, PlaceId = placeId, request.Status }, cancellationToken);
+                new { user.Username, user.Email, Type = UserTypeNames.Of(user.Type), OrganisationId = organisation.Id, Role = role.Code, PlaceId = placeId, request.Status, request.EmailCredentials }, cancellationToken);
             return user;
         }, cancellationToken);
 
@@ -374,6 +397,41 @@ public sealed class DashboardUserService
     /// For a lost phone: removes the user's authenticator and recovery codes and signs them
     /// out everywhere. They set up a new authenticator at their next sign-in.
     /// </summary>
+    public const string EmailNotSetUpMessage = "Email isn't set up on this server, so the password can't be emailed.";
+
+    /// <summary>
+    /// Emails the user a fresh temporary password (made when the email is sent; the old one stops
+    /// working then). For a user whose credentials email failed, or who lost it.
+    /// </summary>
+    public async Task<DashboardUserResponse> ResendCredentialsAsync(Guid callerId, Guid id, CancellationToken cancellationToken)
+    {
+        var (caller, user) = await GetManagedUserAsync(callerId, id, PermissionAction.ResetPassword, cancellationToken);
+        RefuseOwnAccount(caller, user, "You can't resend your own sign-in details.");
+        if (await _superAdminGuard.IsProtectedSuperAdminAsync(user.Id, cancellationToken))
+        {
+            throw new ForbiddenAccessException("The main super admin's password can't be reset here.");
+        }
+        if (!_credentialsEmail.IsAvailable)
+        {
+            throw new ConflictException(EmailNotSetUpMessage);
+        }
+        if (user.CredentialDelivery == CredentialDelivery.Pending)
+        {
+            throw new ConflictException("An email with their sign-in details is already on its way.");
+        }
+
+        await _transaction.RunAsync(async () =>
+        {
+            user.AwaitCredentialEmail();
+            await _users.UpdateAsync(user, cancellationToken);
+            await _outbox.EnqueueAsync(CredentialsEmailHandler.Kind, user.Id, cancellationToken);
+            await _audit.WriteAsync(callerId, "user.credentials_resent", "User", user.Id, new { user.Username }, cancellationToken);
+            return true;
+        }, cancellationToken);
+
+        return await RespondAsync(user, isProtected: false, cancellationToken);
+    }
+
     public async Task<DashboardUserResponse> ResetTwoFactorAsync(Guid callerId, Guid id, CancellationToken cancellationToken)
     {
         var (caller, user) = await GetManagedUserAsync(callerId, id, PermissionAction.ResetTwoFactor, cancellationToken);
@@ -655,5 +713,6 @@ public sealed class DashboardUserService
         place?.BranchId,
         place?.BranchName,
         place?.OutletId,
-        place?.OutletName);
+        place?.OutletName,
+        CredentialDeliveryNames.Of(user.CredentialDelivery));
 }

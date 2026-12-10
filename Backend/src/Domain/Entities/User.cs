@@ -167,6 +167,24 @@ public sealed class User: BaseEntity
         MustChangePassword = true;
     }
 
+    /// <summary>Whether this user's temporary password was emailed, and how that went</summary>
+    public CredentialDelivery CredentialDelivery { get; private set; }
+
+    /// <summary>A credentials email is queued: the worker sets the password when it sends</summary>
+    public void AwaitCredentialEmail() => CredentialDelivery = CredentialDelivery.Pending;
+
+    /// <summary>The mail server accepted the credentials email</summary>
+    public void CredentialsDelivered()
+    {
+        if (CredentialDelivery == CredentialDelivery.Pending) CredentialDelivery = CredentialDelivery.Delivered;
+    }
+
+    /// <summary>Every attempt to email the credentials failed</summary>
+    public void CredentialsNotDelivered()
+    {
+        if (CredentialDelivery == CredentialDelivery.Pending) CredentialDelivery = CredentialDelivery.NotDelivered;
+    }
+
     /// <summary>A password the user chose themselves.</summary>
     public void ChangePassword(string passwordHash)
     {
@@ -258,6 +276,9 @@ public sealed class User: BaseEntity
             FailedLoginAttempts = 0;
         }
     }
+
+    /// <summary>A right 2FA code after some wrong ones: the count towards a lockout starts again.</summary>
+    public void ResetFailedAttempts() => FailedLoginAttempts = 0;
 
     public void RecordSuccessfulLogin(DateTime utcNow)
     {

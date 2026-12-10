@@ -1,8 +1,9 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, useRouter } from '@tanstack/react-router'
 import { ChevronDown, KeyRound, LogOut, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { logout, sessionQueryOptions } from '@/features/auth/api'
+import { publicConfigQueryOptions } from '@/features/auth/two-factor'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { USER_TYPE_LABELS } from '@/features/users/schemas'
@@ -12,6 +13,8 @@ import { cn } from '@/lib/utils'
 
 export function UserMenu() {
   const { data: user } = useSuspenseQuery(sessionQueryOptions)
+  // Loaded by the app layout; with 2FA switched off there's nothing to manage
+  const twoFactorOn = useQuery(publicConfigQueryOptions).data?.twoFactorEnabled ?? false
   const [open, setOpen] = useState(false)
 
   // Sign-out asks for confirmation first
@@ -50,7 +53,11 @@ export function UserMenu() {
         className="flex items-center gap-2.5 rounded-md p-1 text-left transition-colors hover:bg-accent"
       >
         {user.isDemo && (
-          <Badge tone="brand" className="hidden sm:inline-flex" title="Signs in without two-factor">
+          <Badge
+            tone="brand"
+            className="hidden sm:inline-flex"
+            title="Makes changes without two-factor"
+          >
             Demo account
           </Badge>
         )}
@@ -88,7 +95,7 @@ export function UserMenu() {
             </p>
             {user.isDemo && (
               <p className="mt-1 text-xs font-semibold text-primary">
-                Demo account: signs in without two-factor
+                Demo account: no two-factor needed
               </p>
             )}
           </div>
@@ -100,14 +107,16 @@ export function UserMenu() {
           >
             <KeyRound className="size-4" /> Change password
           </Link>
-          <Link
-            to="/two-factor"
-            role="menuitem"
-            onClick={() => setOpen(false)}
-            className="flex w-full items-center gap-2 rounded-sm px-3 py-2 text-sm transition-colors hover:bg-accent"
-          >
-            <ShieldCheck className="size-4" /> Two-factor authentication
-          </Link>
+          {twoFactorOn && (
+            <Link
+              to="/two-factor"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex w-full items-center gap-2 rounded-sm px-3 py-2 text-sm transition-colors hover:bg-accent"
+            >
+              <ShieldCheck className="size-4" /> Two-factor authentication
+            </Link>
+          )}
           <button
             type="button"
             role="menuitem"

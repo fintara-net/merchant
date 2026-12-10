@@ -43,4 +43,26 @@ public sealed class EfRefreshTokenRepository : IRefreshTokenRepository
     {
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task<RefreshToken?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await _dbContext.RefreshTokens.FirstOrDefaultAsync(rt => rt.Id == id, cancellationToken);
+
+    public Task<bool> IsFamilyActiveAsync(Guid familyId, DateTime utcNow, CancellationToken cancellationToken = default) =>
+        _dbContext.RefreshTokens.AnyAsync(rt => rt.FamilyId == familyId && rt.RevokedAt == null && rt.ExpiresAt > utcNow, cancellationToken);
+
+    public async Task MarkFamilyTwoFactorVerifiedAsync(Guid familyId, DateTime utcAt, CancellationToken cancellationToken = default)
+    {
+        // A sign-in refreshed every 15 minutes for days has many tokens: one update for all
+        await _dbContext.RefreshTokens
+            .Where(rt => rt.FamilyId == familyId)
+            .ExecuteUpdateAsync(set => set.SetProperty(rt => rt.TwoFactorVerifiedAt, utcAt), cancellationToken);
+
+        // ...which bypasses the copies this context already holds: bring them up to date
+        foreach (var entry in _dbContext.ChangeTracker.Entries<RefreshToken>().Where(e => e.Entity.FamilyId == familyId))
+        {
+            var property = entry.Property(rt => rt.TwoFactorVerifiedAt);
+            property.CurrentValue = utcAt;
+            property.OriginalValue = utcAt;
+        }
+    }
 }

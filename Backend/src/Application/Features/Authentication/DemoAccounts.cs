@@ -40,8 +40,8 @@ public sealed class DemoMerchantSettings
 }
 
 /// <summary>
-/// Which accounts are demo accounts. A demo account isn't made to set up two-factor sign-in
-/// (it still can), so it signs in with a password alone; the dashboard labels it.
+/// Which accounts are demo accounts. A demo account makes changes without a 2FA check (it can
+/// still set 2FA up); the dashboard labels it.
 /// </summary>
 public sealed class DemoAccounts(IOptions<DemoAccountSettings> options)
 {
@@ -63,7 +63,4 @@ public sealed class DemoAccounts(IOptions<DemoAccountSettings> options)
         && string.Equals(merchantCode, options.Value.Merchant.Code.Trim(), StringComparison.OrdinalIgnoreCase)
             ? options.Value.Merchant.Address
             : null;
-
-    /// <summary>Everyone must set up two-factor sign-in, except demo accounts</summary>
-    public bool RequiresTwoFactor(User user) => !IsDemo(user);
 }

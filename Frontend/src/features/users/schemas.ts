@@ -22,6 +22,15 @@ export const CREATABLE_USER_TYPES: readonly UserType[] = ['bank', 'merchant']
 
 export const USER_STATUSES = ['active', 'inactive'] as const
 
+/** not-emailed: the password was shown once (or the user predates emailing) */
+export const CREDENTIAL_DELIVERIES = [
+  'not-emailed',
+  'pending',
+  'delivered',
+  'not-delivered',
+] as const
+export type CredentialDelivery = (typeof CREDENTIAL_DELIVERIES)[number]
+
 export const managedUserSchema = z.object({
   id: z.string(),
   username: z.string(),
@@ -44,6 +53,8 @@ export const managedUserSchema = z.object({
   isProtected: z.boolean(),
   /** Has set up an authenticator app */
   twoFactorEnabled: z.boolean(),
+  /** Whether the sign-in details were emailed, and whether that worked */
+  credentialDelivery: z.enum(CREDENTIAL_DELIVERIES).catch('not-emailed').default('not-emailed'),
   /**
    * What the user may do, e.g. "merchant-viewer". Defaults to null because the frontend and
    * backend deploy separately, so this page must still load on a backend without roles.
@@ -86,6 +97,8 @@ export const userFormSchema = z
     branchId: z.string().default(''),
     /** An outlet manager's outlet; '' when none */
     outletId: z.string().default(''),
+    /** New users only: email the sign-in details instead of showing the password once */
+    emailCredentials: z.boolean().default(false),
   })
   .refine((v) => v.userType !== 'bank' || v.bankId !== '', {
     path: ['bankId'],

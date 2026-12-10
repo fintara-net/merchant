@@ -18,6 +18,8 @@ using PermissionApp.Application.Features.Roles;
 using PermissionApp.Application.Features.Organisations;
 using PermissionApp.Application.Features.Transactions;
 using PermissionApp.Application.Features.Users;
+using PermissionApp.Application.Features.Users.Credentials;
+using PermissionApp.Application.Common.Outbox;
 using PermissionApp.Application.Logging;
 using PermissionApp.Domain.Entities;
 
@@ -48,6 +50,9 @@ public static class DependencyInjection
         services.AddScoped<IValidator<ConfirmTwoFactorBody>, ConfirmTwoFactorBodyValidator>();
         services.AddScoped<IValidator<RegenerateRecoveryCodesBody>, RegenerateRecoveryCodesBodyValidator>();
         services.AddScoped<TwoFactorService>();
+        services.AddSingleton<TwoFactorPolicy>();
+        services.AddScoped<IStepUpCheck, StepUpCheck>();
+        services.AddScoped<IValidator<VerifyTwoFactorBody>, VerifyTwoFactorBodyValidator>();
 
         // Dashboard features
         services.AddScoped<MerchantScope>();
@@ -94,6 +99,13 @@ public static class DependencyInjection
         services.Configure<TwoFactorSettings>(configuration.GetSection(TwoFactorSettings.SectionName));
         services.Configure<DemoAccountSettings>(configuration.GetSection(DemoAccountSettings.SectionName));
         services.AddSingleton<DemoAccounts>();
+
+        // Work done after a change is saved (outbox), and the credentials email it sends
+        services.Configure<OutboxSettings>(configuration.GetSection(OutboxSettings.SectionName));
+        services.AddScoped<OutboxProcessor>();
+        services.AddScoped<IOutboxHandler, CredentialsEmailHandler>();
+        services.Configure<CredentialsEmailSettings>(configuration.GetSection(CredentialsEmailSettings.SectionName));
+        services.AddScoped<CredentialsEmailAvailability>();
         services.AddScoped<DemoMerchantSeeder>();
         services.AddScoped<DemoOrganisationSeeder>();
 

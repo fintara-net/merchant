@@ -2,6 +2,7 @@ using PermissionApp.Application.Features.Authorization;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
 using PermissionApp.Application.Features.Users;
+using PermissionApp.Application.Features.Authentication.TwoFactor;
 using PermissionApp.Domain.Entities;
 
 namespace PermissionApp.Application.Features.Authentication;
@@ -22,6 +23,7 @@ public sealed class LoginHandler : IRequestHandler<LoginRequest, LoginOutcome>
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
     private readonly AccountAccess _accountAccess;
+    private readonly TwoFactorPolicy _twoFactor;
     private readonly TimeProvider _timeProvider;
 
     public LoginHandler(
@@ -32,6 +34,7 @@ public sealed class LoginHandler : IRequestHandler<LoginRequest, LoginOutcome>
         IPasswordHasher<User> passwordHasher,
         IJwtTokenGenerator jwtTokenGenerator,
         AccountAccess accountAccess,
+        TwoFactorPolicy twoFactor,
         TimeProvider timeProvider)
     {
         _userRepository = userRepository;
@@ -41,6 +44,7 @@ public sealed class LoginHandler : IRequestHandler<LoginRequest, LoginOutcome>
         _passwordHasher = passwordHasher;
         _jwtTokenGenerator = jwtTokenGenerator;
         _accountAccess = accountAccess;
+        _twoFactor = twoFactor;
         _timeProvider = timeProvider;
     }
 
@@ -83,7 +87,8 @@ public sealed class LoginHandler : IRequestHandler<LoginRequest, LoginOutcome>
             throw new UnauthorizedAccessException(InvalidCredentialsMessage);
         }
 
-        if (user.TwoFactorEnabled)
+        // Only users who set up 2FA, and only while it's switched on (TwoFactor:Enabled)
+        if (_twoFactor.AsksCodeAtSignIn(user))
         {
             // The failed-attempt count is left alone: it only resets after the code too,
             // so knowing the password doesn't buy unlimited guesses at the code.

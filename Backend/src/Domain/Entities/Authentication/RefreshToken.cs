@@ -12,9 +12,26 @@ public sealed class RefreshToken
     public DateTime? RevokedAt { get; private set; }
     public DateTime CreatedAt { get; private set; }
 
-    public RefreshToken(Guid userId, string tokenHash, DateTime expiresAt, Guid? tenantId = null)
+    /// <summary>
+    /// The sign-in this token belongs to: the first token's id, kept by every token it is
+    /// refreshed into. Browser tabs of one sign-in share it.
+    /// </summary>
+    public Guid FamilyId { get; private set; }
+
+    /// <summary>
+    /// When the user last proved 2FA in this sign-in (the code at sign-in, setting it up, or a
+    /// check before a change). Changes are allowed for a few minutes after it.
+    /// </summary>
+    public DateTime? TwoFactorVerifiedAt { get; private set; }
+
+    /// <summary>For EF Core when loading</summary>
+    private RefreshToken() { }
+
+    /// <param name="familyId">The sign-in it continues (when refreshing); a new sign-in when null.</param>
+    public RefreshToken(Guid userId, string tokenHash, DateTime expiresAt, Guid? tenantId = null, Guid? familyId = null)
     {
         Id = Guid.NewGuid();
+        FamilyId = familyId ?? Id;
 
         if(userId == Guid.Empty)
         {
@@ -37,6 +54,9 @@ public sealed class RefreshToken
 
         CreatedAt = DateTime.UtcNow;
     }
+
+    /// <summary>The user proved 2FA at this time (or carries over the time from the token it replaces).</summary>
+    public void MarkTwoFactorVerified(DateTime? utcAt) => TwoFactorVerifiedAt = utcAt;
 
     public void Revoke()
     {

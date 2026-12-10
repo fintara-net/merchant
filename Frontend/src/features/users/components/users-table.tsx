@@ -4,6 +4,7 @@ import {
   KeyRound,
   Lock,
   LockOpen,
+  MailWarning,
   SearchX,
   ShieldOff,
   SquarePen,
@@ -18,7 +19,7 @@ import { EmptyState, Table, TBody, Td, Th, THead } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 import { useOrganisationName } from '../organisation'
 import { fullName, USER_TYPE_LABELS, type ManagedUser } from '../schemas'
-import { UserStatusBadge } from './user-status-badge'
+import { CredentialDeliveryBadge, UserStatusBadge } from './user-status-badge'
 
 /** Each action is left out when the signed-in user's role doesn't allow it */
 export interface UserActions {
@@ -27,6 +28,8 @@ export interface UserActions {
   onToggleStatus?: (user: ManagedUser) => void
   onResetPassword?: (user: ManagedUser) => void
   onResetTwoFactor?: (user: ManagedUser) => void
+  /** Emails a fresh password when the first email failed */
+  onResendCredentials?: (user: ManagedUser) => void
 }
 
 interface UsersTableProps {
@@ -98,7 +101,7 @@ export function UsersTable({
       <EmptyState
         icon={<Users />}
         title="No users yet"
-        description="Add the people who need the dashboard. Each gets a temporary password and sets up two-factor sign-in the first time."
+        description="Add the people who need the dashboard. Each gets a temporary password and chooses their own the first time they sign in."
         action={emptyAction}
       />
     )
@@ -107,10 +110,26 @@ export function UsersTable({
   // The main super admin can't be locked, deactivated or reset here (2FA is reset on the server)
   const menuItems = (u: ManagedUser): RowMenuItem[] => {
     if (!actions) return []
-    const { onEdit, onResetPassword, onResetTwoFactor, onToggleLock, onToggleStatus } = actions
+    const {
+      onEdit,
+      onResetPassword,
+      onResetTwoFactor,
+      onResendCredentials,
+      onToggleLock,
+      onToggleStatus,
+    } = actions
     const items: RowMenuItem[] = []
     if (onEdit) items.push({ label: 'Edit details', icon: SquarePen, onSelect: () => onEdit(u) })
     if (u.isProtected || u.id === currentUserId) return items
+
+    if (onResendCredentials && u.credentialDelivery === 'not-delivered') {
+      items.push({
+        label: 'Resend credentials',
+        icon: MailWarning,
+        onSelect: () => onResendCredentials(u),
+        separated: items.length > 0,
+      })
+    }
 
     if (onResetPassword) {
       items.push({
@@ -174,8 +193,9 @@ export function UsersTable({
                     {u.username}, {roleLabel(u)}
                     {!hideOrganisation && `, ${organisationName(u)}`}
                   </p>
-                  <div className="mt-1">
+                  <div className="mt-1 flex flex-wrap gap-1">
                     <UserStatusBadge user={u} />
+                    <CredentialDeliveryBadge user={u} />
                   </div>
                 </div>
                 {rowMenu(u)}
@@ -258,7 +278,10 @@ export function UsersTable({
                     </Td>
                   )}
                   <Td>
-                    <UserStatusBadge user={u} />
+                    <div className="flex flex-wrap gap-1">
+                      <UserStatusBadge user={u} />
+                      <CredentialDeliveryBadge user={u} />
+                    </div>
                   </Td>
                   {actions && <Td className="py-1.5 text-right">{rowMenu(u)}</Td>}
                 </tr>

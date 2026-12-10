@@ -17,6 +17,8 @@ namespace PermissionApp.WebApi.Controllers;
 [ApiController]
 [Route("api/v1/[controller]")]
 [EnableRateLimiting(RateLimitPolicies.Auth)]
+// Signing in, refreshing and signing out come before any 2FA check
+[StepUpExempt]
 public sealed class AuthController : ControllerBase
 {
     private readonly IMediator _mediator;

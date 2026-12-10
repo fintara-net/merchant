@@ -24,7 +24,26 @@ public sealed record DashboardUserResponse(
     Guid? BranchId = null,
     string? BranchName = null,
     Guid? OutletId = null,
-    string? OutletName = null);
+    string? OutletName = null,
+    /// <summary>Whether the temporary password was emailed: not-emailed, pending, delivered or not-delivered.</summary>
+    string CredentialDelivery = CredentialDeliveryNames.NotEmailed);
+
+/// <summary>How <see cref="Domain.Enums.CredentialDelivery"/> is written in the API.</summary>
+public static class CredentialDeliveryNames
+{
+    public const string NotEmailed = "not-emailed";
+    public const string Pending = "pending";
+    public const string Delivered = "delivered";
+    public const string NotDelivered = "not-delivered";
+
+    public static string Of(Domain.Enums.CredentialDelivery delivery) => delivery switch
+    {
+        Domain.Enums.CredentialDelivery.Pending => Pending,
+        Domain.Enums.CredentialDelivery.Delivered => Delivered,
+        Domain.Enums.CredentialDelivery.NotDelivered => NotDelivered,
+        _ => NotEmailed
+    };
+}
 
 /// <summary>A role that can be chosen for a merchant user.</summary>
 public sealed record DashboardRoleOption(string Code, string Name, string Description);
@@ -59,6 +78,7 @@ public interface IUserDetailFields
 /// <param name="UserType">"bank" or "merchant". There are no new super admins.</param>
 /// <param name="MerchantId">The merchant a merchant user joins. A Merchant Admin can only use their own.</param>
 /// <param name="RoleCode">The role of a merchant user.</param>
+/// <param name="EmailCredentials">Email the temporary password to the user instead of showing it to the creator.</param>
 public sealed record CreateDashboardUserRequest(
     string Username,
     string FirstName,
@@ -72,7 +92,8 @@ public sealed record CreateDashboardUserRequest(
     Guid? MerchantId = null,
     string? RoleCode = null,
     Guid? BranchId = null,
-    Guid? OutletId = null) : IUserDetailFields;
+    Guid? OutletId = null,
+    bool EmailCredentials = false) : IUserDetailFields;
 
 /// <param name="BranchId">Where a merchant user works: a branch, or the outlet's branch. Neither: the whole merchant.</param>
 /// <param name="OutletId">An outlet of that branch, when they work at one outlet.</param>
@@ -87,5 +108,8 @@ public sealed record UpdateDashboardUserRequest(
     Guid? BranchId = null,
     Guid? OutletId = null) : IUserDetailFields;
 
-/// <param name="TemporaryPassword">Shown once so the admin can pass it on.</param>
-public sealed record CreatedDashboardUserResponse(DashboardUserResponse User, string TemporaryPassword);
+/// <param name="TemporaryPassword">
+/// Shown once so the admin can pass it on. Null when it is emailed to the user instead: then
+/// nobody but the user ever sees it.
+/// </param>
+public sealed record CreatedDashboardUserResponse(DashboardUserResponse User, string? TemporaryPassword);

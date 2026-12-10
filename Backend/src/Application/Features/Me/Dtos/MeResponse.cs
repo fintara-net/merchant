@@ -16,10 +16,12 @@ public sealed record MeResponse(
     bool MustChangePassword,
     /// <summary>False until the user has set up an authenticator app.</summary>
     bool TwoFactorEnabled,
-    /// <summary>True for everyone except demo accounts, who may sign in with a password alone.</summary>
-    bool TwoFactorRequired,
+    /// <summary>2FA is switched on for this server (TwoFactor:Enabled): show its pages and prompts.</summary>
+    bool TwoFactorAvailable,
     /// <summary>A demo account (settings "Demo:Usernames"): the dashboard labels it.</summary>
-    bool IsDemo
+    bool IsDemo,
+    /// <summary>"Email credentials to user" can be used: email is set up on this server.</summary>
+    bool CredentialEmailAvailable
 );
 
 /// <summary>

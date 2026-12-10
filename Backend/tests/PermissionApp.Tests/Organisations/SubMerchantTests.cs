@@ -1,3 +1,6 @@
+using PermissionApp.Tests.Support;
+using PermissionApp.Application.Features.Users.Credentials;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -50,7 +53,9 @@ public sealed class SubMerchantTests : IDisposable
             users, tenants, new EfUserTenantRepository(_db), userRoles, roles,
             new EfRefreshTokenRepository(_db), new EfRecoveryCodeRepository(_db), new SuperAdminGuard(roles, userRoles),
             new EffectivePermissionsResolver(userRoles, rolePermissions, permissions, roles, new EfUserRepository(_db)), rolePermissions, permissions,
-            new PasswordHasher<User>(), new EfTransactionRunner(_db), new EfAuditLog(_db), TimeProvider.System, scope, new OrgScopeService(new EfOrgPlaceStore(_db)));
+            new PasswordHasher<User>(), new EfTransactionRunner(_db), new EfAuditLog(_db), TimeProvider.System, scope, new OrgScopeService(new EfOrgPlaceStore(_db)),
+            new EfOutbox(_db, TimeProvider.System),
+            new CredentialsEmailAvailability(new FakeEmailSender { IsConfigured = false }, Options.Create(new CredentialsEmailSettings())));
 
         var catalogue = PermissionCatalogue.Areas
             .ToDictionary(a => a.Code, a => new Permission(a.Code, a.Name, a.Name, null, isSystemPermission: true, isActive: true));

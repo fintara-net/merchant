@@ -28,6 +28,7 @@ import {
   usersSearchSchema,
   useChangeUserRole,
   useCreateUser,
+  useResendCredentials,
   useResetPassword,
   useResetTwoFactor,
   useUpdateUser,
@@ -44,7 +45,14 @@ export const Route = createFileRoute('/_app/users/')({
   component: UsersPage,
 })
 
-type ConfirmAction = 'lock' | 'unlock' | 'deactivate' | 'activate' | 'reset-password' | 'reset-2fa'
+type ConfirmAction =
+  | 'lock'
+  | 'unlock'
+  | 'deactivate'
+  | 'activate'
+  | 'reset-password'
+  | 'resend-credentials'
+  | 'reset-2fa'
 
 type DialogState =
   | { mode: 'add' }
@@ -87,10 +95,17 @@ const CONFIRM_TEXT: Record<
     label: 'Reset password',
     tone: 'danger',
   },
+  'resend-credentials': {
+    title: 'Resend credentials?',
+    description: (u) =>
+      `${u} will be emailed a new temporary password. Any password sent before stops working.`,
+    label: 'Resend',
+    tone: 'primary',
+  },
   'reset-2fa': {
     title: 'Reset two-factor sign-in?',
     description: (u) =>
-      `Do this if ${u} lost their phone. They'll be signed out, their authenticator app and recovery codes will stop working, and they'll set up a new authenticator the next time they sign in.`,
+      `Do this if ${u} lost their phone. They'll be signed out, their authenticator app and recovery codes will stop working, and they can set up a new authenticator afterwards.`,
     label: 'Reset two-factor',
     tone: 'danger',
   },
@@ -104,6 +119,7 @@ const DONE_TEXT: Record<ConfirmAction, (u: string) => string | null> = {
   activate: (u) => `${u} activated`,
   // The temporary-password box is the confirmation
   'reset-password': () => null,
+  'resend-credentials': (u) => `Sending new credentials to ${u}`,
   'reset-2fa': (u) => `Two-factor sign-in reset for ${u}`,
 }
 
@@ -186,6 +202,7 @@ function UsersPage() {
   const userCommand = useUserCommand()
   const resetPassword = useResetPassword()
   const resetTwoFactor = useResetTwoFactor()
+  const resendCredentials = useResendCredentials()
 
   const merchantFilter = search.merchant
     ? merchants.find((m) => m.id === search.merchant)
@@ -213,11 +230,16 @@ function UsersPage() {
         toast.success(`${editing.username} updated`)
       } else {
         const created = await createUser.mutateAsync(values)
-        setNewLogin({
-          username: created.user.username,
-          password: created.temporaryPassword,
-          reset: false,
-        })
+        if (created.temporaryPassword === null) {
+          // Emailed: the password is never shown here
+          toast.success(`Credentials emailed to ${created.user.email}`)
+        } else {
+          setNewLogin({
+            username: created.user.username,
+            password: created.temporaryPassword,
+            reset: false,
+          })
+        }
       }
       close()
     } catch (error) {
@@ -244,6 +266,8 @@ function UsersPage() {
           password: result.temporaryPassword,
           reset: true,
         })
+      } else if (action === 'resend-credentials') {
+        await resendCredentials.mutateAsync(user.id)
       } else {
         await resetTwoFactor.mutateAsync(user.id)
       }
@@ -274,6 +298,10 @@ function UsersPage() {
           : undefined,
         onResetPassword: canResetPassword ? (user) => ask('reset-password', user) : undefined,
         onResetTwoFactor: canResetTwoFactor ? (user) => ask('reset-2fa', user) : undefined,
+        // A fresh password, so the same permission as resetting one
+        onResendCredentials: canResetPassword
+          ? (user) => ask('resend-credentials', user)
+          : undefined,
       }
     : undefined
 
@@ -439,7 +467,7 @@ function UsersPage() {
         description={
           editing
             ? editing.username
-            : 'They get a temporary password and set up two-factor sign-in the first time.'
+            : 'They get a temporary password and choose their own the first time they sign in.'
         }
         className="max-w-xl"
       >
@@ -450,6 +478,7 @@ function UsersPage() {
           presetMerchantId={search.merchant}
           isOwnAccount={editing?.id === me?.id}
           canChangeStatus={!editing || canDeactivate}
+          credentialEmailAvailable={me?.credentialEmailAvailable ?? false}
           defaultValues={
             editing
               ? {

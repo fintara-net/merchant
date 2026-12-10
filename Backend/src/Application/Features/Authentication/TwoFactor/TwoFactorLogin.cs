@@ -46,6 +46,7 @@ public sealed class TwoFactorLoginHandler : IRequestHandler<TwoFactorLoginReques
     private readonly SessionIssuer _sessions;
     private readonly ITransactionRunner _transaction;
     private readonly IAuditLog _audit;
+    private readonly TwoFactorPolicy _policy;
     private readonly TimeProvider _time;
 
     public TwoFactorLoginHandler(
@@ -58,8 +59,10 @@ public sealed class TwoFactorLoginHandler : IRequestHandler<TwoFactorLoginReques
         SessionIssuer sessions,
         ITransactionRunner transaction,
         IAuditLog audit,
+        TwoFactorPolicy policy,
         TimeProvider time)
     {
+        _policy = policy;
         _jwt = jwt;
         _users = users;
         _recoveryCodes = recoveryCodes;
@@ -79,8 +82,8 @@ public sealed class TwoFactorLoginHandler : IRequestHandler<TwoFactorLoginReques
             ?? throw new UnauthorizedAccessException(TicketExpiredMessage);
 
         var user = await _users.GetByIdAsync(ticket.UserId, cancellationToken);
-        // 2FA reset by an admin since the password step: start again
-        if (user is null || !user.TwoFactorEnabled)
+        // 2FA reset by an admin, or switched off, since the password step: start again
+        if (user is null || !_policy.AsksCodeAtSignIn(user))
         {
             throw new UnauthorizedAccessException(TicketExpiredMessage);
         }
@@ -142,7 +145,8 @@ public sealed class TwoFactorLoginHandler : IRequestHandler<TwoFactorLoginReques
                     new { user.Username, recoveryCodesLeft = left }, cancellationToken);
             }
 
-            return await _sessions.IssueAsync(user, ticket.TenantId, roleCodes, now, cancellationToken);
+            // The code counts as the first 2FA check of this sign-in
+            return await _sessions.IssueAsync(user, ticket.TenantId, roleCodes, now, cancellationToken, twoFactorVerified: true);
         }, cancellationToken);
     }
 }

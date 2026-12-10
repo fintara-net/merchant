@@ -103,6 +103,15 @@ public sealed class UsersController : DashboardControllerBase
     public async Task<IActionResult> ResetPassword(Guid id, CancellationToken cancellationToken) =>
         Ok(await _users.ResetPasswordAsync(CallerId, id, cancellationToken));
 
+    /// <summary>
+    /// Emails the user a fresh temporary password (their credentials email failed, or was lost).
+    /// The password is never returned.
+    /// </summary>
+    [HttpPost("{id:guid}/resend-credentials")]
+    [RequirePermission(DashboardResources.Users, PermissionAction.ResetPassword)]
+    public async Task<IActionResult> ResendCredentials(Guid id, CancellationToken cancellationToken) =>
+        Ok(await _users.ResendCredentialsAsync(CallerId, id, cancellationToken));
+
     /// <summary>Removes the user's authenticator (lost phone) and signs them out everywhere.</summary>
     [HttpPost("{id:guid}/reset-2fa")]
     [RequirePermission(DashboardResources.Users, PermissionAction.ResetTwoFactor)]

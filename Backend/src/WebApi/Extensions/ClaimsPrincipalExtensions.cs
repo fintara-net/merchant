@@ -15,6 +15,10 @@ public static class ClaimsPrincipalExtensions
         return userId;
     }
 
+    /// <summary>The refresh token (sign-in) this access token was issued with</summary>
+    public static Guid? GetSessionId(this ClaimsPrincipal claimsPrincipal) =>
+        Guid.TryParse(claimsPrincipal.FindFirst("session_id")?.Value, out var sessionId) ? sessionId : null;
+
     public static Guid? GetTenantId(this ClaimsPrincipal claimsPrincipal)
     {
         var tenantIdClaim = claimsPrincipal.FindFirst("tenant_id");

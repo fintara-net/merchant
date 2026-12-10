@@ -3,6 +3,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using PermissionApp.Application.Common;
+using PermissionApp.Application.Common.Outbox;
+using PermissionApp.Infrastructure.Email;
 using PermissionApp.Application.Features.Authentication;
 using PermissionApp.Application.Features.Authentication.TwoFactor;
 using PermissionApp.Application.Features.Transactions;
@@ -60,6 +62,11 @@ public static class DependencyInjection
 
         services.AddScoped<ITransactionRunner, EfTransactionRunner>();
         services.AddScoped<IAuditLog, EfAuditLog>();
+
+        services.AddScoped<EfOutbox>();
+        services.AddScoped<IOutbox>(sp => sp.GetRequiredService<EfOutbox>());
+        services.AddScoped<IOutboxStore>(sp => sp.GetRequiredService<EfOutbox>());
+        services.AddEmail(configuration);
 
         // Transactions are read from the txn schema with a separate read-only login and raw SQL,
         // never through EF Core. Without the setting, the list stays empty.

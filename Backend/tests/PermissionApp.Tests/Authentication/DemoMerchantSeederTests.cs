@@ -117,7 +117,6 @@ public sealed class DemoMerchantSeederTests : IDisposable
         var user = await _h.Db.Users.SingleAsync(Ct);
 
         Assert.True(demo.IsDemo(user));
-        Assert.False(demo.RequiresTwoFactor(user));
         Assert.Equal(PasswordVerificationResult.Success,
             new PasswordHasher<User>().VerifyHashedPassword(user, user.PasswordHash, DemoPassword));
     }

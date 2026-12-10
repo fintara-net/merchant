@@ -66,6 +66,13 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .HasConversion<string>()
             .HasMaxLength(20);
 
+        builder.Property(u => u.CredentialDelivery)
+            .IsRequired()
+            .HasConversion<string>()
+            .HasMaxLength(20)
+            .HasDefaultValue(PermissionApp.Domain.Enums.CredentialDelivery.NotEmailed)
+            .HasSentinel(PermissionApp.Domain.Enums.CredentialDelivery.NotEmailed);
+
         builder.Property(u => u.FailedLoginAttempts)
             .HasDefaultValue(0);
 

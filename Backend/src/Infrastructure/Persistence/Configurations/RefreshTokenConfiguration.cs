@@ -31,6 +31,10 @@ public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refresh
 
         builder.HasIndex(rt => rt.TokenHash);
 
+        // The 2FA check is per sign-in: all its tokens are found and marked together
+
+        builder.HasIndex(rt => rt.FamilyId);
+
         builder.Property(rt => rt.ExpiresAt)
             .IsRequired();
 

@@ -25,6 +25,7 @@ const user = (username: string, extra: Partial<ManagedUser> = {}): ManagedUser =
   locked: false,
   isProtected: false,
   twoFactorEnabled: false,
+  credentialDelivery: 'not-emailed',
   roleCode: 'merchant-viewer',
   roleName: 'Viewer',
   branchId: null,

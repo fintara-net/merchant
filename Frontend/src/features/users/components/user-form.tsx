@@ -35,6 +35,8 @@ interface UserFormProps {
   isOwnAccount?: boolean
   /** False when the signed-in user's role can't activate or deactivate users */
   canChangeStatus?: boolean
+  /** Email is set up on the server, so new users' details can be emailed */
+  credentialEmailAvailable?: boolean
   submitLabel: string
   /** Saves; resolves to errors from the server (e.g. duplicates) when it fails */
   onSubmit: (values: UserFormValues) => Promise<FormErrors | void>
@@ -61,6 +63,7 @@ export function UserForm({
   presetMerchantId,
   isOwnAccount = false,
   canChangeStatus = true,
+  credentialEmailAvailable = false,
   submitLabel,
   onSubmit,
   onCancel,
@@ -399,6 +402,34 @@ export function UserForm({
           </div>
         )}
       />
+
+      {!isEdit && (
+        <Controller
+          control={form.control}
+          name="emailCredentials"
+          render={({ field }) => (
+            <div className="flex items-center justify-between gap-4 rounded-md border border-border p-4">
+              <div>
+                <Label htmlFor="user-email-credentials">Email credentials to user</Label>
+                <p className="mt-0.5 text-xs text-muted">
+                  {credentialEmailAvailable
+                    ? "We'll email the username and a temporary password. You won't see the password."
+                    : "Email isn't set up on this server, so you'll see the password once instead."}
+                </p>
+                {errors.emailCredentials && (
+                  <p className="mt-1 text-xs text-danger">{errors.emailCredentials.message}</p>
+                )}
+              </div>
+              <Switch
+                id="user-email-credentials"
+                disabled={!credentialEmailAvailable}
+                checked={credentialEmailAvailable && (field.value ?? false)}
+                onCheckedChange={field.onChange}
+              />
+            </div>
+          )}
+        />
+      )}
 
       <FormError message={errors.root?.message} />
 

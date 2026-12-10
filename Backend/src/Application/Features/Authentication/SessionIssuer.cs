@@ -17,8 +17,10 @@ public sealed class SessionIssuer
         _jwtSettings = jwtOptions.Value;
     }
 
+    /// <param name="twoFactorVerified">The user has just proved 2FA (code at sign-in, or setting it up): changes are allowed for a while.</param>
     public async Task<LoginResult> IssueAsync(
-        User user, Guid? tenantId, IReadOnlyList<string> roleCodes, DateTime utcNow, CancellationToken cancellationToken)
+        User user, Guid? tenantId, IReadOnlyList<string> roleCodes, DateTime utcNow, CancellationToken cancellationToken,
+        bool twoFactorVerified = false)
     {
         var rawRefreshToken = RefreshTokens.Generate();
         var refreshToken = new RefreshToken(
@@ -26,6 +28,10 @@ public sealed class SessionIssuer
             RefreshTokens.Hash(rawRefreshToken),
             utcNow.AddDays(_jwtSettings.RefreshTokenExpirationDays),
             tenantId);
+        if (twoFactorVerified)
+        {
+            refreshToken.MarkTwoFactorVerified(utcNow);
+        }
         await _refreshTokens.AddAsync(refreshToken, cancellationToken);
 
         var accessToken = _jwt.GenerateAccessToken(user, tenantId, refreshToken.Id, roleCodes);

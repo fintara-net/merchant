@@ -1,3 +1,6 @@
+using PermissionApp.Tests.Support;
+using PermissionApp.Application.Features.Users.Credentials;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -54,7 +57,9 @@ public sealed class MerchantRoleTests : IDisposable
             new EfAuditLog(_db),
             TimeProvider.System,
             new MerchantScope(new EfTenantRepository(_db)),
-            new OrgScopeService(new EfOrgPlaceStore(_db)));
+            new OrgScopeService(new EfOrgPlaceStore(_db)),
+            new EfOutbox(_db, TimeProvider.System),
+            new CredentialsEmailAvailability(new FakeEmailSender { IsConfigured = false }, Options.Create(new CredentialsEmailSettings())));
 
         var catalogue = PermissionCatalogue.Areas
             .ToDictionary(a => a.Code, a => new Permission(a.Code, a.Name, a.Name, null, isSystemPermission: true, isActive: true));
@@ -153,7 +158,7 @@ public sealed class MerchantRoleTests : IDisposable
 
         Assert.Equal(_merchant.Id, created.User.MerchantId);
         Assert.Equal(DashboardRoles.MerchantManager, created.User.RoleCode);
-        Assert.NotEmpty(created.TemporaryPassword);
+        Assert.False(string.IsNullOrEmpty(created.TemporaryPassword));
     }
 
     [Fact]

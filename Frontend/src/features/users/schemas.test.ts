@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { emailField } from '@/lib/schemas'
 import { fullName, userFormSchema, type UserFormInput } from './schemas'
 
 const base: UserFormInput = {
@@ -76,5 +77,25 @@ describe('user type and organisation', () => {
       bankId: '',
       merchantId: '',
     })
+  })
+})
+
+describe('email rule (same cases as the backend)', () => {
+  it.each(['sita@example.com', 'a.b+c@sub.example.np', 'X@Y.IO'])('accepts %s', (email) => {
+    expect(emailField.safeParse(email).success).toBe(true)
+  })
+
+  it.each([
+    'sita',
+    'sita@',
+    '@example.com',
+    'sita@localhost',
+    'Sita <sita@example.com>',
+    'sita@example..com',
+    'si ta@example.com',
+    'sita@@example.com',
+    'sita@example.',
+  ])('refuses %s', (email) => {
+    expect(emailField.safeParse(email).success).toBe(false)
   })
 })

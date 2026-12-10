@@ -23,4 +23,13 @@ public sealed class TwoFactorSettings
 
     /// <summary>The name authenticator apps show next to the code.</summary>
     public string Issuer { get; set; } = "Fintara";
+
+    /// <summary>
+    /// TwoFactor:Enabled (env TwoFactor__Enabled). Off: everyone signs in with a password alone and
+    /// changes need no 2FA check. Saved authenticators are kept and work again when switched back on.
+    /// </summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>How long a 2FA check allows changes, in minutes (TwoFactor:StepUpMinutes)</summary>
+    public int StepUpMinutes { get; set; } = 10;
 }

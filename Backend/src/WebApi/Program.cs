@@ -1,3 +1,4 @@
+using PermissionApp.WebApi;
 using PermissionApp.WebApi.Authentication;
 using Serilog;
 using PermissionApp.Application;
@@ -120,7 +121,7 @@ try
         });
     });
 
-    builder.Services.AddControllers();
+    builder.Services.AddControllers(MvcSetup.Configure);
 
     // Only the origins listed under Cors:AllowedOrigins may call the API from a browser.
     // In development the Vite dev server forwards /api to this app, so no origin is needed.
@@ -168,6 +169,8 @@ try
     var storageRoot = PermissionApp.Infrastructure.Storage.StorageSetup.AddFileStorage(
         builder.Services, builder.Configuration, builder.Environment.ContentRootPath, builder.Environment.IsProduction());
     builder.Services.AddHostedService<LogLevelRefreshService>();
+    // Sends queued emails (and any other outbox work) in the background, with retries
+    builder.Services.AddHostedService<PermissionApp.WebApi.Outbox.OutboxWorker>();
 
     //default claims mapping disabled to avoid issues with claim types like "sub" being mapped to ClaimTypes.NameIdentifier
     System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
@@ -355,11 +358,16 @@ try
         return;
     }
 
-    // Say so loudly: these accounts sign in with a password alone
+    // Say so loudly: 2FA switched off for everyone
+    PermissionApp.Application.Features.Authentication.TwoFactor.TwoFactorPolicy.WarnIfDisabled(
+        app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<PermissionApp.Application.Features.Authentication.TwoFactor.TwoFactorSettings>>().Value,
+        app.Logger);
+
+    // Say so loudly: these accounts make changes without a 2FA check
     var demoAccounts = app.Services.GetRequiredService<PermissionApp.Application.Features.Authentication.DemoAccounts>();
     if (demoAccounts.Usernames.Count > 0)
     {
-        app.Logger.LogWarning("Demo accounts may sign in without two-factor authentication: {Usernames}",
+        app.Logger.LogWarning("Demo accounts may make changes without two-factor authentication: {Usernames}",
             string.Join(", ", demoAccounts.Usernames));
     }
 

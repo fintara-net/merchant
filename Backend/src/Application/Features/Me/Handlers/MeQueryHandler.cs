@@ -1,6 +1,8 @@
 using PermissionApp.Application.Features.Authorization;
 using MediatR;
 using PermissionApp.Application.Features.Authentication;
+using PermissionApp.Application.Features.Authentication.TwoFactor;
+using PermissionApp.Application.Features.Users.Credentials;
 using PermissionApp.Application.Features.Branches;
 using PermissionApp.Application.Features.Permissions;
 using PermissionApp.Application.Features.Roles;
@@ -26,6 +28,8 @@ public sealed class MeQueryHandler :
     private readonly IEffectivePermissionsResolver _effectivePermissionsResolver;
     private readonly ILoggerHelper _loggerHelper;
     private readonly DemoAccounts _demoAccounts;
+    private readonly TwoFactorPolicy _twoFactor;
+    private readonly CredentialsEmailAvailability _credentialsEmail;
 
     public MeQueryHandler(
         IUserRepository userRepository,
@@ -36,9 +40,13 @@ public sealed class MeQueryHandler :
         IBranchRepository branchRepository,
         IEffectivePermissionsResolver effectivePermissionsResolver,
         ILoggerHelper loggerHelper,
-        DemoAccounts demoAccounts)
+        DemoAccounts demoAccounts,
+        TwoFactorPolicy twoFactor,
+        CredentialsEmailAvailability credentialsEmail)
     {
         _demoAccounts = demoAccounts;
+        _twoFactor = twoFactor;
+        _credentialsEmail = credentialsEmail;
         _userRepository = userRepository;
         _tenantRepository = tenantRepository;
         _userRoleRepository = userRoleRepository;
@@ -91,8 +99,9 @@ public sealed class MeQueryHandler :
             DashboardPermissions.FromGrants(permissions),
             user.MustChangePassword,
             user.TwoFactorEnabled,
-            _demoAccounts.RequiresTwoFactor(user),
-            _demoAccounts.IsDemo(user));
+            _twoFactor.Enabled,
+            _demoAccounts.IsDemo(user),
+            _credentialsEmail.IsAvailable);
     }
 
     public async Task<IReadOnlyDictionary<string, int>> Handle(GetMyPermissionsQuery request, CancellationToken cancellationToken)

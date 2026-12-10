@@ -34,6 +34,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<LoanApplication> LoanApplications => Set<LoanApplication>();
     public DbSet<LoanInstalment> LoanInstalments => Set<LoanInstalment>();
     public DbSet<LoanNumberCounter> LoanNumberCounters => Set<LoanNumberCounter>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

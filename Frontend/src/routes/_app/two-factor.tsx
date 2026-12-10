@@ -14,9 +14,11 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/table'
 import { toast } from '@/components/ui/toast'
-import { sessionQueryOptions } from '@/features/auth/api'
+import { authKeys, sessionQueryOptions } from '@/features/auth/api'
 import { RecoveryCodes } from '@/features/auth/components/recovery-codes'
+import { TwoFactorSetupSteps } from '@/features/auth/components/two-factor-setup'
 import {
+  publicConfigQueryOptions,
   regenerateRecoveryCodes,
   regenerateRecoveryCodesSchema,
   twoFactorKeys,
@@ -26,7 +28,7 @@ import { isUnauthorized } from '@/lib/api-client'
 import { applyFormErrors, formErrorsFrom } from '@/lib/form-errors'
 import { formatDate } from '@/lib/utils'
 
-/** The signed-in user's 2FA: when it was turned on, and new recovery codes. */
+/** The signed-in user's 2FA: set it up, see when it was turned on, get new recovery codes. */
 export const Route = createFileRoute('/_app/two-factor')({
   component: TwoFactorPage,
 })
@@ -35,6 +37,86 @@ export const Route = createFileRoute('/_app/two-factor')({
 const LOW_RECOVERY_CODES = 3
 
 function TwoFactorPage() {
+  const { data: user } = useSuspenseQuery(sessionQueryOptions)
+  const { data: config } = useSuspenseQuery(publicConfigQueryOptions)
+
+  if (!config.twoFactorEnabled) {
+    return (
+      <Page title="Two-factor authentication" panel={false} className="max-w-3xl">
+        <Card>
+          <CardContent className="text-sm text-muted">
+            Two-factor authentication is turned off on this server, so you sign in with your
+            password alone. If you set up an authenticator app before, it will be used again when
+            it&apos;s turned back on.
+          </CardContent>
+        </Card>
+      </Page>
+    )
+  }
+  return user.twoFactorEnabled ? <ManageTwoFactor /> : <SetUpTwoFactor />
+}
+
+/** Optional until a change asks for it: saving or deleting anything needs a code */
+function SetUpTwoFactor() {
+  const { data: user } = useSuspenseQuery(sessionQueryOptions)
+  const queryClient = useQueryClient()
+  const router = useRouter()
+  const [codes, setCodes] = useState<string[] | null>(null)
+
+  const done = () => {
+    queryClient.removeQueries({ queryKey: twoFactorKeys.setup })
+    void queryClient.invalidateQueries({ queryKey: authKeys.all })
+    toast.success('Two-factor authentication is on')
+  }
+
+  return (
+    <Page
+      title="Two-factor authentication"
+      figures={[{ label: 'Status', value: 'Off' }]}
+      panel={false}
+      className="max-w-3xl"
+    >
+      <Card>
+        <CardHeader>
+          <CardTitle>{codes ? 'Save your recovery codes' : 'Set up'}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {codes ? (
+            <>
+              <p className="text-sm text-muted">
+                If you lose your phone, each of these codes signs you in once. They won&apos;t be
+                shown again.
+              </p>
+              <RecoveryCodes
+                codes={codes}
+                accountName={user.username}
+                doneLabel="Done"
+                onDone={done}
+              />
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-muted">
+                Saving or deleting anything in the dashboard asks for a code from an authenticator
+                app every few minutes. Set it up now, or when you&apos;re first asked.
+              </p>
+              <TwoFactorSetupSteps
+                onEnabled={setCodes}
+                onAlreadyOn={() => void queryClient.invalidateQueries({ queryKey: authKeys.all })}
+                onSignedOut={() => {
+                  queryClient.clear()
+                  void router.navigate({ to: '/login' })
+                }}
+              />
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </Page>
+  )
+}
+
+function ManageTwoFactor() {
   const { data: user } = useSuspenseQuery(sessionQueryOptions)
   const status = useQuery(twoFactorStatusQueryOptions)
   const queryClient = useQueryClient()

@@ -29,10 +29,10 @@ export const userSchema = z.object({
   mustChangePassword: z.boolean(),
   /** Whether the user has set up an authenticator app */
   twoFactorEnabled: z.boolean(),
-  /** Everyone must set one up (the dashboard sends them to setup), except demo accounts */
-  twoFactorRequired: z.boolean().default(true),
   /** A demo account, used to show the dashboard: labelled in the top bar */
   isDemo: z.boolean().default(false),
+  /** New users' sign-in details can be emailed (email is set up on the server) */
+  credentialEmailAvailable: z.boolean().default(false),
 })
 export type User = z.infer<typeof userSchema>
 

@@ -80,11 +80,14 @@ public sealed class RefreshTokenHandler : IRequestHandler<RefreshTokenRequest, L
         }
 
         var rawRefreshToken = RefreshTokens.Generate();
+        // Same sign-in: it keeps its family and its last 2FA check
         var newRefreshToken = new RefreshToken(
             user.Id,
             RefreshTokens.Hash(rawRefreshToken),
             now.AddDays(_jwtSettings.RefreshTokenExpirationDays),
-            tenantId);
+            tenantId,
+            familyId: existingToken.FamilyId);
+        newRefreshToken.MarkTwoFactorVerified(existingToken.TwoFactorVerifiedAt);
         await _refreshTokenRepository.AddAsync(newRefreshToken, cancellationToken);
 
         var accessToken = _jwtTokenGenerator.GenerateAccessToken(user, tenantId, newRefreshToken.Id, roleCodes);

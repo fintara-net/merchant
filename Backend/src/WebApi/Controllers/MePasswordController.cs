@@ -30,6 +30,8 @@ public sealed class MePasswordController : DashboardControllerBase
     /// Sets a new password, signs out every other device and returns a fresh access token for
     /// this one (the refresh cookie is replaced too).
     /// </summary>
+    // The forced first password change comes before 2FA can be set up
+    [StepUpExempt]
     [HttpPost]
     public async Task<IActionResult> Change(ChangePasswordBody body, CancellationToken cancellationToken)
     {

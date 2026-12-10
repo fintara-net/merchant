@@ -8,7 +8,10 @@ import { UserForm } from './user-form'
 
 const MERCHANT = { id: 'm1', name: 'Kingsway Mobiles' }
 
-function renderForm(onSubmit = vi.fn().mockResolvedValue(undefined)) {
+function renderForm(
+  onSubmit = vi.fn().mockResolvedValue(undefined),
+  extra: Partial<Parameters<typeof UserForm>[0]> = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(organisationOptionsQueryOptions.queryKey, {
     banks: [],
@@ -34,6 +37,7 @@ function renderForm(onSubmit = vi.fn().mockResolvedValue(undefined)) {
         submitLabel="Create user"
         onSubmit={onSubmit}
         onCancel={() => {}}
+        {...extra}
       />
     </QueryClientProvider>,
   )
@@ -97,5 +101,45 @@ describe('UserForm works at', () => {
     await user.selectOptions(screen.getByLabelText('Branch'), 'Branch B')
 
     expect(screen.getByLabelText('Outlet')).toHaveValue('')
+  })
+})
+
+describe('UserForm email credentials', () => {
+  const toggle = () => screen.getByRole('switch', { name: 'Email credentials to user' })
+
+  it('is off by default and sends false', async () => {
+    const user = userEvent.setup()
+    const onSubmit = renderForm(undefined, { credentialEmailAvailable: true })
+    expect(toggle()).not.toBeChecked()
+    await fillDetails(user)
+    await user.selectOptions(screen.getByLabelText('Role'), 'Viewer')
+    await user.click(screen.getByRole('button', { name: 'Create user' }))
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ emailCredentials: false }))
+  })
+
+  it('sends true when switched on', async () => {
+    const user = userEvent.setup()
+    const onSubmit = renderForm(undefined, { credentialEmailAvailable: true })
+    await fillDetails(user)
+    await user.selectOptions(screen.getByLabelText('Role'), 'Viewer')
+    await user.click(toggle())
+    await user.click(screen.getByRole('button', { name: 'Create user' }))
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ emailCredentials: true }))
+  })
+
+  it('is disabled with a reason when email is not set up', () => {
+    renderForm(undefined, { credentialEmailAvailable: false })
+
+    expect(toggle()).toBeDisabled()
+    expect(toggle()).not.toBeChecked()
+    expect(screen.getByText(/Email isn.t set up on this server/)).toBeInTheDocument()
+  })
+
+  it('is not offered when editing', () => {
+    renderForm(undefined, { isEdit: true, credentialEmailAvailable: true })
+
+    expect(screen.queryByRole('switch', { name: 'Email credentials to user' })).toBeNull()
   })
 })
