@@ -37,7 +37,7 @@ export function Logo({
       height={120}
       // The "+" fills the image's top fifth, so the words sit below its middle: lifting the
       // image by 10% of its height centres the words wherever the logo is centred
-      className={cn(large ? 'h-6' : 'h-5', 'w-auto -translate-y-[10%]', className)}
+      className={cn(large ? 'h-9' : 'h-5', 'w-auto -translate-y-[10%]', className)}
     />
   )
 }

@@ -150,7 +150,8 @@ function LoginForm({
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
-            className="h-10"
+            placeholder="Email or username"
+            className="h-12 px-4"
             aria-invalid={!!errors.login}
             aria-describedby={errors.login ? 'login-error' : undefined}
             {...form.register('login')}
@@ -169,7 +170,8 @@ function LoginForm({
               id="password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
-              className="h-10 pr-10"
+              placeholder="Password"
+              className="h-12 pr-12 pl-4"
               aria-invalid={!!errors.password}
               aria-describedby={errors.password ? 'password-error' : undefined}
               {...form.register('password')}
@@ -177,10 +179,10 @@ function LoginForm({
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
-              className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-r-md text-muted hover:text-foreground"
+              className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-md text-muted hover:text-foreground"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
-              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              {showPassword ? <EyeOff className="size-4.5" /> : <Eye className="size-4.5" />}
             </button>
           </div>
           {errors.password && (
@@ -192,7 +194,11 @@ function LoginForm({
 
         <FormError message={mutation.isError ? loginErrorMessage(mutation.error) : undefined} />
 
-        <Button type="submit" className="mt-1 h-10" loading={mutation.isPending}>
+        <Button
+          type="submit"
+          className="mt-2 h-12 bg-[linear-gradient(90deg,#9446ef,#5b21d6)]! text-base"
+          loading={mutation.isPending}
+        >
           {mutation.isPending ? 'Signing in…' : 'Sign in'}
         </Button>
       </form>
