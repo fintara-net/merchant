@@ -275,13 +275,13 @@ public sealed class ProductServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task The_demo_server_gets_the_sample_products_once()
+    public async Task The_demo_server_gets_only_the_demo_products_once()
     {
         await Seeder(demo: true).SeedAsync(Token);
         await Seeder(demo: true).SeedAsync(Token);
 
         var products = (await _products.CatalogAsync(_fintara.Id, Token)).Products;
-        Assert.Equal(10, products.Count);
+        Assert.Equal(["DEMO-FAILED", "DEMO-PARTIAL"], products.Select(p => p.Sku).Order());
         Assert.All(products, p => Assert.Null(p.OwnerMerchantId));
     }
 
@@ -309,20 +309,19 @@ public sealed class ProductServiceTests : IDisposable
     {
         await Seeder(demo: true).SeedAsync(Token);
         var first = (await _products.CatalogAsync(_fintara.Id, Token)).Products;
-        Assert.Equal(10, first.Count);
+        Assert.Equal(2, first.Count);
         Assert.All(first, p => Assert.StartsWith("https://cdn.test/products/", p.ImageUrl));
-        Assert.Equal(10, _files.Keys.Count);
+        Assert.Equal(2, _files.Keys.Count);
 
-        // Someone removes one image: a restart must not put it back, nor replace the others
-        var phone = first.Single(p => p.Sku == "IP-16");
-        await _products.RemoveImageAsync(_fintara.Id, phone.Id, Token);
+        // Someone removes one image: a restart must not put it back, nor replace the other
+        var failed = first.Single(p => p.Sku == "DEMO-FAILED");
+        await _products.RemoveImageAsync(_fintara.Id, failed.Id, Token);
         await Seeder(demo: true).SeedAsync(Token);
 
         var again = (await _products.CatalogAsync(_fintara.Id, Token)).Products;
-        Assert.Null(again.Single(p => p.Sku == "IP-16").ImageUrl);
-        Assert.Equal(first.Where(p => p.Sku != "IP-16").Select(p => p.ImageUrl).Order(),
-            again.Where(p => p.Sku != "IP-16").Select(p => p.ImageUrl).Order());
-        Assert.Equal(9, _files.Keys.Count);
+        Assert.Null(again.Single(p => p.Sku == "DEMO-FAILED").ImageUrl);
+        Assert.Equal(first.Single(p => p.Sku == "DEMO-PARTIAL").ImageUrl, again.Single(p => p.Sku == "DEMO-PARTIAL").ImageUrl);
+        Assert.Single(_files.Keys);
     }
 
     // ── Brands ─────────────────────────────────────────────────
