@@ -15,7 +15,7 @@ namespace PermissionApp.Infrastructure.Migrations
             // super admin already chose on the Roles page is never changed.
             migrationBuilder.Sql("""
                 INSERT INTO "RolePermissions" ("Id", "RoleId", "PermissionId", "AllowedActions", "CreatedAt", "UpdatedAt")
-                SELECT gen_random_uuid(), r."Id", p."Id", 2, now(), now()
+                SELECT md5(random()::text || clock_timestamp()::text)::uuid, r."Id", p."Id", 2, now(), now()
                 FROM "Roles" r
                 CROSS JOIN "Permissions" p
                 WHERE r."Code" IN ('merchant', 'merchant-manager', 'merchant-viewer')

@@ -61,7 +61,7 @@ namespace PermissionApp.Infrastructure.Migrations
                 numbered AS (
                     SELECT name, base, row_number() OVER (PARTITION BY base ORDER BY name) AS n FROM slugs)
                 INSERT INTO "Brands" ("Id", "Slug", "Name", "CreatedAt", "UpdatedAt")
-                SELECT gen_random_uuid(), CASE WHEN n = 1 THEN base ELSE base || '-' || n END, name, now(), now()
+                SELECT md5(random()::text || clock_timestamp()::text)::uuid, CASE WHEN n = 1 THEN base ELSE base || '-' || n END, name, now(), now()
                 FROM numbered;
 
                 UPDATE "Products" p SET "Brand" = b."Name"
@@ -72,7 +72,7 @@ namespace PermissionApp.Infrastructure.Migrations
             // The Brands permission (startup adds it too, but the grants below need it now)
             migrationBuilder.Sql("""
                 INSERT INTO "Permissions" ("Id", "Code", "Name", "Module", "Description", "IsSystemPermission", "IsActive", "CreatedAt", "UpdatedAt")
-                SELECT gen_random_uuid(), 'product_brands', 'Brands', 'Brands', NULL, true, true, now(), now()
+                SELECT md5(random()::text || clock_timestamp()::text)::uuid, 'product_brands', 'Brands', 'Brands', NULL, true, true, now(), now()
                 WHERE NOT EXISTS (SELECT 1 FROM "Permissions" WHERE "Code" = 'product_brands');
                 """);
 
@@ -80,7 +80,7 @@ namespace PermissionApp.Infrastructure.Migrations
             // the built-in merchant roles see Brands (2 = View). Only where the role has no row yet.
             migrationBuilder.Sql("""
                 INSERT INTO "RolePermissions" ("Id", "RoleId", "PermissionId", "AllowedActions", "CreatedAt", "UpdatedAt")
-                SELECT gen_random_uuid(), r."Id", p."Id",
+                SELECT md5(random()::text || clock_timestamp()::text)::uuid, r."Id", p."Id",
                        CASE WHEN r."Code" = 'super-admin' THEN -1 ELSE 2 END, now(), now()
                 FROM "Roles" r
                 CROSS JOIN "Permissions" p
