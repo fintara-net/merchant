@@ -1,6 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authentication;
 using PermissionApp.Application.Features.Authentication.TwoFactor;

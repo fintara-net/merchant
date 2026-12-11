@@ -138,7 +138,6 @@ export function useLoanAction() {
 export const loansApi = los
 
 const lendingBankSchema = z.object({ id: z.string(), code: z.string(), name: z.string() })
-export type LendingBank = z.infer<typeof lendingBankSchema>
 
 /**
  * Banks LOS lists that aren't OneBNPL partner banks, by the code LOS sends: never offered.
@@ -159,7 +158,6 @@ export const lendingBanksQueryOptions = queryOptions({
   staleTime: 10 * 60_000,
 })
 
-/** An IMEI is 15 digits */
 export const IMEI_PATTERN = /^\d{15}$/
 
 /**

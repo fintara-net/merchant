@@ -108,9 +108,7 @@ public sealed class EffectivePermissionsResolver : IEffectivePermissionsResolver
 
     private async Task<IReadOnlyList<Guid>> ResolveRoleIdsAsync(Guid userId, Guid? tenantId, CancellationToken cancellationToken)
     {
-        // This part you already got right conceptually in MeQueryHandler - same branch:
-        // tenantId given -> GetRoleIdsAsync(userId, tenantId.Value)
-        // tenantId null   -> GetSystemRoleIdsAsync(userId)  (this is the Super Admin / system-role case)
+        // No tenant: the Super Admin / system-role case
         return tenantId is not null
             ? await _userRoleRepository.GetRoleIdsAsync(userId, tenantId.Value, cancellationToken)
             : await _userRoleRepository.GetSystemRoleIdsAsync(userId, cancellationToken);

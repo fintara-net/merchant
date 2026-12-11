@@ -27,7 +27,6 @@ export const userSchema = z.object({
   permissions: z.array(z.string()),
   /** Signed in with a temporary password: must choose their own before using the dashboard */
   mustChangePassword: z.boolean(),
-  /** Whether the user has set up an authenticator app */
   twoFactorEnabled: z.boolean(),
   /** A demo account, used to show the dashboard: labelled in the top bar */
   isDemo: z.boolean().default(false),

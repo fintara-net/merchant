@@ -74,7 +74,6 @@ export function CashStep(props: StepProps) {
           <span>I have received {rs(dp.cashPaisa)} in cash from the customer.</span>
         </label>
         {errors.length > 0 && <Notice tone="danger">{errors.join(' ')}</Notice>}
-        {/* One row: cancel 35%, confirm 65% */}
         <div className="grid grid-cols-[35fr_65fr] gap-2">
           <CancelApplication
             {...props}

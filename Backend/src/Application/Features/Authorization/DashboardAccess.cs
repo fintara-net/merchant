@@ -115,7 +115,6 @@ public static class DashboardRoles
     public static bool IsBuiltIn(string code) =>
         code is SuperAdmin or Bank or Merchant or MerchantManager or MerchantViewer;
 
-    /// <summary>Every role except the super admin and bank roles is for merchant users.</summary>
     public static bool IsForMerchants(string code) => code is not (SuperAdmin or Bank);
 
     public static string ForUserType(UserType type) => type switch

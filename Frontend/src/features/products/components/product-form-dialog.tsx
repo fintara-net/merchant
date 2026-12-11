@@ -86,7 +86,6 @@ export function ProductFormDialog({
   open: boolean
   product: Product | null
   categories: Category[]
-  /** The brand list to choose from */
   brands: string[]
   onClose: () => void
 }) {

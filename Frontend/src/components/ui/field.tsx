@@ -13,7 +13,6 @@ interface FieldProps {
   children: ReactNode
 }
 
-/** Label + input + error message, used by every form */
 export function Field({ id, label, optional = false, error, hint, children }: FieldProps) {
   return (
     <div className="flex flex-col gap-1.5">

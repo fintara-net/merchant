@@ -44,7 +44,6 @@ public static class RecoveryCodes
 
 public interface IRecoveryCodeRepository
 {
-    /// <summary>Replaces all of the user's codes with a new set.</summary>
     Task ReplaceAllAsync(Guid userId, IReadOnlyList<RecoveryCode> codes, CancellationToken cancellationToken = default);
 
     Task<RecoveryCode?> GetUnusedAsync(Guid userId, string codeHash, CancellationToken cancellationToken = default);

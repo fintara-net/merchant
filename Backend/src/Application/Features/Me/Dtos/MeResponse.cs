@@ -7,20 +7,19 @@ public sealed record MeResponse(
     string Email,
     string Username,
     string Role,
-    /// <summary>"super-admin", "bank" or "merchant": decides whose data the user sees.</summary>
+    // "super-admin", "bank" or "merchant": decides whose data the user sees.
     string UserType,
-    /// <summary>The bank or merchant the user belongs to; null for the super admin.</summary>
+    // The bank or merchant the user belongs to; null for the super admin.
     MeOrganisation? Organisation,
     IReadOnlyList<string> Permissions,
-    /// <summary>True while the user still has a temporary password and must choose their own.</summary>
+    // True while the user still has a temporary password and must choose their own.
     bool MustChangePassword,
-    /// <summary>False until the user has set up an authenticator app.</summary>
     bool TwoFactorEnabled,
-    /// <summary>2FA is switched on for this server (TwoFactor:Enabled): show its pages and prompts.</summary>
+    // 2FA is switched on for this server (TwoFactor:Enabled): show its pages and prompts.
     bool TwoFactorAvailable,
-    /// <summary>A demo account (settings "Demo:Usernames"): the dashboard labels it.</summary>
+    // A demo account (settings "Demo:Usernames"): the dashboard labels it.
     bool IsDemo,
-    /// <summary>"Email credentials to user" can be used: email is set up on this server.</summary>
+    // "Email credentials to user" can be used: email is set up on this server.
     bool CredentialEmailAvailable
 );
 

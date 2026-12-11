@@ -60,7 +60,6 @@ export function BankSelect({
     return -1
   }
 
-  // Close on a click outside
   useClickOutside(root, open, () => setOpen(false))
 
   // Typing goes straight to the search box

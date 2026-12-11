@@ -175,17 +175,10 @@ public static class SeedData
         await userRoleRepository.AddAsync(userRole);
     }
 
-    // The menu tree the /me/menus endpoint filters per caller - mirrors what this app
-    // actually has today (no Transactions/Reports yet, since those permissions/modules
-    // don't exist in the seeded catalog above).
-
     // Seeds one row per known module (plus the global default) at "Information" - the exact
-    // level everything already behaves as today, so this never changes behavior on its own.
-    // It just makes every row visibly present and directly editable from day one, instead of
-    // only existing implicitly (via the appsettings.json/hardcoded fallback in Program.cs's
-    // UseSerilog callback) until someone happens to insert it. Reuses
-    // LogLevelSwitchRegistry.KnownModules so this list can never drift out of sync with the
-    // one Serilog's per-module wiring actually uses.
+    // level everything already behaves as today, so this never changes behavior on its own;
+    // it only makes every row present and editable. Reuses LogLevelSwitchRegistry.KnownModules
+    // so this list can never drift out of sync with the one Serilog's per-module wiring uses.
     public static async Task SeedLogLevelSettingsAsync(IServiceProvider services)
     {
         var logLevelSettingsRepository = services.GetRequiredService<ILogLevelSettingsRepository>();

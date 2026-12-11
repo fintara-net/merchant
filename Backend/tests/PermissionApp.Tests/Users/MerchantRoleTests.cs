@@ -654,7 +654,7 @@ public sealed class MerchantRoleTests : IDisposable
     {
         var p = AddPlaces();
         var newRoad = (await CreateAtAsync("new-road", DashboardRoles.MerchantViewer, p.Kathmandu.Id, p.NewRoad.Id)).User;
-        var thamel = (await CreateAtAsync("thamel", DashboardRoles.MerchantViewer, p.Kathmandu.Id, p.Thamel.Id)).User;
+        await CreateAtAsync("thamel", DashboardRoles.MerchantViewer, p.Kathmandu.Id, p.Thamel.Id);
         var kathmandu = (await CreateAtAsync("kathmandu", DashboardRoles.MerchantViewer, p.Kathmandu.Id, null)).User;
         await CreateAtAsync("lakeside", DashboardRoles.MerchantViewer, p.Pokhara.Id, p.Lakeside.Id);
 

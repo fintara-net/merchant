@@ -22,7 +22,6 @@ export const ONBOARDING_STEP_KEYS = ONBOARDING_STEPS.map((s) => s.key) as [
   ...OnboardingStepKey[],
 ]
 
-/** The step after this one */
 export function nextStep(step: OnboardingStepKey): OnboardingStepKey {
   const i = ONBOARDING_STEP_KEYS.indexOf(step)
   return ONBOARDING_STEP_KEYS[Math.min(i + 1, ONBOARDING_STEP_KEYS.length - 1)] ?? 'review'

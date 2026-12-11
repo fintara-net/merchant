@@ -120,7 +120,6 @@ export function useBrandMutations() {
   }
 }
 
-/** Add, edit and delete categories */
 export function useCategoryMutations() {
   const onSuccess = useRefreshProducts()
   return {

@@ -138,7 +138,6 @@ public sealed class CredentialsHarness : IDisposable
         throw new InvalidOperationException("The outbox never emptied.");
     }
 
-    /// <summary>The temporary password in an email</summary>
     public static string PasswordIn(Application.Common.Email.EmailMessage email) =>
         Regex.Match(email.TextBody, @"Temporary password: (\S+)").Groups[1].Value is { Length: > 0 } password
             ? password

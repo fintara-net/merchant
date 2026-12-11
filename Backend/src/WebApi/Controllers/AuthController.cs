@@ -1,6 +1,5 @@
 using FluentValidation;
 using MediatR;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
@@ -9,7 +8,6 @@ using PermissionApp.Application.Features.Authentication;
 using PermissionApp.Application.Features.Authentication.TwoFactor;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.WebApi.Authentication;
-using PermissionApp.WebApi.Extensions;
 using PermissionApp.WebApi.RateLimiting;
 
 namespace PermissionApp.WebApi.Controllers;

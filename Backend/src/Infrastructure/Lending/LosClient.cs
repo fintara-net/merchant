@@ -73,7 +73,7 @@ public sealed class LosClient(HttpClient http, ILogger<LosClient> logger) : ILos
         var account = "***" + request.AccountNumber[^3..];
 
         HttpResponseMessage response;
-        LosLoanReply? reply = null;
+        LosLoanReply? reply;
         try
         {
             // Not cancelled when the user leaves: once sent, the SMS may go out anyway

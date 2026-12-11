@@ -4,12 +4,9 @@ using PermissionApp.Application.Features.Authentication;
 using PermissionApp.Application.Features.Authentication.TwoFactor;
 using PermissionApp.Application.Features.Users.Credentials;
 using PermissionApp.Application.Features.Branches;
-using PermissionApp.Application.Features.Permissions;
-using PermissionApp.Application.Features.Roles;
 using PermissionApp.Application.Features.Tenants;
 using PermissionApp.Application.Features.Users;
 using PermissionApp.Application.Logging;
-using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
 
 namespace PermissionApp.Application.Features.Me;
@@ -21,8 +18,6 @@ public sealed class MeQueryHandler :
 {
     private readonly IUserRepository _userRepository;
     private readonly ITenantRepository _tenantRepository;
-    private readonly IUserRoleRepository _userRoleRepository;
-    private readonly IRoleRepository _roleRepository;
     private readonly IUserBranchRepository _userBranchRepository;
     private readonly IBranchRepository _branchRepository;
     private readonly IEffectivePermissionsResolver _effectivePermissionsResolver;
@@ -34,8 +29,6 @@ public sealed class MeQueryHandler :
     public MeQueryHandler(
         IUserRepository userRepository,
         ITenantRepository tenantRepository,
-        IUserRoleRepository userRoleRepository,
-        IRoleRepository roleRepository,
         IUserBranchRepository userBranchRepository,
         IBranchRepository branchRepository,
         IEffectivePermissionsResolver effectivePermissionsResolver,
@@ -49,8 +42,6 @@ public sealed class MeQueryHandler :
         _credentialsEmail = credentialsEmail;
         _userRepository = userRepository;
         _tenantRepository = tenantRepository;
-        _userRoleRepository = userRoleRepository;
-        _roleRepository = roleRepository;
         _userBranchRepository = userBranchRepository;
         _branchRepository = branchRepository;
         _effectivePermissionsResolver = effectivePermissionsResolver;
@@ -119,13 +110,6 @@ public sealed class MeQueryHandler :
         return permissions
             .Where(kv => kv.Value != PermissionAction.None)
             .ToDictionary(kv => kv.Key, kv => (int)kv.Value);
-    }
-
-    private async Task<IReadOnlyList<Guid>> ResolveRoleIdsAsync(Guid userId, Guid? tenantId, CancellationToken cancellationToken)
-    {
-        return tenantId is not null
-            ? await _userRoleRepository.GetRoleIdsAsync(userId, tenantId.Value, cancellationToken)
-            : await _userRoleRepository.GetSystemRoleIdsAsync(userId, cancellationToken);
     }
 
     public async Task<IReadOnlyList<MeBranchInfo>> Handle(GetMyBranchesQuery request, CancellationToken cancellationToken)

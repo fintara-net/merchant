@@ -25,7 +25,6 @@ interface RoleFormProps {
   /** The role being edited or viewed; omit to create one */
   role?: Role
   areas: PermissionArea[]
-  /** Shows the role without letting anything change */
   readOnly?: boolean
   submitLabel: string
   /** Saves; resolves to errors from the server (e.g. a duplicate name) when it fails */

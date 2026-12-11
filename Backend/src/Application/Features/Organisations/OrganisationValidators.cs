@@ -1,5 +1,4 @@
 using FluentValidation;
-using PermissionApp.Application.Features.Users;
 
 namespace PermissionApp.Application.Features.Organisations;
 

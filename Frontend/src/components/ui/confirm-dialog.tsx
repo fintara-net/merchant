@@ -13,7 +13,6 @@ interface ConfirmDialogProps {
   pending?: boolean
 }
 
-/** "Are you sure?" popup with Cancel and a confirm button. */
 export function ConfirmDialog({
   open,
   onClose,

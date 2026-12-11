@@ -902,8 +902,6 @@ function tenuresFor(code: string) {
   return { tenures: TENURE_STEPS.filter((t) => t >= min && t <= max), text: `${min}-${max} Months` }
 }
 
-/** A–Z, ignoring case and accents */
-
 /** The account number as on a card: all but the last 4 digits hidden, in groups of 4 from the end */
 function cardNumber(accountNumber: string) {
   const digits = accountNumber.replace(/\D/g, '')

@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Configuration;
 using PermissionApp.Domain.Entities;
 using Serilog.Core;
 using Serilog.Events;

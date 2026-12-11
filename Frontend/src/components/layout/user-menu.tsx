@@ -17,7 +17,6 @@ export function UserMenu() {
   const twoFactorOn = useQuery(publicConfigQueryOptions).data?.twoFactorEnabled ?? false
   const [open, setOpen] = useState(false)
 
-  // Sign-out asks for confirmation first
   const [confirmOpen, setConfirmOpen] = useState(false)
 
   const ref = useRef<HTMLDivElement>(null)

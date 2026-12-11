@@ -111,7 +111,6 @@ public sealed class AuthHarness : IDisposable
         return secret;
     }
 
-    /// <summary>Gives the user a fresh set of recovery codes and returns them.</summary>
     public async Task<IReadOnlyList<string>> AddRecoveryCodesAsync(User user)
     {
         var (codes, rows) = RecoveryCodes.CreateSet(user.Id, Clock.GetUtcNow().UtcDateTime);

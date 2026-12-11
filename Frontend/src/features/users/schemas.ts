@@ -51,7 +51,6 @@ export const managedUserSchema = z.object({
   locked: z.boolean(),
   /** The main super admin: can't be locked or deactivated */
   isProtected: z.boolean(),
-  /** Has set up an authenticator app */
   twoFactorEnabled: z.boolean(),
   /** Whether the sign-in details were emailed, and whether that worked */
   credentialDelivery: z.enum(CREDENTIAL_DELIVERIES).catch('not-emailed').default('not-emailed'),

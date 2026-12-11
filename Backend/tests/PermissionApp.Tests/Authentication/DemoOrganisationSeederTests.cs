@@ -4,9 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using PermissionApp.Application.Features.Authentication;
 using PermissionApp.Application.Features.Authorization;
-using PermissionApp.Application.Features.Organisations.Places;
 using PermissionApp.Domain.Entities;
-using PermissionApp.Domain.Enums;
 using PermissionApp.Infrastructure.Persistence;
 
 namespace PermissionApp.Tests.Authentication;

@@ -24,7 +24,6 @@ public enum LoanPaymentMode
     Cash = 2
 }
 
-/// <summary>Why an application was closed.</summary>
 public enum LoanCloseReason
 {
     BankRejected = 0,

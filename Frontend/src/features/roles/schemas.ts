@@ -83,7 +83,6 @@ export function toggleAction(
   return withActions(permissions, area, actions)
 }
 
-/** Ticks or unticks every action in an area */
 export function toggleArea(
   permissions: RolePermissions,
   area: PermissionArea,

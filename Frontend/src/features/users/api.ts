@@ -54,7 +54,6 @@ export const merchantGroupsQueryOptions = queryOptions({
   queryFn: ({ signal }) => api.get('/users/merchants', z.array(merchantGroupSchema), { signal }),
 })
 
-/** The roles a merchant user can be given */
 export const merchantRolesQueryOptions = queryOptions({
   queryKey: userKeys.merchantRoles(),
   queryFn: ({ signal }) =>
@@ -91,7 +90,6 @@ const createdUserSchema = z.object({
   /** Shown once to the admin; the backend keeps only its hash. Null when it was emailed */
   temporaryPassword: z.string().nullable(),
 })
-export type CreatedUser = z.infer<typeof createdUserSchema>
 
 const resetUserSchema = z.object({ user: managedUserSchema, temporaryPassword: z.string() })
 

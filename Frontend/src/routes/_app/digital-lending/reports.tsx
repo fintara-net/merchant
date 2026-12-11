@@ -77,8 +77,6 @@ export const Route = createFileRoute('/_app/digital-lending/reports')({
 const COUNT = new Intl.NumberFormat('en-IN')
 const count = (n: number) => COUNT.format(n)
 
-/** A–Z, ignoring case */
-
 const formatDateTime = (value: string) =>
   new Date(value).toLocaleString('en-GB', {
     day: 'numeric',

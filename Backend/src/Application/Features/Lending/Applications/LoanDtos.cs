@@ -105,10 +105,8 @@ public sealed record LoanApplicationResponse(
 /// <summary>Settled by the store with the signed Delivery Order Invoice and the VAT bill.</summary>
 public sealed record LoanSettledResponse(DateTime SettledAt, string SettledBy, string DoiFileName, string BillFileName);
 
-/// <summary>A settlement document as uploaded: its bytes, size and the name it had.</summary>
 public sealed record LoanDocumentUpload(Stream Content, long Length, string FileName);
 
-/// <summary>A settlement document to download.</summary>
 public sealed record LoanDocumentFile(Stream Content, string ContentType, string FileName);
 
 // ── Lists, settlements and reports ──────────────────────────

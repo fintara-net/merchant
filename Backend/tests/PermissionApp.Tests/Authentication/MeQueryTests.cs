@@ -5,7 +5,6 @@ using PermissionApp.Tests.Support;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Me;
 using PermissionApp.Application.Logging;
-using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
 using PermissionApp.Infrastructure.Persistence;
 
@@ -24,8 +23,6 @@ public sealed class MeQueryTests : IDisposable
         _handler = new MeQueryHandler(
             new EfUserRepository(db),
             new EfTenantRepository(db),
-            new EfUserRoleRepository(db),
-            new EfRoleRepository(db),
             new EfUserBranchRepository(db),
             new EfBranchRepository(db),
             _grants,

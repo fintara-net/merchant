@@ -4,7 +4,6 @@ import { api } from '@/lib/api-client'
 
 /** Where a user works: the whole merchant, one branch (and its outlets) or one outlet */
 export const PLACE_LEVELS = ['merchant', 'branch', 'outlet'] as const
-export type PlaceLevel = (typeof PLACE_LEVELS)[number]
 
 const outletSchema = z.object({ id: z.string(), name: z.string() })
 const branchSchema = z.object({ id: z.string(), name: z.string(), outlets: z.array(outletSchema) })

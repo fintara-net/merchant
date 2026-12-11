@@ -106,7 +106,6 @@ interface Row {
   sub?: boolean
 }
 
-/** A titled group of label–value rows */
 function DetailGroup({ title, rows }: { title: string; rows: Row[] }) {
   return (
     <div>

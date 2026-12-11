@@ -110,7 +110,6 @@ export function StepFooter({
   )
 }
 
-/** A titled group of fields inside a step */
 export function FormSection({
   title,
   aside,

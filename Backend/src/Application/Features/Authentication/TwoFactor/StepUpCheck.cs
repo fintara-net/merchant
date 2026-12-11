@@ -1,11 +1,9 @@
 using PermissionApp.Application.Features.Users;
-using PermissionApp.Domain.Entities;
 
 namespace PermissionApp.Application.Features.Authentication.TwoFactor;
 
 public enum StepUpOutcome
 {
-    /// <summary>The change can go ahead</summary>
     Allowed,
 
     /// <summary>The user has no 2FA yet: set it up first (that counts as the check)</summary>

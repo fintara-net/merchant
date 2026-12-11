@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using PermissionApp.Application.Common;
 
 namespace PermissionApp.Infrastructure.Persistence;

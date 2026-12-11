@@ -16,16 +16,15 @@ public sealed record DashboardUserResponse(
     string Status,
     bool Locked,
     bool IsProtected,
-    /// <summary>The user has set up an authenticator app.</summary>
     bool TwoFactorEnabled,
     string? RoleCode,
     string? RoleName,
-    /// <summary>Where a merchant user works ("Works at"); both null: the whole merchant.</summary>
+    // Where a merchant user works ("Works at"); both null: the whole merchant.
     Guid? BranchId = null,
     string? BranchName = null,
     Guid? OutletId = null,
     string? OutletName = null,
-    /// <summary>Whether the temporary password was emailed: not-emailed, pending, delivered or not-delivered.</summary>
+    // Whether the temporary password was emailed: not-emailed, pending, delivered or not-delivered.
     string CredentialDelivery = CredentialDeliveryNames.NotEmailed);
 
 /// <summary>How <see cref="Domain.Enums.CredentialDelivery"/> is written in the API.</summary>

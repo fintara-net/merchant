@@ -1,4 +1,3 @@
-using System.Linq;
 using System.Security.Claims;
 
 namespace PermissionApp.WebApi.Extensions;

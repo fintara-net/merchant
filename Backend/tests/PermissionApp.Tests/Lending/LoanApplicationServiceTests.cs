@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authentication.TwoFactor;
-using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Lending.Applications;
 using PermissionApp.Application.Features.Organisations.Places;
 using PermissionApp.Domain.Entities;

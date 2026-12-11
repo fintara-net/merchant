@@ -75,8 +75,6 @@ try
     builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
     builder.Services.AddProblemDetails();
 
-    // Add services to the container.
-    // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
     builder.Services.AddOpenApi(options =>
     {
         // Shared instance - reused as both the Components entry AND the per-operation requirement
@@ -206,7 +204,6 @@ try
     PermissionApp.Infrastructure.Authentication.AesGcmSecretProtector.ParseKey(
         builder.Configuration[$"{PermissionApp.Application.Features.Authentication.TwoFactor.TwoFactorSettings.SectionName}:EncryptionKey"]);
 
-    //jwt
     builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         .AddJwtBearer(options =>
         {
@@ -236,10 +233,8 @@ try
     // First, so everything after it (logging, HTTPS redirect, rate limits) sees the real client
     app.UseForwardedHeaders();
 
-    //serilog request logging
     app.UseSerilogRequestLogging();
 
-    // Configure the HTTP request pipeline.
     if (app.Environment.IsDevelopment())
     {
         app.MapOpenApi();

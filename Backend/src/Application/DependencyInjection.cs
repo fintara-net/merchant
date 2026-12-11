@@ -3,7 +3,6 @@ using PermissionApp.Application.Features.Lending.Applications;
 using PermissionApp.Application.Features.Products;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using FluentValidation;
-using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

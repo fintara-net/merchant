@@ -95,7 +95,6 @@ export const SETTLEMENT_STATE_LABELS: Record<SettlementState, string> = {
   SETTLED: 'Settled',
 }
 
-/** The stage label while a revised offer waits for the store */
 export const REVISED_OFFER_LABEL = 'Revised offer, waiting for the store'
 
 /** Where the application is, in words a store understands */
@@ -111,7 +110,6 @@ export const STAGE_LABELS: Record<Stage, string> = {
   CANCELLED: 'Cancelled',
 }
 
-/** The page heading for each stage */
 export const STAGE_HEADINGS: Record<Stage, { title: string }> = {
   OTP_SENT: { title: 'Verify Customer' },
   BANK_REVIEW: { title: 'Bank Approval' },

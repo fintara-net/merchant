@@ -68,10 +68,8 @@ public sealed record DocumentDetails(string FileName, string ContentType, long S
 /// <summary>A file just uploaded; its id goes in the step's document slot when the step is saved.</summary>
 public sealed record MerchantUploadResponse(Guid Id, string FileName, string ContentType, long SizeBytes);
 
-/// <summary>A file as it arrives in a request.</summary>
 public sealed record IncomingFile(Stream Content, long Length, string FileName);
 
-/// <summary>A stored file, opened for download.</summary>
 public sealed record StoredFile(Stream Content, string ContentType, string FileName);
 
 public sealed record MerchantCompanyDetails(

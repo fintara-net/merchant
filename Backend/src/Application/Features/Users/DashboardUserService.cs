@@ -393,10 +393,6 @@ public sealed class DashboardUserService
         return new CreatedDashboardUserResponse(await RespondAsync(user, isProtected: false, cancellationToken), temporaryPassword);
     }
 
-    /// <summary>
-    /// For a lost phone: removes the user's authenticator and recovery codes and signs them
-    /// out everywhere. They set up a new authenticator at their next sign-in.
-    /// </summary>
     public const string EmailNotSetUpMessage = "Email isn't set up on this server, so the password can't be emailed.";
 
     /// <summary>
@@ -432,6 +428,10 @@ public sealed class DashboardUserService
         return await RespondAsync(user, isProtected: false, cancellationToken);
     }
 
+    /// <summary>
+    /// For a lost phone: removes the user's authenticator and recovery codes and signs them
+    /// out everywhere. They set up a new authenticator at their next sign-in.
+    /// </summary>
     public async Task<DashboardUserResponse> ResetTwoFactorAsync(Guid callerId, Guid id, CancellationToken cancellationToken)
     {
         var (caller, user) = await GetManagedUserAsync(callerId, id, PermissionAction.ResetTwoFactor, cancellationToken);

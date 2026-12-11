@@ -17,10 +17,8 @@ public sealed class TwoFactorPolicy(IOptions<TwoFactorSettings> settings, DemoAc
 
     public TimeSpan StepUpWindow => TimeSpan.FromMinutes(Math.Clamp(settings.Value.StepUpMinutes, 1, 24 * 60));
 
-    /// <summary>Sign-in asks for a code: 2FA is on and the user has set it up</summary>
     public bool AsksCodeAtSignIn(User user) => Enabled && user.TwoFactorEnabled;
 
-    /// <summary>Changes need no 2FA check: 2FA is off, or this is a demo account</summary>
     public bool IsExemptFromStepUp(User user) => !Enabled || demoAccounts.IsDemo(user);
 
     /// <summary>Said loudly at startup, so a server running without 2FA is noticed</summary>
