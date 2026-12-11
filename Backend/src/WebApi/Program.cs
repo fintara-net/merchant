@@ -151,7 +151,7 @@ try
         }
     });
 
-    builder.Services.AddAuthRateLimiting();
+    builder.Services.AddAuthRateLimiting(builder.Configuration);
 
     builder.Services.AddOptions<RefreshCookieSettings>()
         .Bind(builder.Configuration.GetSection(RefreshCookieSettings.SectionName))

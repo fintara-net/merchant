@@ -5,6 +5,8 @@ namespace PermissionApp.WebApi.RateLimiting;
 
 public static class RateLimitPolicies
 {
+    // The numbers are in appsettings "RateLimits" (RateLimitSettings).
+
     /// <summary>Sign-in attempts: slows down password guessing from one address.</summary>
     public const string Login = "login";
 
@@ -12,18 +14,21 @@ public static class RateLimitPolicies
     public const string Auth = "auth";
 
     /// <summary>
-    /// Loan requests: each sends the customer an SMS, so 10 per address per 10 minutes. (The
-    /// limiter runs before sign-in is read, so it can't count per user.)
+    /// Loan requests: each sends the customer an SMS. (The limiter runs before sign-in is read,
+    /// so it can't count per user.)
     /// </summary>
     public const string LoanRequest = "loan-request";
 
-    /// <summary>Code checks: 20 per address per 10 minutes, to slow down guessing.</summary>
+    /// <summary>Customer code checks: slows down guessing.</summary>
     public const string LoanConfirmation = "loan-confirmation";
 
     // Accounts also lock for 15 minutes after 5 wrong passwords (see User.RecordFailedLogin),
     // so guessing is limited per address here and per account there.
-    public static IServiceCollection AddAuthRateLimiting(this IServiceCollection services)
+    public static IServiceCollection AddAuthRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
+        var limits = configuration.GetSection(RateLimitSettings.SectionName).Get<RateLimitSettings>() ?? new();
+        limits.Validate();
+
         return services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -32,8 +37,8 @@ public static class RateLimitPolicies
                 ClientAddress(context),
                 _ => new SlidingWindowRateLimiterOptions
                 {
-                    PermitLimit = 10,
-                    Window = TimeSpan.FromMinutes(1),
+                    PermitLimit = limits.Login.PermitLimit,
+                    Window = limits.Login.Window,
                     SegmentsPerWindow = 6,
                     QueueLimit = 0
                 }));
@@ -42,8 +47,8 @@ public static class RateLimitPolicies
                 ClientAddress(context),
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 60,
-                    Window = TimeSpan.FromMinutes(1),
+                    PermitLimit = limits.Auth.PermitLimit,
+                    Window = limits.Auth.Window,
                     QueueLimit = 0
                 }));
 
@@ -51,8 +56,8 @@ public static class RateLimitPolicies
                 ClientAddress(context),
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 10,
-                    Window = TimeSpan.FromMinutes(10),
+                    PermitLimit = limits.LoanRequest.PermitLimit,
+                    Window = limits.LoanRequest.Window,
                     QueueLimit = 0
                 }));
 
@@ -60,8 +65,8 @@ public static class RateLimitPolicies
                 ClientAddress(context),
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 20,
-                    Window = TimeSpan.FromMinutes(10),
+                    PermitLimit = limits.LoanConfirmation.PermitLimit,
+                    Window = limits.LoanConfirmation.Window,
                     QueueLimit = 0
                 }));
 
