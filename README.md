@@ -1,8 +1,9 @@
 # Fintara Dashboard
 
-| Folder                  | What's in it                                                        |
-| ----------------------- | ------------------------------------------------------------------- |
-| [`Frontend/`](Frontend) | React + TypeScript dashboard (see [its README](Frontend/README.md)) |
+| Folder                  | What's in it                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------ |
+| [`Frontend/`](Frontend) | React + TypeScript dashboard (see [its README](Frontend/README.md))            |
+| [`Backend/`](Backend)   | .NET API; loans go through the Plus Gateway ([setup](Backend/PLUS-GATEWAY.md)) |
 
 ## Run the frontend
 

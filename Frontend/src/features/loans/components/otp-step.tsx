@@ -10,6 +10,7 @@ import { CodeInput } from './code-input'
 import { Notice, StepCard, StepIcon } from './step-ui'
 import { errorMessage, type StepProps } from './step-props'
 import { useServerNow } from './timers'
+import { BankWaiting } from './wait-step'
 
 /** The customer reads out the code the bank sent. Reading it out is also their consent. */
 export function OtpStep({ app, run, reload }: StepProps) {
@@ -19,6 +20,7 @@ export function OtpStep({ app, run, reload }: StepProps) {
   const [digits, setDigits] = useState<string[]>(() => Array.from({ length }, () => ''))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [verifying, setVerifying] = useState(false)
   const now = useServerNow(app.serverTime)
 
   const code = digits.join('')
@@ -32,6 +34,7 @@ export function OtpStep({ app, run, reload }: StepProps) {
   const verify = async () => {
     if (!complete || busy) return
     setBusy(true)
+    setVerifying(true)
     setError(null)
     try {
       await run(() => loansApi.verifyOtp(app.id, code))
@@ -41,6 +44,7 @@ export function OtpStep({ app, run, reload }: StepProps) {
       void reload()
     } finally {
       setBusy(false)
+      setVerifying(false)
     }
   }
 
@@ -77,6 +81,10 @@ export function OtpStep({ app, run, reload }: StepProps) {
     </span>
   )
 
+  if (verifying) {
+    return <BankWaiting bank={app.bank} title={`Sending the Application to ${app.bank.name}`} />
+  }
+
   // Resend and Edit on the left, Submit on the right, each in its own colour
   const footer = (
     <>
@@ -111,19 +119,16 @@ export function OtpStep({ app, run, reload }: StepProps) {
       <div className="flex w-full flex-col gap-2.5 rounded-md bg-surface-sunken p-4 text-left text-sm leading-7">
         <p>Dear {app.customer.accountName},</p>
         <p>Thank you for applying for EMI with ONEBNPL. Your application has been submitted.</p>
-        <p>{bankMark} will send a One-Time Password (OTP) to your registered mobile number.</p>
+        <p>
+          {bankMark} has sent a One-Time Password (OTP) to your registered mobile number
+          {otp ? <span className="font-semibold"> {otp.sentTo}</span> : null}.
+        </p>
         <p className="font-semibold">
           For your security, please enter the OTP yourself. Do not share it with anyone, including
           our store staff.
         </p>
       </div>
       <h3 className="text-base font-semibold">Enter the OTP</h3>
-      {otp?.demoCode && (
-        <span className="rounded-sm bg-warning-soft px-2 py-1 text-xs font-semibold text-warning">
-          Demo bank: the code is {otp.demoCode}
-        </span>
-      )}
-
       <CodeInput
         digits={digits}
         onChange={(next) => {

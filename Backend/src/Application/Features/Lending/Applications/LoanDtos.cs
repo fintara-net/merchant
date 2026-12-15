@@ -44,7 +44,7 @@ public sealed record LoanOutletRef(Guid Id, string Name, Guid? BranchId, string?
 
 public sealed record LoanStoreRef(string Id, string Code, string Name);
 public sealed record LoanProductRef(Guid Id, string Name, string DeviceLabel, bool DeviceLockEnabled);
-public sealed record LoanBankRef(string Id, string Code, string Name, string ShortName, bool IsMock);
+public sealed record LoanBankRef(string Id, string Code, string Name, string ShortName);
 public sealed record LoanCustomerRef(string AccountName, string AccountNoMasked, string MobileMasked);
 
 public sealed record LoanPlanResponse(
@@ -54,7 +54,7 @@ public sealed record LoanPlanResponse(
 public sealed record LoanInstalmentResponse(int Seq, string DueDate, long AmountPaisa);
 
 public sealed record LoanOtpResponse(
-    int Length, DateTime SentAt, DateTime ResendAvailableAt, int ResendsLeft, int AttemptsLeft, DateTime ExpiresAt, string? DemoCode);
+    int Length, DateTime SentAt, DateTime ResendAvailableAt, int ResendsLeft, int AttemptsLeft, DateTime ExpiresAt, string SentTo);
 
 public sealed record LoanConsentResponse(string Text, DateTime? GivenAt);
 
@@ -99,7 +99,6 @@ public sealed record LoanApplicationResponse(
     LoanWaiverResponse? DeviceWaiver,
     LoanSettledResponse? Settlement,
     LoanRulesResponse Rules,
-    bool MockTools,
     LoanOutletRef? Outlet = null);
 
 /// <summary>Settled by the store with the signed Delivery Order Invoice and the VAT bill.</summary>

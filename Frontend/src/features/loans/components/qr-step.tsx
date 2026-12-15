@@ -1,5 +1,4 @@
 import { QRCodeSVG } from 'qrcode.react'
-import { Smartphone } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { sessionQueryOptions } from '@/features/auth/api'
@@ -7,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { LOAN_STEPS, loansApi } from '../api'
 import { mmss, rs } from '../format'
-import type { PaymentOutcome } from '../types'
 import { CancelApplication } from './cancel-application'
 import { Notice, StepCard } from './step-ui'
 import { errorMessage, type StepProps } from './step-props'
@@ -15,7 +13,7 @@ import { useServerNow } from './timers'
 
 /**
  * The customer scans the bank's QR and pays from their own account, which also proves the
- * account is theirs. The status updates live: waiting, scanned, received, expired or refused.
+ * account is theirs. The screen asks the bank every few seconds; "Check payment" asks now.
  */
 export function QrStep(props: StepProps) {
   const { app, run, reload } = props
@@ -62,8 +60,7 @@ export function QrStep(props: StepProps) {
   }
   const createQr = () => act(() => run(() => loansApi.newQr(app.id)))
   const change = () => act(() => run(() => loansApi.changeDownPayment(app.id)))
-  const simulate = (outcome: PaymentOutcome) =>
-    act(() => run(() => loansApi.simulatePayment(app.id, outcome)))
+  const checkPayment = () => act(() => run(() => loansApi.checkPayment(app.id)))
 
   const next = LOAN_STEPS.newQr ? 'Create a new QR.' : 'Cancel and start again.'
   const overlay = !qr
@@ -88,6 +85,11 @@ export function QrStep(props: StepProps) {
               Create new QR
             </Button>
           )}
+          {!paid && !needsNewQr && (
+            <Button onClick={() => void checkPayment()} loading={busy}>
+              Check payment
+            </Button>
+          )}
         </>
       }
     >
@@ -96,7 +98,7 @@ export function QrStep(props: StepProps) {
           <div className="relative grid w-full place-items-center rounded-md border border-border bg-surface p-4">
             {qr ? (
               <QRCodeSVG
-                value={`${qr.qrRef}|${qr.amountPaisa}|${app.bank.code}`}
+                value={qr.payload}
                 size={200}
                 marginSize={0}
                 title={`Payment QR for ${rs(qr.amountPaisa)}`}
@@ -108,7 +110,7 @@ export function QrStep(props: StepProps) {
               </div>
             )}
             <p className="mt-2 text-xs text-muted">
-              {app.bank.isMock ? 'Demo QR' : `Scan with the ${app.bank.name} app`}
+              {`Scan with the ${app.bank.name} app`}
             </p>
             {needsNewQr && (
               <p className="absolute inset-x-4 top-1/2 -translate-y-1/2 rounded-md bg-surface/95 px-3 py-2 text-center text-sm font-medium shadow-sm">
@@ -180,15 +182,6 @@ export function QrStep(props: StepProps) {
             </p>
           )}
           {unusable && qr?.failureText && <Notice tone="warning">{qr.failureText}</Notice>}
-          {app.mockTools && live && (
-            <div className="flex w-fit flex-col items-start gap-2 rounded-xl border border-dashed border-primary/40 p-3">
-              <span className="text-xs font-medium text-muted">Demo: pay as the customer</span>
-              <Button className="h-10 px-6" onClick={() => void simulate('PAID')} loading={busy}>
-                <Smartphone aria-hidden />
-                Pay {rs(dp?.qrPaisa ?? 0)}
-              </Button>
-            </div>
-          )}
           {error && <Notice tone="danger">{error}</Notice>}
         </div>
       </div>

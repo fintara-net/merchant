@@ -48,9 +48,7 @@ public sealed class LoanApplication : BaseEntity
         string accountName,
         string accountNumberMasked,
         string mobileMasked,
-        string consentText,
-        string otpDemoCode,
-        DateTime otpExpiresAt)
+        string consentText)
     {
         Reference = reference;
         MerchantId = merchantId;
@@ -72,8 +70,6 @@ public sealed class LoanApplication : BaseEntity
         AccountNumberMasked = accountNumberMasked;
         MobileMasked = mobileMasked;
         ConsentText = consentText;
-        OtpDemoCode = otpDemoCode;
-        OtpExpiresAt = otpExpiresAt;
         Stage = LoanStage.OtpSent;
     }
 
@@ -131,9 +127,13 @@ public sealed class LoanApplication : BaseEntity
     public LoanCloseReason? CloseReason { get; private set; }
     public string? CloseMessage { get; private set; }
 
-    // The customer's code (dummy until the Plus Gateway sends real ones)
-    public string? OtpDemoCode { get; private set; }
+    // The customer's code, sent by the bank through the Plus Gateway
+    public string? GatewayReference { get; private set; }
+    public string? GatewayMaskedMobile { get; private set; }
     public DateTime? OtpExpiresAt { get; private set; }
+
+    /// <summary>Only on applications made with the simulated gateway; kept, never written.</summary>
+    public string? OtpDemoCode { get; private set; }
 
     // The bank's decision
     public DateTime? BankReviewStartedAt { get; private set; }
@@ -185,10 +185,11 @@ public sealed class LoanApplication : BaseEntity
 
     public IReadOnlyList<LoanInstalment> Instalments => _instalments;
 
-    /// <summary>The code sent to the customer (a dummy shown on screen while the gateway is simulated).</summary>
-    public void SetOtp(string demoCode, DateTime expiresAt)
+    /// <summary>The bank texted the customer a code: the gateway's reference and the number it went to.</summary>
+    public void SetOtp(string gatewayReference, string gatewayMaskedMobile, DateTime expiresAt)
     {
-        OtpDemoCode = demoCode;
+        GatewayReference = gatewayReference;
+        GatewayMaskedMobile = gatewayMaskedMobile;
         OtpExpiresAt = expiresAt;
     }
 
@@ -209,7 +210,6 @@ public sealed class LoanApplication : BaseEntity
     {
         Expect(LoanStage.OtpSent);
         ConsentGivenAt = now;
-        OtpDemoCode = null;
         EligibilityNo = eligibilityNo;
         BankReviewStartedAt = now;
         Move(LoanStage.BankReview);
@@ -348,7 +348,6 @@ public sealed class LoanApplication : BaseEntity
     {
         CloseReason = reason;
         CloseMessage = message;
-        OtpDemoCode = null;
         Move(stage);
     }
 

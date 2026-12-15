@@ -17,7 +17,6 @@ import type {
   LoanStatus,
   LoanSummary,
   NewApplication,
-  PaymentOutcome,
   SettlementRange,
   SettlementState,
   Stage,
@@ -87,7 +86,6 @@ const bankSchema = z.object({
   code: z.string(),
   name: z.string(),
   shortName: z.string(),
-  isMock: z.boolean(),
 })
 
 const applicationSchema = z.object({
@@ -133,7 +131,7 @@ const applicationSchema = z.object({
       resendsLeft: z.number(),
       attemptsLeft: z.number(),
       expiresAt: z.string(),
-      demoCode: z.string().nullable(),
+      sentTo: z.string(),
     })
     .nullable(),
   consent: z.object({ text: z.string(), givenAt: z.string().nullable() }),
@@ -160,6 +158,7 @@ const applicationSchema = z.object({
   qr: z
     .object({
       qrRef: z.string(),
+      payload: z.string(),
       purpose: z.enum(['DOWN_PAYMENT', 'ACCOUNT_VERIFICATION']),
       amountPaisa: z.number(),
       status: z.enum(['WAITING', 'SCANNED', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED']),
@@ -192,7 +191,6 @@ const applicationSchema = z.object({
     qrExpirySec: z.number(),
     otpLength: z.number(),
   }),
-  mockTools: z.boolean(),
 })
 
 const listItemSchema = z.object({
@@ -375,17 +373,15 @@ export const applicationsApi = {
       ),
     ),
 
-  /** Only "Pay" for now: the other demo outcomes aren't simulated on the server */
-  simulatePayment: (id: string, outcome: PaymentOutcome) =>
-    outcome === 'PAID'
-      ? call(async () =>
-          applicationOf(
-            await api.post(path(id, '/complete'), applicationSchema, {
-              body: { cashReceiptNo: null },
-            }),
-          ),
-        )
-      : notYet(),
+  /** Asks the bank whether the customer paid the QR; books the loan if so */
+  checkPayment: (id: string) =>
+    call(async () =>
+      applicationOf(
+        await api.post(path(id, '/complete'), applicationSchema, {
+          body: { cashReceiptNo: null },
+        }),
+      ),
+    ),
 
   confirmCash: (id: string, receiptNo: string) =>
     call(async () =>

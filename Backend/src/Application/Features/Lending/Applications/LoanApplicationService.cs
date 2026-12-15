@@ -4,6 +4,7 @@ using PermissionApp.Application.Common;
 using PermissionApp.Application.Common.Storage;
 using PermissionApp.Application.Features.Authentication.TwoFactor;
 using PermissionApp.Application.Features.Authorization;
+using PermissionApp.Application.Features.Lending.Gateway;
 using PermissionApp.Application.Features.Products;
 using PermissionApp.Application.Features.Tenants;
 using PermissionApp.Application.Features.Users;
@@ -13,15 +14,15 @@ using PermissionApp.Domain.Enums;
 namespace PermissionApp.Application.Features.Lending.Applications;
 
 /// <summary>
-/// EMI loan applications, saved for good. The steps that belong to the Plus Gateway (the code,
-/// the bank's decision, the QR, booking) go through <see cref="IPlusGatewayClient"/>, simulated
-/// for now. Fintara sees every application; a merchant only its own (others are not found).
-/// Applications are never deleted.
+/// EMI loan applications, saved for good. The steps that belong to the bank (the code, its
+/// decision, the QR and its payment) go through <see cref="IPlusGatewayClient"/>; booking is ours.
+/// A gateway failure changes nothing here, so the step can be tried again. Fintara sees every
+/// application; a merchant only its own (others are not found). Applications are never deleted.
 /// </summary>
 public sealed class LoanApplicationService(
     ILoanStore store,
     IPlusGatewayClient gateway,
-    ILosClient los,
+    SaleMerchant merchants,
     IProductStore products,
     IUserRepository users,
     ITenantRepository tenants,
@@ -32,6 +33,7 @@ public sealed class LoanApplicationService(
     OrgScopeService scopes)
 {
     private const int MaxPageSize = 100;
+    private static readonly Guid SystemActor = Guid.Empty;
 
     // ── Create and read ────────────────────────────────────────
 
@@ -56,7 +58,7 @@ public sealed class LoanApplicationService(
         var discountPaisa = request.DiscountPaisa ?? 0;
         if (discountPaisa < 0 || discountPaisa >= mrpPaisa) throw Field("discount", "Enter a discount less than the MRP.");
 
-        var bank = (await los.GetBanksAsync(cancellationToken)).FirstOrDefault(b => b.Id == request.BankId.Trim())
+        var bank = (await gateway.GetBanksAsync(cancellationToken)).FirstOrDefault(b => b.Id == request.BankId.Trim())
             ?? throw Field("bankId", "This bank isn't available for loans right now. Choose another.");
 
         var reference = $"AP-{LoanRules.NepalYmd(now)}-{await store.NextNumberAsync("application", cancellationToken):D4}";
@@ -71,12 +73,14 @@ public sealed class LoanApplicationService(
             LoanRules.PlanFor(mrpPaisa, discountPaisa, request.Tenure),
             bank.Id, bank.Code, bank.Name,
             request.AccountName.Trim(), LoanRules.MaskAccount(accountNumber), LoanRules.MaskMobile(mobile),
-            LoanRules.Consent, otpDemoCode: "", otpExpiresAt: now);
+            LoanRules.Consent);
         application.AtOutlet(outletId);
         // Encrypted against the application's own id
         application.SetCustomerContact(Protect(accountNumber, application.Id), Protect(mobile, application.Id));
-        var otp = await gateway.SendOtpAsync(application, now, cancellationToken);
-        application.SetOtp(otp.DemoCode, otp.ExpiresAt);
+        // Saved only once the bank has texted the code
+        var otp = await gateway.SendOtpAsync(
+            application, await merchants.OfAsync(application, cancellationToken), accountNumber, mobile, now, cancellationToken);
+        application.SetOtp(otp.GatewayReference, otp.MaskedMobile, otp.ExpiresAt);
 
         await store.AddAsync(application, cancellationToken);
         await store.SaveChangesAsync(cancellationToken);
@@ -89,23 +93,34 @@ public sealed class LoanApplicationService(
     {
         var caller = await GetCallerAsync(callerId, cancellationToken);
         var application = await GetScopedAsync(caller, id, cancellationToken);
-        await DecideIfDueAsync([application], cancellationToken);
+        await BookIfPaidAsync(application, cancellationToken);
         return await RespondAsync(application, cancellationToken);
     }
 
     // ── Steps ──────────────────────────────────────────────────
 
-    /// <summary>The customer read out the code: the bank reviews, then answers after a short wait.</summary>
+    /// <summary>The customer read out the code: the bank answers at once, approving in full, in part, or not.</summary>
     public async Task<LoanApplicationResponse> VerifyOtpAsync(Guid callerId, Guid id, VerifyOtpRequest request, CancellationToken cancellationToken)
     {
         var (caller, application) = await LoadAsync(callerId, id, LoanStage.OtpSent, cancellationToken);
-        var code = request.Code.Trim();
-        if (!await gateway.VerifyOtpAsync(application, code, cancellationToken))
+        RequireGateway(application);
+        var decision = await gateway.VerifyOtpAsync(application, request.Code.Trim(), cancellationToken);
+
+        var now = Now();
+        var eligibility = await store.NextNumberAsync("eligibility", cancellationToken);
+        Step(() => application.VerifyOtp($"LA-{eligibility}", now));
+        if (decision.Approved)
         {
-            throw Field("code", $"Enter the {LoanRules.OtpLength}-digit code.");
+            var number = await store.NextNumberAsync("pre_approval", cancellationToken);
+            Step(() => application.Approve(
+                $"PA-{LoanRules.NepalYmd(now)}-{number:D4}",
+                $"LO-{application.BankCode}-{application.Reference[3..]}",
+                decision.EligibleLoanPaisa, now, now + LoanRules.OfferValidFor));
         }
-        var number = await store.NextNumberAsync("eligibility", cancellationToken);
-        Step(() => application.VerifyOtp($"LA-{number}", Now()));
+        else
+        {
+            Step(() => application.Reject(LoanRules.DeclineMessage(decision.Message), now));
+        }
         await SaveAsync(caller, application, "loan.otp_verified", cancellationToken);
         return await RespondAsync(application, cancellationToken);
     }
@@ -168,15 +183,17 @@ public sealed class LoanApplicationService(
             throw Field("imei", "Verify the IMEI number, or continue without it.");
         }
 
-        var qr = await gateway.CreateQrAsync(application, downPayment - cash, Now(), cancellationToken);
+        RequireGateway(application);
+        var qr = await gateway.CreateQrAsync(
+            application, await merchants.OfAsync(application, cancellationToken), downPayment - cash, Now(), cancellationToken);
         Step(() => application.ChooseDownPayment(mode, cash, string.IsNullOrEmpty(device) ? null : device, waiver, qr.Ref, qr.Payload, qr.ExpiresAt));
         await SaveAsync(caller, application, "loan.down_payment_chosen", cancellationToken);
         return await RespondAsync(application, cancellationToken);
     }
 
     /// <summary>
-    /// The dummy payment: without a receipt it pays the QR; with one it confirms the cash. Once
-    /// everything is paid the bank books the loan.
+    /// At the QR step it asks the bank whether the customer paid; at the cash step it confirms the
+    /// receipt. Once everything is paid the loan is booked.
     /// </summary>
     public async Task<LoanApplicationResponse> CompletePaymentAsync(Guid callerId, Guid id, CompletePaymentRequest request, CancellationToken cancellationToken)
     {
@@ -186,6 +203,10 @@ public sealed class LoanApplicationService(
         bool paid;
         if (application.Stage == LoanStage.DownPaymentPending)
         {
+            RequireGateway(application);
+            var check = await gateway.CheckPaymentAsync(application, cancellationToken);
+            if (check.State == PaymentState.Pending) throw new ConflictException(LoanRules.NotPaidYet);
+            if (check.State == PaymentState.Failed) throw new ConflictException(LoanRules.PaymentFailed);
             paid = Step(() => application.PayQr(now));
         }
         else if (application.Stage == LoanStage.CashPending)
@@ -200,12 +221,7 @@ public sealed class LoanApplicationService(
             throw MovedOn(application);
         }
 
-        if (paid)
-        {
-            var account = await gateway.BookAsync(application, cancellationToken);
-            var invoice = await store.NextNumberAsync("delivery_invoice", cancellationToken);
-            Step(() => application.Book(account, $"DOI-{LoanRules.NepalYmd(now)}-{invoice:D4}", now, LoanRules.Schedule(application.Plan, now)));
-        }
+        if (paid) await BookAsync(application, now, cancellationToken);
         await SaveAsync(caller, application, paid ? "loan.booked" : "loan.qr_paid", cancellationToken);
         return await RespondAsync(application, cancellationToken);
     }
@@ -322,7 +338,6 @@ public sealed class LoanApplicationService(
     public async Task<LoanListResponse> ListAsync(Guid callerId, LoanListQuery query, CancellationToken cancellationToken)
     {
         var scope = await ScopeOfAsync(await GetCallerAsync(callerId, cancellationToken), query.BranchId, query.OutletId, cancellationToken);
-        await DecideDueAsync(scope, cancellationToken);
         var rows = (await store.ListAsync(new LoanFilter(
                 scope,
                 Text: string.IsNullOrWhiteSpace(query.Q) ? null : query.Q.Trim(),
@@ -387,7 +402,6 @@ public sealed class LoanApplicationService(
     public async Task<LoanSummaryResponse> SummaryAsync(Guid callerId, LoanPlaceQuery place, CancellationToken cancellationToken)
     {
         var scope = await ScopeOfAsync(await GetCallerAsync(callerId, cancellationToken), place.BranchId, place.OutletId, cancellationToken);
-        await DecideDueAsync(scope, cancellationToken);
         var now = Now();
         var all = await store.ListAsync(new LoanFilter(scope), cancellationToken);
         var today = all.Where(a => a.CreatedAt >= LoanRules.StartOfNepalDay(now)).ToList();
@@ -419,34 +433,41 @@ public sealed class LoanApplicationService(
             }).ToList());
     }
 
-    // ── The bank's decision (it answers a little after the code is verified) ──
+    // ── Payment and booking ────────────────────────────────────
 
-    private async Task DecideDueAsync(LoanScope scope, CancellationToken cancellationToken) =>
-        await DecideIfDueAsync(await store.AwaitingDecisionAsync(scope, Now() - gateway.ReviewTime, cancellationToken), cancellationToken);
-
-    private async Task DecideIfDueAsync(IEnumerable<LoanApplication> applications, CancellationToken cancellationToken)
+    /// <summary>The loan's account number and Delivery Order No. are ours, from the running numbers.</summary>
+    private async Task BookAsync(LoanApplication application, DateTime now, CancellationToken cancellationToken)
     {
-        var now = Now();
-        var decided = false;
-        foreach (var application in applications)
+        var account = await store.NextNumberAsync("loan_account", cancellationToken);
+        var invoice = await store.NextNumberAsync("delivery_invoice", cancellationToken);
+        Step(() => application.Book(
+            LoanRules.LoanAccountNo(now, account), $"DOI-{LoanRules.NepalYmd(now)}-{invoice:D4}", now, LoanRules.Schedule(application.Plan, now)));
+    }
+
+    /// <summary>
+    /// While the QR is shown, opening the application asks the bank whether it was paid, and books
+    /// the loan if so. The page never fails because of the gateway: it keeps showing "waiting".
+    /// </summary>
+    private async Task BookIfPaidAsync(LoanApplication application, CancellationToken cancellationToken)
+    {
+        if (application.Stage != LoanStage.DownPaymentPending || application.GatewayReference is null) return;
+        PaymentCheck check;
+        try
         {
-            if (application.Stage != LoanStage.BankReview || application.BankReviewStartedAt + gateway.ReviewTime > now) continue;
-            var decision = await gateway.DecideAsync(application, Unprotect(application.AccountNumberEnc, application.Id), cancellationToken);
-            if (decision.Approved)
-            {
-                var number = await store.NextNumberAsync("pre_approval", cancellationToken);
-                application.Approve(
-                    $"PA-{LoanRules.NepalYmd(now)}-{number:D4}",
-                    $"LO-{application.BankCode}-{application.Reference[3..]}",
-                    decision.EligibleLoanPaisa, now, now + LoanRules.OfferValidFor);
-            }
-            else
-            {
-                application.Reject(decision.Message ?? LoanRules.NotEligible, now);
-            }
-            decided = true;
+            check = await gateway.CheckPaymentAsync(application, cancellationToken);
         }
-        if (decided) await store.SaveChangesAsync(cancellationToken);
+        catch (Exception e) when (e is PlusGatewayUnavailableException or PlusGatewayRejectedException)
+        {
+            return;
+        }
+        if (check.State != PaymentState.Paid) return;
+
+        var now = Now();
+        var paid = application.PayQr(now);
+        if (paid) await BookAsync(application, now, cancellationToken);
+        await store.SaveChangesAsync(cancellationToken);
+        await audit.WriteAsync(SystemActor, paid ? "loan.booked" : "loan.qr_paid", "LoanApplication", application.Id,
+            new { application.Reference, Stage = LoanRules.StageName(application.Stage) }, cancellationToken);
     }
 
     // ── Responses ──────────────────────────────────────────────
@@ -466,8 +487,8 @@ public sealed class LoanApplicationService(
             new LoanPlanResponse(a.Tenure, a.LoanPaisa, a.DownPaymentPaisa, a.EmiPaisa, a.LastEmiPaisa, a.DiscountPaisa, a.MrpPaisa, a.FinanceBps),
             schedule.Select(i => new LoanInstalmentResponse(i.Seq, i.DueDate.ToString("yyyy-MM-dd"), i.AmountPaisa)).ToList(),
             a.Stage == LoanStage.OtpSent && a.OtpExpiresAt is { } expires
-                // No resends yet: the code is a dummy until the Plus Gateway sends real ones
-                ? new LoanOtpResponse(LoanRules.OtpLength, a.CreatedAt, a.CreatedAt, 0, 3, expires, gateway.IsSimulated ? a.OtpDemoCode : null)
+                // No resends yet
+                ? new LoanOtpResponse(LoanRules.OtpLength, a.CreatedAt, a.CreatedAt, 0, 3, expires, a.GatewayMaskedMobile ?? a.MobileMasked)
                 : null,
             new LoanConsentResponse(a.ConsentText, a.ConsentGivenAt),
             a.LoanOfferRef is null
@@ -491,7 +512,6 @@ public sealed class LoanApplicationService(
                 ? new LoanSettledResponse(settledAt, a.SettledBy ?? "", a.DoiFileName ?? "", a.VatBillFileName ?? "")
                 : null,
             new LoanRulesResponse(LoanRules.MinQrPaisa, LoanRules.VerifyPaisa, LoanRules.QrExpirySeconds, LoanRules.OtpLength),
-            gateway.IsSimulated,
             OutletRef(a, outlets));
     }
 
@@ -505,10 +525,10 @@ public sealed class LoanApplicationService(
         new(await StoreNamesAsync(cancellationToken),
             await scopes.OutletNamesAsync(rows.Select(a => a.OutletId).OfType<Guid>(), cancellationToken));
 
-    private LoanBankRef BankRef(LoanApplication a) =>
-        new(a.BankId, a.BankCode, a.BankName, LoanRules.ShortName(a.BankName), gateway.IsSimulated);
+    private static LoanBankRef BankRef(LoanApplication a) =>
+        new(a.BankId, a.BankCode, a.BankName, LoanRules.ShortName(a.BankName));
 
-    private LoanListItemResponse ListItem(LoanApplication a, ListNames names) => new(
+    private static LoanListItemResponse ListItem(LoanApplication a, ListNames names) => new(
         a.Id, a.Reference, a.CreatedAt, LoanRules.StageName(a.Stage), a.HasPendingRevisedOffer,
         a.MerchantId is { } m ? names.Stores.GetValueOrDefault(m, "") : "Fintara",
         a.ProductName, BankRef(a), a.AccountName, a.MobileMasked, a.WaiverAgreedAt is not null,
@@ -541,7 +561,6 @@ public sealed class LoanApplicationService(
     {
         var caller = await GetCallerAsync(callerId, cancellationToken);
         var application = await GetScopedAsync(caller, id, cancellationToken);
-        await DecideIfDueAsync([application], cancellationToken);
         if (application.Stage != expected) throw MovedOn(application);
         return (caller, application);
     }
@@ -603,6 +622,12 @@ public sealed class LoanApplicationService(
         step();
         return true;
     });
+
+    /// <summary>Applications made before the gateway was connected have no reference the bank knows.</summary>
+    private static void RequireGateway(LoanApplication application)
+    {
+        if (application.GatewayReference is null) throw new ConflictException(LoanRules.StartedBeforeGateway);
+    }
 
     private static ConflictException MovedOn(LoanApplication application) =>
         new($"This application has moved on ({LoanRules.StageName(application.Stage).Replace('_', ' ').ToLowerInvariant()}). The screen has been refreshed.");

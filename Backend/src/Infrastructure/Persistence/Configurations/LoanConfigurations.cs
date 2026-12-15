@@ -22,8 +22,8 @@ public sealed class LoanApplicationConfiguration : IEntityTypeConfiguration<Loan
         builder.Property(a => a.CategoryName).IsRequired().HasMaxLength(60);
         builder.Property(a => a.DeviceLabel).IsRequired().HasMaxLength(20);
 
-        builder.Property(a => a.BankId).IsRequired().HasMaxLength(20);
-        builder.Property(a => a.BankCode).IsRequired().HasMaxLength(20);
+        builder.Property(a => a.BankId).IsRequired().HasMaxLength(64);
+        builder.Property(a => a.BankCode).IsRequired().HasMaxLength(32);
         builder.Property(a => a.BankName).IsRequired().HasMaxLength(120);
 
         builder.Property(a => a.AccountName).IsRequired().HasMaxLength(100);
@@ -36,6 +36,8 @@ public sealed class LoanApplicationConfiguration : IEntityTypeConfiguration<Loan
         builder.Property(a => a.Stage).IsRequired().HasConversion<string>().HasMaxLength(30);
         builder.Property(a => a.CloseReason).HasConversion<string>().HasMaxLength(30);
         builder.Property(a => a.CloseMessage).HasMaxLength(300);
+        builder.Property(a => a.GatewayReference).HasMaxLength(64);
+        builder.Property(a => a.GatewayMaskedMobile).HasMaxLength(20);
         builder.Property(a => a.OtpDemoCode).HasMaxLength(10);
 
         builder.Property(a => a.EligibilityNo).HasMaxLength(30);
@@ -43,7 +45,7 @@ public sealed class LoanApplicationConfiguration : IEntityTypeConfiguration<Loan
         builder.Property(a => a.LoanOfferRef).HasMaxLength(60);
 
         builder.Property(a => a.PaymentMode).HasConversion<string>().HasMaxLength(20);
-        builder.Property(a => a.QrRef).HasMaxLength(60);
+        builder.Property(a => a.QrRef).HasMaxLength(128);
         builder.Property(a => a.QrString).HasMaxLength(1000);
         builder.Property(a => a.CashReceiptNo).HasMaxLength(60);
 
@@ -100,7 +102,8 @@ public sealed class LoanNumberCounterConfiguration : IEntityTypeConfiguration<Lo
         ("application", 0),
         ("eligibility", 240_599),
         ("pre_approval", 4_169),
-        ("delivery_invoice", 2_100)
+        ("delivery_invoice", 2_100),
+        ("loan_account", 0)
     ];
 
     public void Configure(EntityTypeBuilder<LoanNumberCounter> builder)

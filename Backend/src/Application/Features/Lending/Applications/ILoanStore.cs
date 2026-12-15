@@ -37,10 +37,7 @@ public interface ILoanStore
 
     Task<IReadOnlyList<LoanApplication>> ListAsync(LoanFilter filter, CancellationToken cancellationToken = default);
 
-    /// <summary>Applications in the scope still waiting for the bank, sent to it before the given time.</summary>
-    Task<IReadOnlyList<LoanApplication>> AwaitingDecisionAsync(LoanScope scope, DateTime sentBefore, CancellationToken cancellationToken = default);
-
-    /// <summary>The next running number of a kind ("application", "eligibility", "pre_approval", "delivery_invoice").</summary>
+    /// <summary>The next running number of a kind ("application", "eligibility", "pre_approval", "delivery_invoice", "loan_account").</summary>
     Task<long> NextNumberAsync(string name, CancellationToken cancellationToken = default);
 
     /// <summary>Saves; another change to the same application first is a ConflictException.</summary>

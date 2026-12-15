@@ -23,7 +23,6 @@ const bank = {
   code: 'SIDDNPKA',
   name: 'Siddhartha Bank',
   shortName: 'SB',
-  isMock: true,
 }
 const item = (settledAt: string | null) => ({
   id: 'a1',

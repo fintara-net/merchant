@@ -7,15 +7,14 @@ using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authentication.TwoFactor;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Lending.Applications;
+using PermissionApp.Application.Features.Lending.Gateway;
 using PermissionApp.Application.Features.Organisations;
 using PermissionApp.Application.Features.Organisations.Places;
 using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
 using PermissionApp.Infrastructure.Authentication;
-using PermissionApp.Infrastructure.Lending;
 using PermissionApp.Infrastructure.Persistence;
 using PermissionApp.Infrastructure.Persistence.Interceptors;
-using PermissionApp.Tests.Lending;
 using PermissionApp.Tests.Support;
 
 namespace PermissionApp.Tests.Organisations;
@@ -30,6 +29,7 @@ public sealed class OrgScopingTests : IDisposable
     private readonly SqliteConnection _connection;
     private readonly AppDbContext _db;
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
+    private readonly FakePlusGateway _gateway = new();
     private readonly LoanApplicationService _loans;
     private readonly Tenant _kingsway;
     private readonly Branch _branchA, _branchB, _outletA1, _outletA2, _outletB1;
@@ -93,7 +93,9 @@ public sealed class OrgScopingTests : IDisposable
             Issuer = "Fintara"
         }));
         _loans = new LoanApplicationService(
-            new EfLoanStore(_db), new SimulatedPlusGateway(), new FakeLosClient(), new EfProductStore(_db),
+            new EfLoanStore(_db), _gateway,
+            new SaleMerchant(new EfTenantRepository(_db), new EfBranchRepository(_db)),
+            new EfProductStore(_db),
             new EfUserRepository(_db), new EfTenantRepository(_db), protector, new EfAuditLog(_db),
             new MemoryFileStorage(), _clock, new OrgScopeService(new EfOrgPlaceStore(_db)));
     }
@@ -129,6 +131,21 @@ public sealed class OrgScopingTests : IDisposable
     /// <summary>One loan at each Kingsway outlet, made by the tenant</summary>
     private async Task<(LoanApplicationResponse A1, LoanApplicationResponse A2, LoanApplicationResponse B1)> OneLoanPerOutletAsync() =>
         (await ApplyAsync(_tenant, _outletA1), await ApplyAsync(_tenant, _outletA2), await ApplyAsync(_tenant, _outletB1));
+
+    [Fact]
+    public async Task The_gateway_is_told_the_merchant_code_and_outlet_code_of_the_sale()
+    {
+        _db.Terminals.AddRange(new Terminal(_outletA1.Id, "TID-0002"), new Terminal(_outletA1.Id, "TID-0001"));
+        await _db.SaveChangesAsync(Token);
+
+        await ApplyAsync(_tenant, _outletA1);
+        var withTerminals = _gateway.LastOtp!.Value.Merchant;
+        await ApplyAsync(_tenant, _outletA2);
+        var withoutTerminals = _gateway.LastOtp!.Value.Merchant;
+
+        Assert.Equal(new GatewayMerchant("MER-001", _outletA1.Code, "Kingsway Mobiles", null), withTerminals);
+        Assert.Equal(new GatewayMerchant("MER-001", _outletA2.Code, "Kingsway Mobiles", null), withoutTerminals);
+    }
 
     // ── Who sees what ──────────────────────────────────────────
 

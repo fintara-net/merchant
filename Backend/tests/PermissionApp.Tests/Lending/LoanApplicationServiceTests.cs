@@ -6,13 +6,14 @@ using Microsoft.Extensions.Options;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authentication.TwoFactor;
 using PermissionApp.Application.Features.Lending.Applications;
+using PermissionApp.Application.Features.Lending.Gateway;
 using PermissionApp.Application.Features.Organisations.Places;
 using PermissionApp.Domain.Entities;
 using PermissionApp.Domain.Enums;
 using PermissionApp.Infrastructure.Authentication;
-using PermissionApp.Infrastructure.Lending;
 using PermissionApp.Infrastructure.Persistence;
 using PermissionApp.Infrastructure.Persistence.Interceptors;
+using PermissionApp.Infrastructure.PlusGateway.Off;
 using PermissionApp.Tests.Support;
 
 namespace PermissionApp.Tests.Lending;
@@ -23,14 +24,13 @@ public sealed class LoanApplicationServiceTests : IDisposable
     private readonly AppDbContext _db;
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
     private readonly MemoryFileStorage _files = new();
+    private readonly FakePlusGateway _gateway = new();
     private readonly LoanApplicationService _loans;
     private readonly Tenant _kingsway;
     private readonly User _fintara;
     private readonly User _kingswayUser;
     private readonly User _himalUser;
     private readonly Product _iphone;
-    private readonly Product _demoFailed;
-    private readonly Product _demoPartial;
     private readonly Product _samsung;
     private readonly Product _tv;
 
@@ -60,10 +60,7 @@ public sealed class LoanApplicationServiceTests : IDisposable
         _iphone = new Product(null, mobiles.Id, "IP-16", "Apple iPhone 16 (128 GB)", "Apple", 187_499m, "A3287", []);
         _samsung = new Product(null, mobiles.Id, "SM-A56", "Samsung Galaxy A56", "Samsung", 69_999m, null, []);
         _tv = new Product(null, tvs.Id, "LG-55UHD", "LG 55\" UHD Smart TV", "LG", 112_499m, null, []);
-        // The demo products decide the bank's answer (SimulatedPlusGateway)
-        _demoFailed = new Product(null, tvs.Id, "DEMO-FAILED", "Demo Product - Failed", "Demo", 100_000m, null, []);
-        _demoPartial = new Product(null, tvs.Id, "DEMO-PARTIAL", "Demo Product - Partial", "Demo", 100_000m, null, []);
-        _db.Products.AddRange(_iphone, _samsung, _tv, _demoFailed, _demoPartial);
+        _db.Products.AddRange(_iphone, _samsung, _tv);
         _db.SaveChanges();
 
         _protector = new AesGcmSecretProtector(Options.Create(new TwoFactorSettings
@@ -71,17 +68,19 @@ public sealed class LoanApplicationServiceTests : IDisposable
             EncryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
             Issuer = "Fintara"
         }));
-        _loans = new LoanApplicationService(
-            new EfLoanStore(_db), new SimulatedPlusGateway(), new FakeLosClient(), new EfProductStore(_db),
-            new EfUserRepository(_db), new EfTenantRepository(_db), _protector, new EfAuditLog(_db), _files, _clock, new OrgScopeService(new EfOrgPlaceStore(_db)));
+        _loans = Service(_gateway, new EfAuditLog(_db));
     }
 
     private readonly AesGcmSecretProtector _protector;
 
+    private LoanApplicationService Service(IPlusGatewayClient gateway, IAuditLog audit) => new(
+        new EfLoanStore(_db), gateway,
+        new SaleMerchant(new EfTenantRepository(_db), new EfBranchRepository(_db)),
+        new EfProductStore(_db), new EfUserRepository(_db), new EfTenantRepository(_db), _protector, audit, _files, _clock,
+        new OrgScopeService(new EfOrgPlaceStore(_db)));
+
     /// <summary>The same service, with an audit log that fails for one action.</summary>
-    private LoanApplicationService WithAuditFailingOn(string action) => new(
-        new EfLoanStore(_db), new SimulatedPlusGateway(), new FakeLosClient(), new EfProductStore(_db),
-        new EfUserRepository(_db), new EfTenantRepository(_db), _protector, new FailingAuditLog(new EfAuditLog(_db), action), _files, _clock, new OrgScopeService(new EfOrgPlaceStore(_db)));
+    private LoanApplicationService WithAuditFailingOn(string action) => Service(_gateway, new FailingAuditLog(new EfAuditLog(_db), action));
 
     private sealed class FailingAuditLog(IAuditLog inner, string failOn) : IAuditLog
     {
@@ -107,14 +106,14 @@ public sealed class LoanApplicationServiceTests : IDisposable
     private Task<LoanApplicationResponse> CreateAsync(Product product, User? by = null, string account = "00115161234") =>
         _loans.CreateAsync((by ?? _kingswayUser).Id, Request(product, account), Token);
 
-    /// <summary>Verified, and the bank's few seconds have passed</summary>
-    private async Task<LoanApplicationResponse> DecidedAsync(Product product, string account = "00115161234")
+    /// <summary>Verified: the bank's decision comes back with it</summary>
+    private async Task<LoanApplicationResponse> DecidedAsync(Product product)
     {
-        var created = await CreateAsync(product, account: account);
-        await _loans.VerifyOtpAsync(_kingswayUser.Id, created.Id, new VerifyOtpRequest("123456"), Token);
-        _clock.Advance(TimeSpan.FromSeconds(3));
-        return await _loans.GetAsync(_kingswayUser.Id, created.Id, Token);
+        var created = await CreateAsync(product);
+        return await _loans.VerifyOtpAsync(_kingswayUser.Id, created.Id, new VerifyOtpRequest("123456"), Token);
     }
+
+    private Task<LoanApplication> RowAsync(Guid id) => _db.LoanApplications.AsNoTracking().SingleAsync(a => a.Id == id, Token);
 
     private Task<LoanApplicationResponse> PayByQrAsync(Guid id, string imei = "352099012345678") =>
         _loans.ChooseDownPaymentAsync(_kingswayUser.Id, id, new DownPaymentRequest("QR", null, new DeviceInput(imei), null), Token);
@@ -122,7 +121,7 @@ public sealed class LoanApplicationServiceTests : IDisposable
     // ── Creating ───────────────────────────────────────────────
 
     [Fact]
-    public async Task A_new_application_is_saved_with_the_plan_and_a_dummy_code()
+    public async Task A_new_application_is_saved_once_the_bank_has_texted_the_code()
     {
         var app = await CreateAsync(_samsung);
 
@@ -130,10 +129,22 @@ public sealed class LoanApplicationServiceTests : IDisposable
         Assert.Matches(@"^AP-\d{6}-0001$", app.Reference);
         // 80% of Rs 69,999 in whole rupees is Rs 55,999; 6 EMIs of Rs 9,333
         Assert.Equal((5_599_900L, 1_400_000L, 933_300L), (app.Plan.LoanPaisa, app.Plan.DownPaymentPaisa, app.Plan.EmiPaisa));
-        Assert.Matches(@"^\d{6}$", app.Otp!.DemoCode!);
+        Assert.Equal("98XXXXX4521", app.Otp!.SentTo);
         Assert.Equal(("•••• 1234", "98XXXXX521"), (app.Customer.AccountNoMasked, app.Customer.MobileMasked));
         Assert.Equal(("MER-001", "Kingsway Mobiles"), (app.Store.Code, app.Store.Name));
-        Assert.True(app.MockTools);
+        Assert.Equal("GW0000000001", (await RowAsync(app.Id)).GatewayReference);
+        // The bank gets the real numbers; only they are stored encrypted
+        Assert.Equal(("00115161234", "9841234521"), (_gateway.LastOtp!.Value.Account, _gateway.LastOtp.Value.Mobile));
+    }
+
+    [Fact]
+    public async Task When_the_gateway_cant_send_the_code_nothing_is_saved()
+    {
+        _gateway.Failures["otp"] = new PlusGatewayUnavailableException("down");
+
+        await Assert.ThrowsAsync<PlusGatewayUnavailableException>(() => CreateAsync(_samsung));
+
+        Assert.False(await _db.LoanApplications.AnyAsync(Token));
     }
 
     [Fact]
@@ -172,46 +183,41 @@ public sealed class LoanApplicationServiceTests : IDisposable
     // ── The bank's decision ────────────────────────────────────
 
     [Fact]
-    public async Task The_bank_answers_a_few_seconds_after_the_code_is_verified()
+    public async Task The_bank_answers_as_soon_as_the_code_is_verified()
     {
         var created = await CreateAsync(_samsung);
-        var verified = await _loans.VerifyOtpAsync(_kingswayUser.Id, created.Id, new VerifyOtpRequest("654321"), Token);
-        var tooSoon = await _loans.GetAsync(_kingswayUser.Id, created.Id, Token);
-        _clock.Advance(TimeSpan.FromSeconds(3));
-        var decided = await _loans.GetAsync(_kingswayUser.Id, created.Id, Token);
+        var decided = await _loans.VerifyOtpAsync(_kingswayUser.Id, created.Id, new VerifyOtpRequest("654321"), Token);
 
-        Assert.Equal(("BANK_REVIEW", "BANK_REVIEW", "PRE_APPROVED"), (verified.Stage, tooSoon.Stage, decided.Stage));
+        Assert.Equal("PRE_APPROVED", decided.Stage);
         Assert.Matches(@"^LA-\d+$", decided.EligibilityNo!);
         Assert.Matches(@"^PA-\d{6}-\d{4}$", decided.Offer!.PreApprovalNo!);
         Assert.Null(decided.Offer.EligibleLoanPaisa);
     }
 
-    /// <summary>The outcome is driven by the product, never by the account number.</summary>
     [Fact]
-    public async Task An_account_number_ending_in_0_is_approved_like_any_other()
+    public async Task A_declined_application_is_rejected_with_the_banks_reason_or_ours()
     {
-        var app = await DecidedAsync(_samsung, account: "00115161230");
+        _gateway.Decision = new BankDecision(false, null, "The customer’s credit limit is used up.");
+        var withReason = await DecidedAsync(_samsung);
+        _gateway.Decision = new BankDecision(false, null, null);
+        var withoutReason = await DecidedAsync(_samsung);
 
-        Assert.Equal("PRE_APPROVED", app.Stage);
-        Assert.Null(app.Offer!.EligibleLoanPaisa);
+        Assert.Equal(("REJECTED", "BANK_REJECTED"), (withReason.Stage, withReason.CloseReason));
+        Assert.Equal("The customer’s credit limit is used up.", withReason.CloseReasonText);
+        Assert.Equal(LoanRules.NotEligible, withoutReason.CloseReasonText);
     }
 
     [Fact]
-    public async Task The_failed_demo_product_is_rejected_by_the_bank()
+    public async Task A_wrong_code_leaves_the_application_waiting_for_the_code()
     {
-        var app = await DecidedAsync(_demoFailed);
+        var created = await CreateAsync(_samsung);
 
-        Assert.Equal(("REJECTED", "BANK_REJECTED"), (app.Stage, app.CloseReason));
-    }
+        var wrong = await Assert.ThrowsAsync<PlusGatewayRejectedException>(() =>
+            _loans.VerifyOtpAsync(_kingswayUser.Id, created.Id, new VerifyOtpRequest(FakePlusGateway.WrongCode), Token));
 
-    /// <summary>The outcome is driven by the product, never by the brand: Apple is approved in full.</summary>
-    [Fact]
-    public async Task An_iphone_is_approved_in_full()
-    {
-        var app = await DecidedAsync(_iphone);
-
-        Assert.Equal("PRE_APPROVED", app.Stage);
-        Assert.Null(app.Offer!.EligibleLoanPaisa);
+        Assert.Equal(GatewayRejection.WrongCode, wrong.Reason);
+        var row = await RowAsync(created.Id);
+        Assert.Equal((LoanStage.OtpSent, null), (row.Stage, row.EligibilityNo));
     }
 
     [Fact]
@@ -227,23 +233,23 @@ public sealed class LoanApplicationServiceTests : IDisposable
     // ── Partial approval ───────────────────────────────────────
 
     [Fact]
-    public async Task The_partial_demo_product_is_approved_for_half_and_raises_the_down_payment_when_accepted()
+    public async Task A_partial_approval_raises_the_down_payment_when_accepted()
     {
-        var offered = await DecidedAsync(_demoPartial);
-        var requested = (await _db.LoanApplications.AsNoTracking().SingleAsync(a => a.Id == offered.Id, Token)).RequestedLoanPaisa;
-        Assert.Equal(("PRE_APPROVED", requested / 2), (offered.Stage, offered.Offer!.EligibleLoanPaisa!.Value));
+        // The TV is Rs 1,12,499; the bank lends Rs 50,000 of the Rs 89,999 asked for
+        _gateway.Decision = new BankDecision(true, 5_000_000, null);
+        var offered = await DecidedAsync(_tv);
+        Assert.Equal(("PRE_APPROVED", 5_000_000L), (offered.Stage, offered.Offer!.EligibleLoanPaisa!.Value));
 
         await Assert.ThrowsAsync<ConflictException>(() => PayByQrAsync(offered.Id));
         var accepted = await _loans.AcceptRevisedOfferAsync(_kingswayUser.Id, offered.Id, Token);
 
-        Assert.Equal(requested / 2, accepted.Plan.LoanPaisa);
-        Assert.Equal(10_000_000L - requested / 2, accepted.Plan.DownPaymentPaisa);
+        Assert.Equal((5_000_000L, 11_249_900L - 5_000_000L), (accepted.Plan.LoanPaisa, accepted.Plan.DownPaymentPaisa));
         Assert.NotNull(accepted.Offer!.RevisedAcceptedAt);
-        var row = await _db.LoanApplications.AsNoTracking().SingleAsync(a => a.Id == offered.Id, Token);
-        Assert.Equal(requested, row.RequestedLoanPaisa);
+        Assert.Equal(8_999_900L, (await RowAsync(offered.Id)).RequestedLoanPaisa);
 
         await Assert.ThrowsAsync<ConflictException>(() => _loans.AcceptRevisedOfferAsync(_kingswayUser.Id, offered.Id, Token));
         Assert.Equal("DOWN_PAYMENT_PENDING", (await PayByQrAsync(offered.Id)).Stage);
+        Assert.Equal(accepted.Plan.DownPaymentPaisa, _gateway.LastQr!.Value.AmountPaisa);
     }
 
     // ── Down payment and booking ───────────────────────────────
@@ -258,10 +264,96 @@ public sealed class LoanApplicationServiceTests : IDisposable
         Assert.Equal(("DOWN_PAYMENT_PENDING", "WAITING"), (pending.Stage, pending.Qr!.Status));
         Assert.Equal("BOOKED", booked.Stage);
         Assert.Matches(@"^DOI-\d{6}-\d{4}$", booked.Booking!.DeliveryInvoiceNo!);
-        Assert.Equal("SIDDNPKA-LN-" + approved.Reference[3..], booked.Booking.LoanAccountNo);
+        Assert.Matches(@"^LN-\d{6}-0001$", booked.Booking.LoanAccountNo);
+        Assert.Equal("PAY-GW0000000001", booked.Qr!.QrRef);
         Assert.Equal(("352099012345678", "PAID"), (booked.Device!.Imei, booked.Qr!.Status));
+        Assert.Equal(pending.Plan.DownPaymentPaisa, _gateway.LastQr!.Value.AmountPaisa);
         Assert.Equal(6, booked.Instalments.Count);
         Assert.Equal(booked.Plan.LoanPaisa, booked.Instalments.Sum(i => i.AmountPaisa));
+    }
+
+    [Fact]
+    public async Task An_unpaid_qr_isnt_booked_and_a_failed_one_says_so()
+    {
+        var approved = await DecidedAsync(_samsung);
+        await PayByQrAsync(approved.Id);
+
+        _gateway.Payment = PaymentState.Pending;
+        var pending = await Assert.ThrowsAsync<ConflictException>(() =>
+            _loans.CompletePaymentAsync(_kingswayUser.Id, approved.Id, new CompletePaymentRequest(null), Token));
+        _gateway.Payment = PaymentState.Failed;
+        var failed = await Assert.ThrowsAsync<ConflictException>(() =>
+            _loans.CompletePaymentAsync(_kingswayUser.Id, approved.Id, new CompletePaymentRequest(null), Token));
+
+        Assert.Equal((LoanRules.NotPaidYet, LoanRules.PaymentFailed), (pending.Message, failed.Message));
+        Assert.Equal(LoanStage.DownPaymentPending, (await RowAsync(approved.Id)).Stage);
+    }
+
+    [Fact]
+    public async Task Opening_the_application_books_it_once_the_customer_has_paid()
+    {
+        var approved = await DecidedAsync(_samsung);
+        _gateway.Payment = PaymentState.Pending;
+        await PayByQrAsync(approved.Id);
+        var waiting = await _loans.GetAsync(_kingswayUser.Id, approved.Id, Token);
+
+        _gateway.Payment = PaymentState.Paid;
+        var booked = await _loans.GetAsync(_kingswayUser.Id, approved.Id, Token);
+
+        Assert.Equal(("DOWN_PAYMENT_PENDING", "WAITING"), (waiting.Stage, waiting.Qr!.Status));
+        Assert.Equal(("BOOKED", "PAID"), (booked.Stage, booked.Qr!.Status));
+        // Booked by the system, not by whoever had the page open
+        Assert.True(await _db.AuditLogs.AnyAsync(l => l.Action == "loan.booked" && l.ActorUserId == Guid.Empty, Token));
+    }
+
+    [Fact]
+    public async Task The_application_still_opens_when_the_gateway_is_down()
+    {
+        var approved = await DecidedAsync(_samsung);
+        await PayByQrAsync(approved.Id);
+        _gateway.Failures["payment"] = new PlusGatewayUnavailableException("down");
+
+        var opened = await _loans.GetAsync(_kingswayUser.Id, approved.Id, Token);
+
+        Assert.Equal(("DOWN_PAYMENT_PENDING", "WAITING"), (opened.Stage, opened.Qr!.Status));
+    }
+
+    [Fact]
+    public async Task An_application_from_before_the_bank_connection_cant_continue_and_is_left_as_it_was()
+    {
+        var created = await CreateAsync(_samsung);
+        await _db.Database.ExecuteSqlRawAsync("UPDATE \"LoanApplications\" SET \"GatewayReference\" = NULL", Token);
+        _db.ChangeTracker.Clear();
+        var before = await RowAsync(created.Id);
+
+        var refused = await Assert.ThrowsAsync<ConflictException>(() =>
+            _loans.VerifyOtpAsync(_kingswayUser.Id, created.Id, new VerifyOtpRequest("123456"), Token));
+        var opened = await _loans.GetAsync(_kingswayUser.Id, created.Id, Token);
+
+        Assert.Equal(LoanRules.StartedBeforeGateway, refused.Message);
+        Assert.DoesNotContain("verify", _gateway.Calls);
+        Assert.Equal("OTP_SENT", opened.Stage);
+        var after = await RowAsync(created.Id);
+        Assert.Equal((before.Stage, before.Version, before.UpdatedAt), (after.Stage, after.Version, after.UpdatedAt));
+    }
+
+    [Fact]
+    public async Task With_loans_off_the_rest_works_and_only_new_sales_are_refused()
+    {
+        var made = await CreateAsync(_samsung);
+        var off = Service(new GatewayOff(), new EfAuditLog(_db));
+
+        var list = await off.ListAsync(_kingswayUser.Id, new LoanListQuery(null, null, null, null, null, null, null, null, null, null, null, null), Token);
+        var summary = await off.SummaryAsync(_kingswayUser.Id, Token);
+        var opened = await off.GetAsync(_kingswayUser.Id, made.Id, Token);
+
+        Assert.Single(list.Items);
+        Assert.Single(summary.Recent);
+        Assert.Equal("OTP_SENT", opened.Stage);
+        await Assert.ThrowsAsync<PlusGatewayUnavailableException>(() =>
+            off.CreateAsync(_kingswayUser.Id, Request(_samsung), Token));
+        await Assert.ThrowsAsync<PlusGatewayUnavailableException>(() =>
+            off.VerifyOtpAsync(_kingswayUser.Id, made.Id, new VerifyOtpRequest("123456"), Token));
     }
 
     [Fact]
@@ -350,7 +442,8 @@ public sealed class LoanApplicationServiceTests : IDisposable
     {
         await CreateAsync(_samsung);
         await DecidedAsync(_samsung);
-        await DecidedAsync(_demoFailed); // not eligible
+        _gateway.Decision = new BankDecision(false, null, null);
+        await DecidedAsync(_samsung); // not eligible
 
         var list = await _loans.ListAsync(_kingswayUser.Id, new LoanListQuery(null, "PRE_APPROVED", null, null, null, null, null, null, null, null, null, null), Token);
 

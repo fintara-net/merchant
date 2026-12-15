@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using PermissionApp.Application.Common;
-using PermissionApp.Application.Features.Authentication;
 using PermissionApp.Application.Features.Authorization;
 using PermissionApp.Application.Features.Products;
 using PermissionApp.Domain.Entities;
@@ -51,7 +50,7 @@ public sealed class ProductServiceTests : IDisposable
         _db.Users.AddRange(_fintara, _kingswayUser, _himalUser);
         _db.SaveChanges();
 
-        Seeder(demo: false).SeedAsync().GetAwaiter().GetResult();
+        Seeder().SeedAsync().GetAwaiter().GetResult();
     }
 
     public void Dispose()
@@ -60,8 +59,7 @@ public sealed class ProductServiceTests : IDisposable
         _connection.Dispose();
     }
 
-    private ProductCatalogSeeder Seeder(bool demo) => new(new EfProductStore(_db), _files,
-        Options.Create(demo ? new DemoAccountSettings { Merchant = new() { Password = "a-demo-password" } } : new DemoAccountSettings()));
+    private ProductCatalogSeeder Seeder() => new(new EfProductStore(_db));
 
     private static User NewUser(string username, UserType type, Guid? organisationId) =>
         new(username, $"{username}@example.test", "hash", "Test", "User", "9800000009", type, organisationId);
@@ -274,53 +272,13 @@ public sealed class ProductServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task The_demo_server_gets_only_the_demo_products_once()
+    public async Task Seeding_again_adds_no_products_and_no_duplicates()
     {
-        await Seeder(demo: true).SeedAsync(Token);
-        await Seeder(demo: true).SeedAsync(Token);
+        await Seeder().SeedAsync(Token);
 
-        var products = (await _products.CatalogAsync(_fintara.Id, Token)).Products;
-        Assert.Equal(["DEMO-FAILED", "DEMO-PARTIAL"], products.Select(p => p.Sku).Order());
-        Assert.All(products, p => Assert.Null(p.OwnerMerchantId));
-    }
-
-    // ── Demo products and seeded images ────────────────────────
-
-    /// <summary>The products that decide the demo bank's answer exist on demo servers only.</summary>
-    [Fact]
-    public async Task Demo_products_are_seeded_on_a_demo_server_only()
-    {
-        await Seeder(demo: false).SeedAsync(Token);
         Assert.Empty((await _products.CatalogAsync(_fintara.Id, Token)).Products);
-
-        // A demo server that already has products still gets them, once
-        await _products.CreateAsync(_fintara.Id, Phone(), Token);
-        await Seeder(demo: true).SeedAsync(Token);
-        await Seeder(demo: true).SeedAsync(Token);
-
-        var products = (await _products.CatalogAsync(_fintara.Id, Token)).Products;
-        Assert.Equal(("Demo Product - Failed", "Demo"), products.Where(p => p.Sku == "DEMO-FAILED").Select(p => (p.Name, p.Brand)).Single());
-        Assert.Equal(("Demo Product - Partial", "Demo"), products.Where(p => p.Sku == "DEMO-PARTIAL").Select(p => (p.Name, p.Brand)).Single());
-    }
-
-    [Fact]
-    public async Task Seeded_products_get_their_image_through_storage_once()
-    {
-        await Seeder(demo: true).SeedAsync(Token);
-        var first = (await _products.CatalogAsync(_fintara.Id, Token)).Products;
-        Assert.Equal(2, first.Count);
-        Assert.All(first, p => Assert.StartsWith("https://cdn.test/products/", p.ImageUrl));
-        Assert.Equal(2, _files.Keys.Count);
-
-        // Someone removes one image: a restart must not put it back, nor replace the other
-        var failed = first.Single(p => p.Sku == "DEMO-FAILED");
-        await _products.RemoveImageAsync(_fintara.Id, failed.Id, Token);
-        await Seeder(demo: true).SeedAsync(Token);
-
-        var again = (await _products.CatalogAsync(_fintara.Id, Token)).Products;
-        Assert.Null(again.Single(p => p.Sku == "DEMO-FAILED").ImageUrl);
-        Assert.Equal(first.Single(p => p.Sku == "DEMO-PARTIAL").ImageUrl, again.Single(p => p.Sku == "DEMO-PARTIAL").ImageUrl);
-        Assert.Single(_files.Keys);
+        Assert.Equal(6, (await _brands.ListAsync(Token)).Count);
+        Assert.Equal(3, (await _categories.ListAsync(Token)).Count);
     }
 
     // ── Brands ─────────────────────────────────────────────────

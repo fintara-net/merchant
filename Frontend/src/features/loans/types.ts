@@ -39,7 +39,6 @@ export type DownPaymentMode = 'QR' | 'CASH_AND_QR' | 'CASH'
 export type QrStatus = 'WAITING' | 'SCANNED' | 'PAID' | 'FAILED' | 'EXPIRED' | 'CANCELLED'
 export type CloseReason =
   'BANK_REJECTED' | 'CANCELLED_BY_STORE' | 'EDITED_BY_STORE' | 'OTP_ATTEMPTS' | 'BOOKING_FAILED'
-export type PaymentOutcome = 'SCANNED' | 'PAID' | 'PAID_OTHER_ACCOUNT' | 'FAILED'
 
 /** What identifies the item sold: phones have an IMEI, everything else a serial number */
 export type DeviceLabel = 'IMEI Number' | 'Serial Number'
@@ -61,7 +60,6 @@ export interface Bank {
   code: string
   name: string
   shortName: string
-  isMock: boolean
   /** The bank's lending rules (empty / null: no limit) */
   tenures?: number[]
   minLoanPaisa?: number | null
@@ -149,7 +147,8 @@ export interface Application {
     resendsLeft: number
     attemptsLeft: number
     expiresAt: string
-    demoCode: string | null
+    /** The number the bank texted, masked by the bank */
+    sentTo: string
   }
   consent: { text: string; givenAt: string | null }
   offer: null | {
@@ -176,6 +175,8 @@ export interface Application {
   }
   qr: null | {
     qrRef: string
+    /** What the QR encodes, from the bank */
+    payload: string
     purpose: 'DOWN_PAYMENT' | 'ACCOUNT_VERIFICATION'
     amountPaisa: number
     status: QrStatus
@@ -206,8 +207,6 @@ export interface Application {
     billFileName: string
   }
   rules: Rules
-  /** The bank is a demo bank: the screens offer buttons that act as the customer */
-  mockTools: boolean
 }
 
 /** A store's agreement to sell without the IMEI: who, when, and the words they agreed to */

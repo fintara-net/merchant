@@ -184,13 +184,13 @@ namespace PermissionApp.Infrastructure.Migrations
 
                     b.Property<string>("BankCode")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("BankId")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("BankName")
                         .IsRequired()
@@ -299,6 +299,14 @@ namespace PermissionApp.Infrastructure.Migrations
                     b.Property<int>("FinanceBps")
                         .HasColumnType("integer");
 
+                    b.Property<string>("GatewayMaskedMobile")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("GatewayReference")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<long>("LastEmiPaisa")
                         .HasColumnType("bigint");
 
@@ -368,8 +376,8 @@ namespace PermissionApp.Infrastructure.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<string>("QrRef")
-                        .HasMaxLength(60)
-                        .HasColumnType("character varying(60)");
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
 
                     b.Property<string>("QrString")
                         .HasMaxLength(1000)
@@ -514,6 +522,11 @@ namespace PermissionApp.Infrastructure.Migrations
                         {
                             Name = "delivery_invoice",
                             Value = 2100L
+                        },
+                        new
+                        {
+                            Name = "loan_account",
+                            Value = 0L
                         });
                 });
 

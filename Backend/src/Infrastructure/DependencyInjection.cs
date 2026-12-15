@@ -18,12 +18,11 @@ using PermissionApp.Application.Features.Products;
 using PermissionApp.Application.Features.Roles;
 using PermissionApp.Application.Features.Tenants;
 using PermissionApp.Application.Features.Users;
-using PermissionApp.Application.Features.Lending;
 using PermissionApp.Application.Features.Lending.Applications;
 using PermissionApp.Infrastructure.Authentication;
-using PermissionApp.Infrastructure.Lending;
 using PermissionApp.Infrastructure.Persistence;
 using PermissionApp.Infrastructure.Persistence.Interceptors;
+using PermissionApp.Infrastructure.PlusGateway;
 using PermissionApp.Infrastructure.Reports;
 
 namespace PermissionApp.Infrastructure;
@@ -81,26 +80,8 @@ public static class DependencyInjection
             services.AddScoped<ITransactionSource, PostgresTransactionSource>();
         }
 
-        // The lending system (LOS). Without Los:BaseUrl the lending endpoints answer 502.
-        var los = configuration.GetSection(LosOptions.Section).Get<LosOptions>() ?? new LosOptions();
-        services.AddHttpClient<ILosClient, LosClient>(client =>
-        {
-            if (Uri.TryCreate(los.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute, out var baseUri))
-            {
-                client.BaseAddress = baseUri;
-            }
-            client.Timeout = TimeSpan.FromSeconds(los.TimeoutSeconds);
-            client.DefaultRequestHeaders.Accept.Add(new("application/json"));
-        });
-
-        // The Plus Gateway's application steps: simulated until the gateway can take applications
-        var plusGateway = configuration.GetSection(PlusGatewayOptions.Section).Get<PlusGatewayOptions>() ?? new PlusGatewayOptions();
-        if (!plusGateway.Mode.Equals("Simulated", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                $"PlusGateway:Mode \"{plusGateway.Mode}\" isn't available yet. Use \"Simulated\".");
-        }
-        services.AddSingleton<IPlusGatewayClient, SimulatedPlusGateway>();
+        // The Plus Gateway (loans). Off unless configured; a broken setup runs as Off.
+        services.AddPlusGateway(configuration);
 
         return services;
     }

@@ -359,6 +359,10 @@ try
         app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<PermissionApp.Application.Features.Authentication.TwoFactor.TwoFactorSettings>>().Value,
         app.Logger);
 
+    // Say how loans reach the banks
+    PermissionApp.Infrastructure.PlusGateway.PlusGatewaySetup.LogStartup(
+        app.Services.GetRequiredService<PermissionApp.Infrastructure.PlusGateway.PlusGatewayStatus>(), app.Logger);
+
     // Say so loudly: these accounts make changes without a 2FA check
     var demoAccounts = app.Services.GetRequiredService<PermissionApp.Application.Features.Authentication.DemoAccounts>();
     if (demoAccounts.Usernames.Count > 0)

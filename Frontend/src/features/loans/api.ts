@@ -36,8 +36,9 @@ export const loanKeys = {
   application: (id: string) => ['loans', 'application', id] as const,
 }
 
-/** Stages where the bank is working, so the screen refreshes itself */
-const POLL_STAGES: readonly Stage[] = ['BANK_REVIEW', 'DOWN_PAYMENT_PENDING', 'BOOKING']
+/** While the QR is shown the screen refreshes itself; each refresh asks the bank whether it was paid */
+const POLL_STAGES: readonly Stage[] = ['DOWN_PAYMENT_PENDING']
+const POLL_MS = 3000
 
 export const loanSummaryQueryOptions = (place: { branchId?: string; outletId?: string } = {}) =>
   queryOptions({
@@ -104,7 +105,7 @@ export const applicationQueryOptions = (id: string) =>
     queryFn: () => los.getApplication(id),
     refetchInterval: (query) => {
       const stage = query.state.data?.stage
-      return stage && POLL_STAGES.includes(stage) ? 2000 : false
+      return stage && POLL_STAGES.includes(stage) ? POLL_MS : false
     },
   })
 

@@ -18,7 +18,6 @@ public static class LoanRules
     public const long VerifyPaisa = 10_000;
     public const int QrExpirySeconds = 300;
     public const int OtpLength = 6;
-    public static readonly TimeSpan OtpValidFor = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan OfferValidFor = TimeSpan.FromDays(1);
 
     /// <summary>OneBNPL's service fee on the loan, and the VAT on that fee (basis points).</summary>
@@ -29,6 +28,16 @@ public static class LoanRules
         "I apply for a 0% EMI loan from the bank named above for this purchase, agree to its terms, " +
         "and allow the monthly installments to be debited from my account.";
     public const string NotEligible = "The bank isn’t able to offer a loan at the moment.";
+    public const string NotPaidYet = "The customer hasn’t paid yet. Check again once they have.";
+    public const string PaymentFailed = "The payment didn’t go through. Cancel and start a new application.";
+    public const string StartedBeforeGateway = "This application was started before the bank connection. Start a new application.";
+
+    /// <summary>The bank's reason for declining, when it gives one that fits.</summary>
+    public static string DeclineMessage(string? bankMessage) =>
+        string.IsNullOrWhiteSpace(bankMessage) || bankMessage.Trim().Length > 300 ? NotEligible : bankMessage.Trim();
+
+    /// <summary>Loan account No., e.g. LN-261205-0001.</summary>
+    public static string LoanAccountNo(DateTime utc, long number) => $"LN-{NepalYmd(utc)}-{number:D4}";
 
     /// <summary>The bank finances a share of the price in whole rupees; installments are whole rupees too.</summary>
     public static LoanPlan PlanFor(long mrpPaisa, long discountPaisa, int tenure)

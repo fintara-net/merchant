@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Features.Authorization;
-using PermissionApp.Application.Features.Lending;
+using PermissionApp.Application.Features.Lending.Gateway;
 using PermissionApp.WebApi.Extensions;
 
 namespace PermissionApp.WebApi.Controllers;
@@ -59,8 +59,8 @@ public sealed class DashboardErrorsAttribute : ExceptionFilterAttribute
             FieldErrorsException e => new BadRequestObjectResult(new { message = e.Message, errors = e.FieldErrors }),
             NotFoundException e => new NotFoundObjectResult(new { message = e.Message }),
             ForbiddenAccessException e => new ObjectResult(new { message = e.Message }) { StatusCode = StatusCodes.Status403Forbidden },
-            LosRejectedException e => new ObjectResult(new { message = e.Message, retryAfterSeconds = e.RetryAfterSeconds }) { StatusCode = e.StatusCode },
-            LosUnavailableException e => new ObjectResult(new { message = e.Message }) { StatusCode = StatusCodes.Status502BadGateway },
+            PlusGatewayRejectedException e => Rejected(e, context.HttpContext),
+            PlusGatewayUnavailableException => new ObjectResult(new { message = GatewayErrorMessages.Unavailable }) { StatusCode = StatusCodes.Status502BadGateway },
             _ => null
         };
 
@@ -69,5 +69,18 @@ public sealed class DashboardErrorsAttribute : ExceptionFilterAttribute
             context.Result = result;
             context.ExceptionHandled = true;
         }
+    }
+
+    private static IActionResult Rejected(PlusGatewayRejectedException e, HttpContext http)
+    {
+        var text = GatewayErrorMessages.For(e.Reason);
+        if (e.Reason == GatewayRejection.SlowDown)
+        {
+            if (e.RetryAfterSeconds is { } seconds) http.Response.Headers.RetryAfter = seconds.ToString();
+            return new ObjectResult(new { message = text.Text, retryAfterSeconds = e.RetryAfterSeconds }) { StatusCode = StatusCodes.Status429TooManyRequests };
+        }
+        return text.Field is { } field
+            ? new ConflictObjectResult(new { message = text.Text, errors = new Dictionary<string, string> { [field] = text.Text } })
+            : new ConflictObjectResult(new { message = text.Text });
     }
 }
