@@ -1,5 +1,6 @@
 using PermissionApp.Application.Features.Organisations.Places;
 using System.Text;
+using Microsoft.Extensions.Options;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Common.Storage;
 using PermissionApp.Application.Features.Authentication.TwoFactor;
@@ -30,8 +31,11 @@ public sealed class LoanApplicationService(
     IAuditLog audit,
     IFileStorage files,
     TimeProvider time,
-    OrgScopeService scopes)
+    OrgScopeService scopes,
+    IOptions<VccSettings> vccOptions)
 {
+    private readonly VccSettings _vcc = vccOptions.Value;
+
     private const int MaxPageSize = 100;
     private static readonly Guid SystemActor = Guid.Empty;
 
@@ -45,18 +49,8 @@ public sealed class LoanApplicationService(
         var (outletId, outletError) = await scopes.OutletForSaleAsync(await scopes.OfAsync(caller, cancellationToken), request.OutletId, cancellationToken);
         if (outletError is not null) throw Field("outletId", outletError);
 
-        var product = request.ProductId is { } productId ? await products.GetProductAsync(productId, cancellationToken) : null;
-        if (product is null || (!product.IsGlobal && product.OwnerMerchantId != merchantId && caller.Type != UserType.SuperAdmin))
-        {
-            throw Field("productId", "Choose a product.");
-        }
-        if (!product.IsActive) throw Field("productId", "This product is no longer sold.");
-        var category = (await products.GetCategoriesAsync(includeArchived: true, cancellationToken))
-            .FirstOrDefault(c => c.Id == product.CategoryId);
-
-        var mrpPaisa = (long)(product.Mrp * 100);
-        var discountPaisa = request.DiscountPaisa ?? 0;
-        if (discountPaisa < 0 || discountPaisa >= mrpPaisa) throw Field("discount", "Enter a discount less than the MRP.");
+        var (product, category, mrpPaisa, discountPaisa) =
+            await ProductForSaleAsync(caller, merchantId, request.ProductId, request.DiscountPaisa, cancellationToken);
 
         var bank = (await gateway.GetBanksAsync(cancellationToken)).FirstOrDefault(b => b.Id == request.BankId.Trim())
             ?? throw Field("bankId", "This bank isn't available for loans right now. Choose another.");
@@ -87,6 +81,47 @@ public sealed class LoanApplicationService(
         await audit.WriteAsync(callerId, "loan.created", "LoanApplication", application.Id,
             new { application.Reference, application.ProductName, application.BankCode, application.LoanPaisa }, cancellationToken);
         return await RespondAsync(application, cancellationToken);
+    }
+
+    /// <summary>
+    /// A sale paid by VCC: the customer picks a bank and a plan, and the gateway makes the down
+    /// payment QR at that bank under our own reference. Saved only once the QR is made.
+    /// </summary>
+    public async Task<LoanApplicationResponse> StartVccAsync(Guid callerId, NewVccSaleRequest request, CancellationToken cancellationToken)
+    {
+        if (!LoanRules.Tenures.Contains(request.Tenure)) throw Field("tenure", "Choose a payment plan.");
+        if (string.IsNullOrWhiteSpace(request.BankId)) throw Field("bankId", "Choose a bank.");
+
+        var caller = await GetCallerAsync(callerId, cancellationToken);
+        var merchantId = caller.Type == UserType.Merchant ? caller.OrganisationId : null;
+        var now = Now();
+        var (outletId, outletError) = await scopes.OutletForSaleAsync(await scopes.OfAsync(caller, cancellationToken), request.OutletId, cancellationToken);
+        if (outletError is not null) throw Field("outletId", outletError);
+
+        var (product, category, mrpPaisa, discountPaisa) =
+            await ProductForSaleAsync(caller, merchantId, request.ProductId, request.DiscountPaisa, cancellationToken);
+
+        var bank = (await gateway.GetBanksAsync(cancellationToken)).FirstOrDefault(b => b.Id == request.BankId.Trim())
+            ?? throw Field("bankId", "This bank isn't available right now. Choose another.");
+
+        var reference = $"AP-{LoanRules.NepalYmd(now)}-{await store.NextNumberAsync("application", cancellationToken):D4}";
+        var sale = LoanApplication.StartVcc(
+            reference, merchantId, caller.Id,
+            product.Id, product.Name, product.Sku, product.Brand,
+            category?.Slug ?? "", category?.Name ?? "",
+            category?.NeedsImei == false ? "Serial Number" : "IMEI Number",
+            LoanRules.PlanFor(mrpPaisa, discountPaisa, request.Tenure),
+            bank.Id, bank.Code, bank.Name);
+        sale.AtOutlet(outletId);
+        var qr = await gateway.CreateQrAsync(
+            sale, await merchants.OfAsync(sale, cancellationToken), sale.QrPaisa, now, cancellationToken);
+        sale.ShowVccQr(qr.Ref, qr.Payload, qr.ExpiresAt);
+
+        await store.AddAsync(sale, cancellationToken);
+        await store.SaveChangesAsync(cancellationToken);
+        await audit.WriteAsync(callerId, "loan.vcc_started", "LoanApplication", sale.Id,
+            new { sale.Reference, sale.ProductName, sale.BankCode, sale.QrPaisa }, cancellationToken);
+        return await RespondAsync(sale, cancellationToken);
     }
 
     public async Task<LoanApplicationResponse> GetAsync(Guid callerId, Guid id, CancellationToken cancellationToken)
@@ -251,6 +286,7 @@ public sealed class LoanApplicationService(
         var application = await GetScopedAsync(caller, id, cancellationToken);
         if (application.SettledAt is not null) throw new ConflictException("This loan is already settled.");
         if (application.Stage != LoanStage.Booked) throw new ConflictException("Only a booked loan can be settled.");
+        if (application.IsVcc && !_vcc.InSettlements) throw new ConflictException("VCC sales aren't settled here.");
 
         var doiFile = await ReadDocumentAsync(doi, "doi", "the signed delivery order invoice", cancellationToken);
         var billFile = await ReadDocumentAsync(bill, "bill", "the VAT bill", cancellationToken);
@@ -348,7 +384,8 @@ public sealed class LoanApplicationService(
                 BankId: query.BankId,
                 CreatedFrom: query.From is { } from ? LoanRules.NepalDayStart(from) : null,
                 CreatedBefore: query.To is { } to ? LoanRules.NepalDayStart(to).AddDays(1) : null,
-                WithoutImei: query.WithoutImei == true), cancellationToken))
+                WithoutImei: query.WithoutImei == true,
+                Method: LoanRules.ParseMethod(query.Method)), cancellationToken))
             .Where(LoanRules.IsListed)
             .ToList();
         var counts = new LoanStatusCounts(
@@ -374,7 +411,9 @@ public sealed class LoanApplicationService(
         var scope = await ScopeOfAsync(await GetCallerAsync(callerId, cancellationToken), query.BranchId, query.OutletId, cancellationToken);
         var (from, to) = LoanRules.Period(query.Range ?? "30d", Now());
         var rows = (await store.ListAsync(new LoanFilter(scope, BankCode: query.Bank, BookedOnly: true,
+                Method: LoanRules.ParseMethod(query.Method),
                 BookedFrom: from, BookedBefore: to == DateTime.MaxValue ? null : to), cancellationToken))
+            .Where(InSettlements)
             .Where(a => query.State switch
             {
                 "SETTLED" => a.SettledAt is not null,
@@ -403,10 +442,10 @@ public sealed class LoanApplicationService(
     {
         var scope = await ScopeOfAsync(await GetCallerAsync(callerId, cancellationToken), place.BranchId, place.OutletId, cancellationToken);
         var now = Now();
-        var all = await store.ListAsync(new LoanFilter(scope), cancellationToken);
+        var all = await store.ListAsync(new LoanFilter(scope, Method: LoanRules.ParseMethod(place.Method)), cancellationToken);
         var today = all.Where(a => a.CreatedAt >= LoanRules.StartOfNepalDay(now)).ToList();
         var booked = all.Where(a => a.Stage == LoanStage.Booked).ToList();
-        var toSettle = booked.Where(a => a.SettledAt is null).ToList();
+        var toSettle = all.Where(a => a.Stage == LoanStage.Booked && a.SettledAt is null).Where(InSettlements).ToList();
         var recent = all.Where(LoanRules.IsListed).OrderByDescending(a => a.CreatedAt).Take(5).ToList();
         var names = await NamesAsync(recent, cancellationToken);
 
@@ -438,6 +477,12 @@ public sealed class LoanApplicationService(
     /// <summary>The loan's account number and Delivery Order No. are ours, from the running numbers.</summary>
     private async Task BookAsync(LoanApplication application, DateTime now, CancellationToken cancellationToken)
     {
+        if (application.IsVcc)
+        {
+            var doi = await store.NextNumberAsync("delivery_invoice", cancellationToken);
+            Step(() => application.BookPaid($"DOI-{LoanRules.NepalYmd(now)}-{doi:D4}", now, LoanRules.Schedule(application.Plan, now)));
+            return;
+        }
         var account = await store.NextNumberAsync("loan_account", cancellationToken);
         var invoice = await store.NextNumberAsync("delivery_invoice", cancellationToken);
         Step(() => application.Book(
@@ -512,7 +557,8 @@ public sealed class LoanApplicationService(
                 ? new LoanSettledResponse(settledAt, a.SettledBy ?? "", a.DoiFileName ?? "", a.VatBillFileName ?? "")
                 : null,
             new LoanRulesResponse(LoanRules.MinQrPaisa, LoanRules.VerifyPaisa, LoanRules.QrExpirySeconds, LoanRules.OtpLength),
-            OutletRef(a, outlets));
+            OutletRef(a, outlets),
+            LoanRules.MethodName(a.PaymentMethod));
     }
 
     private static LoanOutletRef? OutletRef(LoanApplication a, IReadOnlyDictionary<Guid, OutletName>? outlets) =>
@@ -533,7 +579,8 @@ public sealed class LoanApplicationService(
         a.MerchantId is { } m ? names.Stores.GetValueOrDefault(m, "") : "Fintara",
         a.ProductName, BankRef(a), a.AccountName, a.MobileMasked, a.WaiverAgreedAt is not null,
         a.Tenure, a.EmiPaisa, a.LoanPaisa, a.MrpPaisa, a.LoanOfferRef, a.ProductId, a.CategoryName, a.Brand,
-        a.EligibilityNo, a.PreApprovalNo, a.DeliveryInvoiceNo, a.SettledAt, OutletRef(a, names.Outlets));
+        a.EligibilityNo, a.PreApprovalNo, a.DeliveryInvoiceNo, a.SettledAt, OutletRef(a, names.Outlets),
+        LoanRules.MethodName(a.PaymentMethod));
 
     private LoanSettlementResponse SettlementOf(LoanApplication a, ListNames names)
     {
@@ -555,6 +602,28 @@ public sealed class LoanApplicationService(
         (await tenants.GetByTypeAsync(TenantType.Merchant, cancellationToken)).ToDictionary(t => t.Id, t => t.Name);
 
     // ── Helpers ────────────────────────────────────────────────
+
+    /// <summary>Settings "Vcc:InSettlements" off hides paid VCC sales from settlements (nothing is deleted).</summary>
+    private bool InSettlements(LoanApplication application) => !application.IsVcc || _vcc.InSettlements;
+
+    /// <summary>A product the caller may sell, its category, and the MRP and discount in paisa.</summary>
+    private async Task<(Product Product, ProductCategory? Category, long MrpPaisa, long DiscountPaisa)> ProductForSaleAsync(
+        User caller, Guid? merchantId, Guid? productId, long? discount, CancellationToken cancellationToken)
+    {
+        var product = productId is { } id ? await products.GetProductAsync(id, cancellationToken) : null;
+        if (product is null || (!product.IsGlobal && product.OwnerMerchantId != merchantId && caller.Type != UserType.SuperAdmin))
+        {
+            throw Field("productId", "Choose a product.");
+        }
+        if (!product.IsActive) throw Field("productId", "This product is no longer sold.");
+        var category = (await products.GetCategoriesAsync(includeArchived: true, cancellationToken))
+            .FirstOrDefault(c => c.Id == product.CategoryId);
+
+        var mrpPaisa = (long)(product.Mrp * 100);
+        var discountPaisa = discount ?? 0;
+        if (discountPaisa < 0 || discountPaisa >= mrpPaisa) throw Field("discount", "Enter a discount less than the MRP.");
+        return (product, category, mrpPaisa, discountPaisa);
+    }
 
     private async Task<(User Caller, LoanApplication Application)> LoadAsync(
         Guid callerId, Guid id, LoanStage expected, CancellationToken cancellationToken)

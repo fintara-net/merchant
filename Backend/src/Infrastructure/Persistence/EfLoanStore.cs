@@ -26,6 +26,7 @@ public sealed class EfLoanStore(AppDbContext db) : ILoanStore
         if (f.CreatedFrom is { } from) query = query.Where(a => a.CreatedAt >= from);
         if (f.CreatedBefore is { } before) query = query.Where(a => a.CreatedAt < before);
         if (f.WithoutImei) query = query.Where(a => a.WaiverAgreedAt != null);
+        if (f.Method is { } method) query = query.Where(a => a.PaymentMethod == method);
         if (f.BookedOnly) query = query.Where(a => a.Stage == LoanStage.Booked && a.BookedAt != null);
         if (f.BookedFrom is { } bookedFrom) query = query.Where(a => a.BookedAt >= bookedFrom);
         if (f.BookedBefore is { } bookedBefore) query = query.Where(a => a.BookedAt < bookedBefore);

@@ -39,6 +39,16 @@ public sealed class LendingController(
         return Created($"/api/v1/lending/applications/{created.Id}", created);
     }
 
+    /// <summary>A sale paid by VCC: makes the down payment QR at the chosen bank straight away (no account, code or credit check)</summary>
+    [HttpPost("applications/vcc")]
+    [EnableRateLimiting(RateLimitPolicies.LoanRequest)]
+    [RequirePermission(DashboardResources.Lending, PermissionAction.Create)]
+    public async Task<IActionResult> StartVccSale(NewVccSaleRequest request, CancellationToken cancellationToken)
+    {
+        var created = await applications.StartVccAsync(CallerId, request, cancellationToken);
+        return Created($"/api/v1/lending/applications/{created.Id}", created);
+    }
+
     /// <summary>Applications in progress or approved, with filters and paging</summary>
     [HttpGet("applications")]
     [RequirePermission(DashboardResources.Lending, PermissionAction.Read)]

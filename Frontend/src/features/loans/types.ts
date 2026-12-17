@@ -118,9 +118,14 @@ export interface Quote {
   schedule: ScheduleItem[]
 }
 
+/** How the customer pays: an EMI loan through the bank, or by VCC (bank and plan, no account or credit check) */
+export type PaymentMethod = 'LOAN' | 'VCC'
+
 export interface Application {
   id: string
   reference: string
+  /** Absent on older answers: a loan */
+  paymentMethod?: PaymentMethod
   stage: Stage
   stageLabel: string
   status: LoanStatus
@@ -177,7 +182,7 @@ export interface Application {
     qrRef: string
     /** What the QR encodes, from the bank */
     payload: string
-    purpose: 'DOWN_PAYMENT' | 'ACCOUNT_VERIFICATION'
+    purpose: 'DOWN_PAYMENT' | 'ACCOUNT_VERIFICATION' | 'FULL_PAYMENT'
     amountPaisa: number
     status: QrStatus
     expiresAt: string
@@ -226,6 +231,7 @@ export interface LoanOutlet {
 export interface ApplicationListItem {
   id: string
   reference: string
+  paymentMethod?: PaymentMethod
   createdAt: string
   stage: Stage
   stageLabel: string
@@ -332,6 +338,15 @@ export interface LoanSummary {
   today: LoanStats
   settlementDue: SettlementDue
   recent: ApplicationListItem[]
+}
+
+/** A sale by VCC: the product, the bank and plan, any discount and the outlet; no account details */
+export interface NewVccSale {
+  productId: string
+  tenure: number
+  bankId: string
+  discountPaisa?: number
+  outletId?: string
 }
 
 export interface NewApplication {

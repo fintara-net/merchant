@@ -31,3 +31,11 @@ public enum LoanCloseReason
     /// <summary>Closed to start again, e.g. to try another bank.</summary>
     EditedByStore = 2
 }
+
+/// <summary>How the customer pays for the item: an EMI loan through a bank, or in full by VCC.</summary>
+public enum LoanPaymentMethod
+{
+    Loan = 0,
+    /// <summary>The full price by one QR, paid from the customer's virtual credit card. No loan.</summary>
+    Vcc = 1
+}

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using PermissionApp.Domain.Entities;
 using PermissionApp.Application.Features.Lending.Gateway;
 using PermissionApp.Infrastructure.PlusGateway.Wire;
 
@@ -117,6 +118,21 @@ public sealed class WireTests
         var fields = Fields(PaymentQrWire.From(GatewayTestData.Application(), merchant, 1_400_000));
 
         Assert.Equal(["amount", "merchant", "referenceNumber", "remarks"], fields.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void A_vcc_qr_names_the_bank_and_uses_our_own_reference()
+    {
+        var sale = LoanApplication.StartVcc("AP-261217-0001", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Samsung Galaxy A56",
+            "SM-A56", "Samsung", "mobiles", "Mobile phones", "IMEI Number",
+            new LoanPlan(6_999_900, 0, 6, 8000, 5_599_900, 1_400_000, 933_300, 933_400), "BANK-A", "MOCK_BANK_A", "Mock Bank A");
+
+        var body = PaymentQrWire.From(sale, GatewayTestData.Merchant with { Terminal = null }, sale.QrPaisa);
+        var fields = Fields(body);
+
+        Assert.Equal(["amount", "bank", "merchant", "referenceNumber", "remarks"], fields.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(("AP-261217-0001", 14_000m, "MOCK_BANK_A"), (body.ReferenceNumber, body.Amount, body.Bank));
+        Assert.Equal("AP-261217-0001 down payment (VCC)", body.Remarks);
     }
 
     [Theory]

@@ -22,6 +22,7 @@ export function QrStep(props: StepProps) {
   const { data: user } = useQuery(sessionQueryOptions)
   const merchantCode = user?.organisation?.code || app.store.code
   const dp = app.downPayment
+  const vcc = app.paymentMethod === 'VCC'
   const now = useServerNow(app.serverTime)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -110,7 +111,7 @@ export function QrStep(props: StepProps) {
               </div>
             )}
             <p className="mt-2 text-xs text-muted">
-              {`Scan with the ${app.bank.name} app`}
+              {vcc ? 'Scan to pay by VCC' : `Scan with the ${app.bank.name} app`}
             </p>
             {needsNewQr && (
               <p className="absolute inset-x-4 top-1/2 -translate-y-1/2 rounded-md bg-surface/95 px-3 py-2 text-center text-sm font-medium shadow-sm">
@@ -140,9 +141,25 @@ export function QrStep(props: StepProps) {
 
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <h2 className="text-xl font-semibold">
-            {dp?.mode === 'CASH' ? 'Scan to Verify the Account' : 'Scan to Pay Your Down Payment'}
+            {vcc
+              ? 'Scan to Pay the Down Payment by VCC'
+              : dp?.mode === 'CASH'
+                ? 'Scan to Verify the Account'
+                : 'Scan to Pay Your Down Payment'}
           </h2>
-          {dp && (
+          {vcc && qr && (
+            <>
+              <p>
+                Please pay <span className="font-semibold">{rs(qr.amountPaisa)}</span> from the
+                customer&apos;s VCC.
+              </p>
+              <p className="text-sm text-muted">
+                This is the down payment. The VCC then pays {rs(app.plan.emiPaisa)} a month for{' '}
+                {app.plan.tenure} months, through {app.bank.name}.
+              </p>
+            </>
+          )}
+          {dp && !vcc && (
             <>
               <p>
                 Please pay <span className="font-semibold">{rs(dp.qrPaisa)}</span> from the{' '}
@@ -159,8 +176,8 @@ export function QrStep(props: StepProps) {
           )}
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             <dt className="text-muted">Pay From</dt>
-            <dd>Account {app.customer.accountNoMasked} only</dd>
-            <dt className="text-muted">Pre-Approval No.</dt>
+            <dd>{vcc ? 'The customer’s VCC' : `Account ${app.customer.accountNoMasked} only`}</dd>
+            <dt className="text-muted">{vcc ? 'Application No.' : 'Pre-Approval No.'}</dt>
             <dd className="font-semibold">{app.offer?.preApprovalNo ?? app.reference}</dd>
             <dt className="text-muted">Narrative</dt>
             <dd>OneBNPL / {merchantCode}</dd>

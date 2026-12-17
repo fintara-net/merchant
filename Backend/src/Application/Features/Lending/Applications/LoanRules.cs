@@ -162,6 +162,16 @@ public static class LoanRules
         _ => null
     };
 
+    public static string MethodName(LoanPaymentMethod method) => method == LoanPaymentMethod.Vcc ? "VCC" : "LOAN";
+
+    /// <summary>"LOAN" or "VCC"; anything else (or nothing) is no filter.</summary>
+    public static LoanPaymentMethod? ParseMethod(string? method) => method?.Trim().ToUpperInvariant() switch
+    {
+        "LOAN" => LoanPaymentMethod.Loan,
+        "VCC" => LoanPaymentMethod.Vcc,
+        _ => null
+    };
+
     public static string ModeName(LoanPaymentMode mode) => mode switch
     {
         LoanPaymentMode.Qr => "QR",

@@ -90,6 +90,12 @@ export const LENDING_SETTLEMENT_RANGES = [
   { value: '30d', label: 'Last 30 Days' },
 ] as const satisfies readonly { value: SettlementRange; label: string }[]
 
+/** How the customer paid, as the lists and settlements say it */
+export const PAYMENT_METHOD_LABELS: Record<'LOAN' | 'VCC', string> = {
+  LOAN: 'EMI loan',
+  VCC: 'VCC',
+}
+
 export const SETTLEMENT_STATE_LABELS: Record<SettlementState, string> = {
   PENDING: 'To settle',
   SETTLED: 'Settled',
@@ -108,6 +114,14 @@ export const STAGE_LABELS: Record<Stage, string> = {
   BOOKED: 'Loan booked',
   REJECTED: 'Not eligible at this bank',
   CANCELLED: 'Cancelled',
+}
+
+/** A paid VCC sale reaches BOOKED without a loan */
+export const VCC_PAID_LABEL = 'Booked (VCC)'
+
+/** The stage in words, for a loan or a VCC sale */
+export function stageLabelOf(stage: Stage, paymentMethod?: 'LOAN' | 'VCC') {
+  return paymentMethod === 'VCC' && stage === 'BOOKED' ? VCC_PAID_LABEL : STAGE_LABELS[stage]
 }
 
 export const STAGE_HEADINGS: Record<Stage, { title: string }> = {
@@ -132,6 +146,9 @@ export function applicationHeading(app: Application): {
   /** Green for the approval, as the old congratulations box was */
   tone?: 'success'
 } {
+  if (app.paymentMethod === 'VCC' && app.stage === 'DOWN_PAYMENT_PENDING') {
+    return { title: 'Down Payment by VCC' }
+  }
   if (hasPendingRevisedOffer(app)) return { title: 'Revised Offer' }
   if (app.stage !== 'PRE_APPROVED') return STAGE_HEADINGS[app.stage]
   const eligible = app.offer?.eligibleLoanPaisa

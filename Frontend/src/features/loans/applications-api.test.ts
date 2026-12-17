@@ -101,3 +101,51 @@ describe('settlements from the backend', () => {
     expect((form.get('bill') as File).name).toBe('bill.png')
   })
 })
+
+describe('VCC sales', () => {
+  it('lists a paid VCC sale as paid in full and filters by mode', async () => {
+    reply = {
+      items: [{ ...item(null), paymentMethod: 'VCC', accountName: '', tenure: 0, loanPaisa: 0 }],
+      total: 1,
+      counts: { all: 1, draft: 0, preApproved: 0, approved: 1 },
+      page: 1,
+      pageSize: 20,
+    }
+    const list = await applicationsApi.listApplications({ method: 'VCC' })
+
+    expect(list.items[0]).toMatchObject({ paymentMethod: 'VCC', stageLabel: 'Booked (VCC)' })
+    expect(calls[0]).toMatchObject({ method: 'GET', path: '/lending/applications' })
+  })
+
+  it('reads an older answer without a payment method as a loan', async () => {
+    reply = {
+      items: [item(null)],
+      total: 1,
+      counts: { all: 1, draft: 0, preApproved: 0, approved: 1 },
+      page: 1,
+      pageSize: 20,
+    }
+    const list = await applicationsApi.listApplications({})
+
+    expect(list.items[0]).toMatchObject({ paymentMethod: 'LOAN', stageLabel: 'Loan booked' })
+  })
+
+  it('starts a VCC sale with the product, bank and plan but no account details', async () => {
+    reply = undefined
+    await applicationsApi
+      .startVccSale({
+        productId: 'p1',
+        tenure: 6,
+        bankId: 'b1',
+        discountPaisa: 99_900,
+        outletId: 'o1',
+      })
+      .catch(() => undefined)
+
+    expect(calls[0]).toEqual({
+      method: 'POST',
+      path: '/lending/applications/vcc',
+      body: { productId: 'p1', tenure: 6, bankId: 'b1', discountPaisa: 99_900, outletId: 'o1' },
+    })
+  })
+})

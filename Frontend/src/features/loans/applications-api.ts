@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { api, ApiError } from '@/lib/api-client'
 import { saveFile } from '@/lib/save-file'
 import { hasPendingRevisedOffer } from './format'
-import { REVISED_OFFER_LABEL, STAGE_LABELS, stageRef, statusOf } from './labels'
+import { REVISED_OFFER_LABEL, stageLabelOf, stageRef, statusOf } from './labels'
 import { LosError } from './catalog'
 import type {
   Application,
@@ -17,6 +17,8 @@ import type {
   LoanStatus,
   LoanSummary,
   NewApplication,
+  NewVccSale,
+  PaymentMethod,
   SettlementRange,
   SettlementState,
   Stage,
@@ -43,6 +45,8 @@ export interface ApplicationFilters {
   to?: string
   /** Only loans sold without the IMEI */
   withoutImei?: boolean
+  /** Only EMI loans, or only VCC sales */
+  method?: PaymentMethod
   /** Only loans sold at this branch's outlets, or this outlet (within what the user sees) */
   branchId?: string
   outletId?: string
@@ -81,6 +85,8 @@ const CLOSE_REASONS = [
   'BOOKING_FAILED',
 ] as const
 
+const methodSchema = z.enum(['LOAN', 'VCC']).default('LOAN')
+
 const bankSchema = z.object({
   id: z.string(),
   code: z.string(),
@@ -91,6 +97,7 @@ const bankSchema = z.object({
 const applicationSchema = z.object({
   id: z.string(),
   reference: z.string(),
+  paymentMethod: methodSchema,
   stage: z.enum(STAGES),
   closeReason: z.enum(CLOSE_REASONS).nullable(),
   closeReasonText: z.string().nullable(),
@@ -159,7 +166,7 @@ const applicationSchema = z.object({
     .object({
       qrRef: z.string(),
       payload: z.string(),
-      purpose: z.enum(['DOWN_PAYMENT', 'ACCOUNT_VERIFICATION']),
+      purpose: z.enum(['DOWN_PAYMENT', 'ACCOUNT_VERIFICATION', 'FULL_PAYMENT']),
       amountPaisa: z.number(),
       status: z.enum(['WAITING', 'SCANNED', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED']),
       expiresAt: z.string(),
@@ -196,6 +203,7 @@ const applicationSchema = z.object({
 const listItemSchema = z.object({
   id: z.string(),
   reference: z.string(),
+  paymentMethod: methodSchema,
   createdAt: z.string(),
   stage: z.enum(STAGES),
   revisedOfferPending: z.boolean(),
@@ -283,7 +291,7 @@ const summarySchema = z.object({
 function applicationOf(s: z.infer<typeof applicationSchema>): Application {
   const app: Application = {
     ...s,
-    stageLabel: STAGE_LABELS[s.stage],
+    stageLabel: stageLabelOf(s.stage, s.paymentMethod),
     status: statusOf(s),
     bankMessage: null,
     plan: { ...s.plan, serviceFeePaisa: null },
@@ -297,7 +305,7 @@ function listItemOf(s: z.infer<typeof listItemSchema>): ApplicationListItem {
   const { revisedOfferPending, ...item } = s
   return {
     ...item,
-    stageLabel: revisedOfferPending ? REVISED_OFFER_LABEL : STAGE_LABELS[s.stage],
+    stageLabel: revisedOfferPending ? REVISED_OFFER_LABEL : stageLabelOf(s.stage, s.paymentMethod),
     status: statusOf({ stage: s.stage, settlement: s.settledAt }),
     ref: stageRef(s),
   }
@@ -332,6 +340,22 @@ export const applicationsApi = {
             accountNumber: input.accountNumber,
             accountName: input.accountName,
             mobile: input.mobile,
+            discountPaisa: input.discountPaisa ?? null,
+            outletId: input.outletId ?? null,
+          },
+        }),
+      ),
+    ),
+
+  /** A sale by VCC: the down payment QR at the chosen bank is made straight away */
+  startVccSale: (input: NewVccSale) =>
+    call(async () =>
+      applicationOf(
+        await api.post('/lending/applications/vcc', applicationSchema, {
+          body: {
+            productId: input.productId,
+            tenure: input.tenure,
+            bankId: input.bankId,
             discountPaisa: input.discountPaisa ?? null,
             outletId: input.outletId ?? null,
           },
@@ -432,6 +456,7 @@ export const applicationsApi = {
           from: filters.from,
           to: filters.to,
           withoutImei: filters.withoutImei,
+          method: filters.method,
           branchId: filters.branchId,
           outletId: filters.outletId,
           page: filters.page,
@@ -456,6 +481,7 @@ export const applicationsApi = {
     range?: SettlementRange
     bank?: string
     state?: SettlementState
+    method?: PaymentMethod
     branchId?: string
     outletId?: string
     page?: number
@@ -476,11 +502,11 @@ export const applicationsApi = {
 
   emiSales: (
     ranges: readonly SettlementRange[],
-    place: { branchId?: string; outletId?: string } = {},
+    place: { branchId?: string; outletId?: string; method?: PaymentMethod } = {},
   ): Promise<EmiSales[]> =>
     call(async () => {
       const summary = await api.get('/lending/applications/summary', summarySchema, {
-        query: { branchId: place.branchId, outletId: place.outletId },
+        query: { branchId: place.branchId, outletId: place.outletId, method: place.method },
       })
       return ranges.map((range) => {
         const found = summary.emiSales.find((s) => s.range === range)
@@ -488,10 +514,12 @@ export const applicationsApi = {
       })
     }),
 
-  summary: (place: { branchId?: string; outletId?: string } = {}): Promise<LoanSummary> =>
+  summary: (
+    place: { branchId?: string; outletId?: string; method?: PaymentMethod } = {},
+  ): Promise<LoanSummary> =>
     call(async () => {
       const summary = await api.get('/lending/applications/summary', summarySchema, {
-        query: { branchId: place.branchId, outletId: place.outletId },
+        query: { branchId: place.branchId, outletId: place.outletId, method: place.method },
       })
       return {
         today: summary.today,

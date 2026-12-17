@@ -12,12 +12,14 @@ import {
   DEMO_MERCHANT,
   lendingBanksQueryOptions,
   DOWN_PAYMENT_MODE_LABELS,
+  PAYMENT_METHOD_LABELS,
   pct,
   rs,
   SERVICE_FEE_BPS,
   SettlementPanel,
   settlementOf,
   VAT_BPS,
+  VccBadge,
   type Application,
 } from '@/features/loans'
 import { PERMISSIONS, requirePermission, usePermissions } from '@/features/permissions'
@@ -134,6 +136,8 @@ function SettlementDetails({
 }) {
   const { plan } = app
   const dp = app.downPayment
+  // By VCC: settled like a loan, but with no eligibility or pre-approval numbers
+  const vcc = app.paymentMethod === 'VCC'
   const discount = plan.discountPaisa ?? 0
   const deviceLabel = app.device?.label ?? app.product.deviceLabel ?? 'IMEI Number'
   const account = DEMO_MERCHANT.settlementAccount
@@ -151,8 +155,13 @@ function SettlementDetails({
         title="References"
         rows={[
           { label: 'Application No.', value: app.reference },
-          { label: 'Loan Eligibility No.', value: app.eligibilityNo ?? '–' },
-          { label: 'Pre-Approval No.', value: app.offer?.preApprovalNo ?? '–' },
+          { label: 'Mode', value: vcc ? <VccBadge /> : PAYMENT_METHOD_LABELS.LOAN },
+          ...(vcc
+            ? []
+            : [
+                { label: 'Loan Eligibility No.', value: app.eligibilityNo ?? '–' },
+                { label: 'Pre-Approval No.', value: app.offer?.preApprovalNo ?? '–' },
+              ]),
           { label: 'Delivery Order Invoice No.', value: app.booking?.deliveryInvoiceNo ?? '–' },
           ...(dp?.cashReceiptNo ? [{ label: 'Cash Receipt No.', value: dp.cashReceiptNo }] : []),
         ]}
@@ -175,53 +184,67 @@ function SettlementDetails({
           ...(discount > 0 ? [{ label: 'Discount', value: rs(discount) }] : []),
         ]}
       />
-      <DetailGroup
-        title="Loan"
-        rows={[
-          {
-            label: `EMI Loan Amount (${pct(plan.financeBps)} Financed)`,
-            value: rs(plan.loanPaisa),
-          },
-        ]}
-      />
-      <DetailGroup
-        title="Service Fee"
-        rows={[
-          {
-            label: `Service Fee (${pct(SERVICE_FEE_BPS)} of the EMI Loan Amount)`,
-            value: rs(money.serviceFeePaisa),
-          },
-          { label: `VAT on Service Fee (${pct(VAT_BPS)})`, value: rs(money.vatPaisa) },
-        ]}
-      />
-      <DetailGroup
-        title="Down Payment"
-        rows={[
-          {
-            label: `Down Payment Amount (${pct(10_000 - plan.financeBps)})`,
-            value: rs(plan.downPaymentPaisa),
-          },
-          { label: 'Paid By', value: dp ? DOWN_PAYMENT_MODE_LABELS[dp.mode] : '–', sub: true },
-          ...(dp && dp.cashPaisa > 0
-            ? [{ label: 'Cash at the Counter', value: rs(dp.cashPaisa), sub: true }]
-            : []),
-          ...(dp && dp.qrPaisa > 0
-            ? [{ label: 'Mobile Banking (QR)', value: rs(dp.qrPaisa), sub: true }]
-            : []),
-        ]}
-      />
+      <>
+        <DetailGroup
+          title="Loan"
+          rows={[
+            {
+              label: `EMI Loan Amount (${pct(plan.financeBps)} Financed)`,
+              value: rs(plan.loanPaisa),
+            },
+          ]}
+        />
+        <DetailGroup
+          title="Service Fee"
+          rows={[
+            {
+              label: `Service Fee (${pct(SERVICE_FEE_BPS)} of the EMI Loan Amount)`,
+              value: rs(money.serviceFeePaisa),
+            },
+            { label: `VAT on Service Fee (${pct(VAT_BPS)})`, value: rs(money.vatPaisa) },
+          ]}
+        />
+        <DetailGroup
+          title="Down Payment"
+          rows={[
+            {
+              label: `Down Payment Amount (${pct(10_000 - plan.financeBps)})`,
+              value: rs(plan.downPaymentPaisa),
+            },
+            {
+              label: 'Paid By',
+              value: vcc ? 'VCC (QR)' : dp ? DOWN_PAYMENT_MODE_LABELS[dp.mode] : '–',
+              sub: true,
+            },
+            ...(dp && dp.cashPaisa > 0
+              ? [{ label: 'Cash at the Counter', value: rs(dp.cashPaisa), sub: true }]
+              : []),
+            ...(dp && dp.qrPaisa > 0
+              ? [{ label: 'Mobile Banking (QR)', value: rs(dp.qrPaisa), sub: true }]
+              : []),
+          ]}
+        />
+      </>
       <div className="rounded-md bg-highlight text-sm text-highlight-ink">
         <dl className="pt-3">
           {[
             { label: 'EMI Loan Amount', value: rs(money.loanPaisa) },
             ...(money.qrPaisa > 0
-              ? [{ label: 'Down Payment by Mobile Banking (QR)', value: `+ ${rs(money.qrPaisa)}` }]
+              ? [
+                  {
+                    label: vcc ? 'Down Payment by VCC (QR)' : 'Down Payment by Mobile Banking (QR)',
+                    value: `+ ${rs(money.qrPaisa)}`,
+                  },
+                ]
               : []),
             {
               label: `Service Fee (${pct(SERVICE_FEE_BPS)})`,
               value: `− ${rs(money.serviceFeePaisa)}`,
             },
-            { label: `VAT on Service Fee (${pct(VAT_BPS)})`, value: `− ${rs(money.vatPaisa)}` },
+            {
+              label: `VAT on Service Fee (${pct(VAT_BPS)})`,
+              value: `− ${rs(money.vatPaisa)}`,
+            },
           ].map((row) => (
             <div key={row.label} className="flex items-baseline justify-between gap-4 px-4 py-1">
               <dt>{row.label}</dt>

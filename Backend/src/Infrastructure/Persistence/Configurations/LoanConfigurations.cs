@@ -34,6 +34,7 @@ public sealed class LoanApplicationConfiguration : IEntityTypeConfiguration<Loan
         builder.Property(a => a.ConsentText).IsRequired().HasMaxLength(500);
 
         builder.Property(a => a.Stage).IsRequired().HasConversion<string>().HasMaxLength(30);
+        builder.Property(a => a.PaymentMethod).IsRequired().HasConversion<string>().HasMaxLength(10);
         builder.Property(a => a.CloseReason).HasConversion<string>().HasMaxLength(30);
         builder.Property(a => a.CloseMessage).HasMaxLength(300);
         builder.Property(a => a.GatewayReference).HasMaxLength(64);
@@ -63,6 +64,7 @@ public sealed class LoanApplicationConfiguration : IEntityTypeConfiguration<Loan
 
         builder.Property(a => a.Version).IsConcurrencyToken();
         builder.Ignore(a => a.Plan);
+        builder.Ignore(a => a.IsVcc);
         builder.Ignore(a => a.PartialApproval);
         builder.Ignore(a => a.HasPendingRevisedOffer);
 
@@ -80,6 +82,7 @@ public sealed class LoanApplicationConfiguration : IEntityTypeConfiguration<Loan
         // Reports list each merchant's newest first; settlements go by booking date and bank
         builder.HasIndex(a => new { a.MerchantId, a.CreatedAt });
         builder.HasIndex(a => a.Stage);
+        builder.HasIndex(a => a.PaymentMethod);
         builder.HasIndex(a => a.BookedAt);
         builder.HasIndex(a => a.BankId);
     }

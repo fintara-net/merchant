@@ -73,11 +73,13 @@ public sealed class LoanApplicationServiceTests : IDisposable
 
     private readonly AesGcmSecretProtector _protector;
 
+    private readonly VccSettings _vcc = new();
+
     private LoanApplicationService Service(IPlusGatewayClient gateway, IAuditLog audit) => new(
         new EfLoanStore(_db), gateway,
         new SaleMerchant(new EfTenantRepository(_db), new EfBranchRepository(_db)),
         new EfProductStore(_db), new EfUserRepository(_db), new EfTenantRepository(_db), _protector, audit, _files, _clock,
-        new OrgScopeService(new EfOrgPlaceStore(_db)));
+        new OrgScopeService(new EfOrgPlaceStore(_db)), Options.Create(_vcc));
 
     /// <summary>The same service, with an audit log that fails for one action.</summary>
     private LoanApplicationService WithAuditFailingOn(string action) => Service(_gateway, new FailingAuditLog(new EfAuditLog(_db), action));
@@ -692,5 +694,132 @@ public sealed class LoanApplicationServiceTests : IDisposable
     {
         var key = PermissionApp.Application.Common.Storage.StorageKeys.LoanDocument(Guid.NewGuid(), "doi", "pdf");
         Assert.False(key.StartsWith(PermissionApp.Application.Common.Storage.StorageKeys.PublicFolder + "/"));
+    }
+
+    // ── Paid by VCC ────────────────────────────────────────────
+
+    private Task<LoanApplicationResponse> VccAsync(Product product, long? discount = null, string bankId = "BANK001", int tenure = 6) =>
+        _loans.StartVccAsync(_kingswayUser.Id, new NewVccSaleRequest(product.Id, tenure, bankId, discount), Token);
+
+    private Task<LoanApplicationResponse> CompleteAsync(Guid id) =>
+        _loans.CompletePaymentAsync(_kingswayUser.Id, id, new CompletePaymentRequest(null), Token);
+
+    [Fact]
+    public async Task A_vcc_sale_asks_the_chosen_bank_for_a_qr_of_the_down_payment_on_its_plan()
+    {
+        _gateway.Banks.Add(new GatewayBank("BANK-A", "MOCK_BANK_A", "Mock Bank A"));
+        var plan = LoanRules.PlanFor(6_999_900, 99_900, 9);
+
+        var sale = await VccAsync(_samsung, discount: 99_900, bankId: "BANK-A", tenure: 9);
+        var row = await RowAsync(sale.Id);
+
+        Assert.Equal(["banks", "qr"], _gateway.Calls);
+        Assert.Equal(plan.DownPaymentPaisa, _gateway.LastQr!.Value.AmountPaisa);
+        Assert.Equal(("VCC", "DOWN_PAYMENT_PENDING", "DOWN_PAYMENT", plan.DownPaymentPaisa),
+            (sale.PaymentMethod, sale.Stage, sale.Qr!.Purpose, sale.Qr.AmountPaisa));
+        Assert.Equal(("MOCK_BANK_A", "Mock Bank A", row.Reference), (row.BankCode, row.BankName, row.GatewayReference));
+        Assert.Equal((plan.LoanPaisa, 9, plan.EmiPaisa, "", ""), (row.LoanPaisa, row.Tenure, row.EmiPaisa, row.AccountNumberMasked, row.MobileMasked));
+        Assert.Null(sale.Otp);
+        Assert.Equal(9, sale.Instalments.Count);
+    }
+
+    [Fact]
+    public async Task A_vcc_sale_needs_a_known_bank_and_a_plan()
+    {
+        await Assert.ThrowsAsync<ConflictException>(() => VccAsync(_samsung, bankId: "BANK999"));
+        await Assert.ThrowsAsync<ConflictException>(() => VccAsync(_samsung, bankId: ""));
+        await Assert.ThrowsAsync<ConflictException>(() => VccAsync(_samsung, tenure: 7));
+
+        Assert.Empty(await _db.LoanApplications.ToListAsync(Token));
+    }
+
+    [Fact]
+    public async Task When_the_qr_cant_be_made_no_vcc_sale_is_saved()
+    {
+        _gateway.Failures["qr"] = new PlusGatewayUnavailableException("down");
+
+        await Assert.ThrowsAsync<PlusGatewayUnavailableException>(() => VccAsync(_samsung));
+
+        Assert.Empty(await _db.LoanApplications.ToListAsync(Token));
+    }
+
+    [Fact]
+    public async Task A_paid_vcc_sale_is_booked_with_a_doi_and_its_emis_but_no_loan_account()
+    {
+        var sale = await VccAsync(_samsung);
+        _gateway.Payment = PaymentState.Pending;
+        await Assert.ThrowsAsync<ConflictException>(() => CompleteAsync(sale.Id));
+
+        _gateway.Payment = PaymentState.Paid;
+        var booked = await CompleteAsync(sale.Id);
+        var row = await _db.LoanApplications.Include(a => a.Instalments).AsNoTracking().SingleAsync(a => a.Id == sale.Id, Token);
+
+        Assert.Equal(("BOOKED", "PAID"), (booked.Stage, booked.Qr!.Status));
+        Assert.StartsWith("DOI-", booked.Booking!.DeliveryInvoiceNo);
+        Assert.Null(booked.Booking.LoanAccountNo);
+        Assert.Equal(6, row.Instalments.Count);
+    }
+
+    [Fact]
+    public async Task The_loan_steps_are_refused_for_a_vcc_sale()
+    {
+        var sale = await VccAsync(_samsung);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            _loans.VerifyOtpAsync(_kingswayUser.Id, sale.Id, new VerifyOtpRequest("123456"), Token));
+        await Assert.ThrowsAsync<ConflictException>(() => PayByQrAsync(sale.Id));
+        var cancelled = await _loans.CancelAsync(_kingswayUser.Id, sale.Id, new CancelLoanRequest(null), Token);
+
+        Assert.Equal("CANCELLED", cancelled.Stage);
+    }
+
+    [Fact]
+    public async Task Vcc_sales_are_settled_like_loans_with_their_mode_and_filtered_in_the_figures()
+    {
+        var vcc = await VccAsync(_samsung);
+        await CompleteAsync(vcc.Id);
+        await BookedAsync();
+
+        var all = await _loans.SettlementsAsync(_kingswayUser.Id, new LoanSettlementQuery("today", null, null, null, null), Token);
+        var onlyVcc = await _loans.SettlementsAsync(_kingswayUser.Id, new LoanSettlementQuery("today", null, null, null, null, Method: "VCC"), Token);
+        var list = await _loans.ListAsync(_kingswayUser.Id,
+            new LoanListQuery(null, null, null, null, null, null, null, null, null, null, null, null, Method: "VCC"), Token);
+        var summary = await _loans.SummaryAsync(_kingswayUser.Id, Token);
+        var vccSummary = await _loans.SummaryAsync(_kingswayUser.Id, new LoanPlaceQuery(null, null, "VCC"), Token);
+        var loanSummary = await _loans.SummaryAsync(_kingswayUser.Id, new LoanPlaceQuery(null, null, "LOAN"), Token);
+
+        Assert.Equal(2, all.Total);
+        var row = Assert.Single(onlyVcc.Items);
+        // The same fee as a loan
+        var (fee, vat, settlement) = LoanRules.Settlement(vcc.Plan.LoanPaisa, vcc.Plan.DownPaymentPaisa);
+        Assert.True(fee > 0);
+        Assert.Equal(("VCC", fee, vat, settlement), (row.Loan.PaymentMethod, row.ServiceFeePaisa, row.VatPaisa, row.SettlementPaisa));
+        Assert.Equal(vcc.Id, Assert.Single(list.Items).Id);
+        Assert.Equal(2, summary.SettlementDue.Count);
+        Assert.Equal((2, 2), (summary.Today.Booked, summary.EmiSales.Single(s => s.Range == "today").Count));
+        Assert.Equal((1, 1), (vccSummary.Today.Booked, vccSummary.EmiSales.Single(s => s.Range == "today").Count));
+        Assert.Equal((1, 1), (loanSummary.Today.Booked, loanSummary.SettlementDue.Count));
+
+        var settled = await SettleAsync(vcc.Id);
+        Assert.NotNull(settled.Settlement);
+    }
+
+    [Fact]
+    public async Task With_vcc_out_of_settlements_they_are_hidden_and_cant_be_settled_but_kept()
+    {
+        var vcc = await VccAsync(_samsung);
+        await CompleteAsync(vcc.Id);
+        _vcc.InSettlements = false;
+
+        var settlements = await _loans.SettlementsAsync(_kingswayUser.Id, new LoanSettlementQuery("today", null, null, null, null), Token);
+        var summary = await _loans.SummaryAsync(_kingswayUser.Id, Token);
+
+        Assert.Empty(settlements.Items);
+        Assert.Equal(0, summary.SettlementDue.Count);
+        await Assert.ThrowsAsync<ConflictException>(() => SettleAsync(vcc.Id));
+        Assert.Equal(LoanStage.Booked, (await RowAsync(vcc.Id)).Stage);
+
+        _vcc.InSettlements = true;
+        Assert.Single((await _loans.SettlementsAsync(_kingswayUser.Id, new LoanSettlementQuery("today", null, null, null, null), Token)).Items);
     }
 }

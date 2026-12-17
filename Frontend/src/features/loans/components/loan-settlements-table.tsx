@@ -1,4 +1,5 @@
 import { NoImeiBadge } from './no-imei-badge'
+import { VccBadge } from './vcc-badge'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -6,7 +7,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { SkeletonRows } from '@/components/ui/skeleton'
 import { Table, TBody, Td, Th, THead } from '@/components/ui/table'
 import { formatMoney, formatTransactionDate } from '@/features/transactions'
-import { SETTLEMENT_STATE_LABELS } from '../labels'
+import { PAYMENT_METHOD_LABELS, SETTLEMENT_STATE_LABELS } from '../labels'
 import type { LoanSettlement } from '../types'
 import { BankBadge } from './bank-badge'
 
@@ -86,6 +87,7 @@ export function LoanSettlementsTable({
               <Th>Customer</Th>
               <Th>Product</Th>
               <Th>Bank</Th>
+              <Th>Mode</Th>
               <Th className="text-right">Tenure</Th>
               <Th className="text-right">Settlement</Th>
               <Th>Status</Th>
@@ -93,7 +95,7 @@ export function LoanSettlementsTable({
           </THead>
           <TBody>
             {loading ? (
-              <SkeletonRows rows={8} columns={10} />
+              <SkeletonRows rows={8} columns={11} />
             ) : (
               settlements.map((s, i) => (
                 <tr key={s.id}>
@@ -112,7 +114,7 @@ export function LoanSettlementsTable({
                   </Td>
                   <Td className="max-w-44">
                     <span className="block truncate" title={s.accountName}>
-                      {s.accountName}
+                      {s.accountName || '–'}
                     </span>
                   </Td>
                   <Td className="max-w-52">
@@ -127,7 +129,8 @@ export function LoanSettlementsTable({
                       <span className="sr-only">{s.bank.name}</span>
                     </span>
                   </Td>
-                  <Td className="text-right">{s.tenure} months</Td>
+                  <Td>{s.paymentMethod === 'VCC' ? <VccBadge /> : PAYMENT_METHOD_LABELS.LOAN}</Td>
+                  <Td className="text-right">{`${s.tenure} months`}</Td>
                   <Td className="text-right font-semibold">{formatMoney(s.settlementPaisa)}</Td>
                   <Td>
                     <SettlementStatus settlement={s} canSettle={canSettle} />
@@ -145,7 +148,12 @@ export function LoanSettlementsTable({
           <li key={s.id} className="flex items-start gap-3 px-4 py-3">
             <BankBadge bank={s.bank} className="mt-0.5 h-8 w-16 border border-border" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{s.accountName}</span>
+              <span className="flex items-center gap-1.5">
+                <span className="truncate font-medium">
+                  {s.paymentMethod === 'VCC' ? s.productName : s.accountName}
+                </span>
+                {s.paymentMethod === 'VCC' && <VccBadge />}
+              </span>
               <span className="mt-0.5 block truncate text-xs text-muted">
                 {formatTransactionDate(s.approvedAt)}, {s.productName}
               </span>

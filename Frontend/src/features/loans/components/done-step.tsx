@@ -52,6 +52,9 @@ function InvoiceGroup({ title, rows }: { title: string; rows: Row[] }) {
 export function DoneStep({ app }: StepProps) {
   const { plan } = app
   const dp = app.downPayment
+  // By VCC: the EMIs and down payment as for a loan, but no loan numbers or customer account
+  const vcc = app.paymentMethod === 'VCC'
+  const customerName = vcc ? '' : app.customer.accountName
   const first = app.instalments[0]
   const last = app.instalments.at(-1)
   const discount = plan.discountPaisa ?? 0
@@ -72,14 +75,18 @@ export function DoneStep({ app }: StepProps) {
     },
   ]
   if (dp) {
-    downPaymentRows.push({ label: 'Paid By', value: DOWN_PAYMENT_MODE_LABELS[dp.mode], sub: true })
+    downPaymentRows.push({
+      label: 'Paid By',
+      value: vcc ? 'VCC (QR)' : DOWN_PAYMENT_MODE_LABELS[dp.mode],
+      sub: true,
+    })
     if (dp.cashPaisa > 0) {
       downPaymentRows.push({ label: 'Cash Amount', value: rs(dp.cashPaisa), sub: true })
       if (dp.cashReceiptNo) {
         downPaymentRows.push({ label: 'Cash Receipt No.', value: dp.cashReceiptNo, sub: true })
       }
     }
-    if (dp.qrPaisa > 0) {
+    if (dp.qrPaisa > 0 && !vcc) {
       downPaymentRows.push({ label: 'Mobile Banking Amount', value: rs(dp.qrPaisa), sub: true })
     }
   }
@@ -92,10 +99,19 @@ export function DoneStep({ app }: StepProps) {
           <CircleCheck />
         </StepIcon>
         <h2 className="text-xl font-semibold">Thank You for Your Purchase!</h2>
-        <p className="text-sm text-muted">
-          Congratulations, {app.customer.accountName}. Your EMI loan from{' '}
-          <span className="font-semibold text-foreground">{app.bank.name}</span> is now active.
-        </p>
+        {vcc ? (
+          <p className="text-sm text-muted">
+            The down payment of{' '}
+            <span className="font-semibold text-foreground">{rs(plan.downPaymentPaisa)}</span> was
+            paid by VCC. The VCC pays {plan.tenure} EMIs of {rs(plan.emiPaisa)} through{' '}
+            {app.bank.name}.
+          </p>
+        ) : (
+          <p className="text-sm text-muted">
+            Congratulations, {app.customer.accountName}. Your EMI loan from{' '}
+            <span className="font-semibold text-foreground">{app.bank.name}</span> is now active.
+          </p>
+        )}
       </div>
 
       {/* Invoice heading: OneBNPL and the bank, the invoice number and date */}
@@ -117,15 +133,22 @@ export function DoneStep({ app }: StepProps) {
 
       <InvoiceGroup
         title="References"
-        rows={[
-          { label: 'Application No.', value: app.reference },
-          { label: 'Loan Eligibility No.', value: app.eligibilityNo ?? '–' },
-          { label: 'Pre-Approval No.', value: app.offer?.preApprovalNo ?? '–' },
-          {
-            label: `Loan Account No. (${app.bank.name})`,
-            value: app.booking?.loanAccountNo ?? '–',
-          },
-        ]}
+        rows={
+          vcc
+            ? [
+                { label: 'Application No.', value: app.reference },
+                { label: 'Payment Method', value: 'VCC' },
+              ]
+            : [
+                { label: 'Application No.', value: app.reference },
+                { label: 'Loan Eligibility No.', value: app.eligibilityNo ?? '–' },
+                { label: 'Pre-Approval No.', value: app.offer?.preApprovalNo ?? '–' },
+                {
+                  label: `Loan Account No. (${app.bank.name})`,
+                  value: app.booking?.loanAccountNo ?? '–',
+                },
+              ]
+        }
       />
       <InvoiceGroup
         title="Merchant and Customer"
@@ -139,10 +162,14 @@ export function DoneStep({ app }: StepProps) {
               .filter(Boolean)
               .join(' · '),
           },
-          {
-            label: 'Customer',
-            value: `${app.customer.accountName} · Mobile ${app.customer.mobileMasked}`,
-          },
+          ...(vcc
+            ? []
+            : [
+                {
+                  label: 'Customer',
+                  value: `${app.customer.accountName} · Mobile ${app.customer.mobileMasked}`,
+                },
+              ]),
         ]}
       />
       <InvoiceGroup
@@ -163,36 +190,41 @@ export function DoneStep({ app }: StepProps) {
           ...(discount > 0 ? [{ label: 'Discount', value: rs(discount) }] : []),
         ]}
       />
-      <InvoiceGroup
-        title="EMI"
-        rows={[
-          {
-            label: `EMI Loan Amount (${pct(plan.financeBps)} Financed)`,
-            value: rs(plan.loanPaisa),
-          },
-          { label: 'Number of EMIs', value: String(plan.tenure) },
-          {
-            label: 'Monthly Installment',
-            value: rs(plan.emiPaisa),
-          },
-          { label: 'First Installment Due', value: first?.dueDate ?? '–' },
-          { label: 'Last Installment Due', value: last?.dueDate ?? '–' },
-        ]}
-      />
-      <InvoiceGroup title="Down Payment" rows={downPaymentRows} />
-
-      {/* The customer's agreement, as in the demo but without a tick box: signing confirms it */}
-      <p className="w-full rounded-lg border border-border bg-surface-sunken px-3.5 py-3 text-left text-sm print:bg-transparent print:px-2.5 print:py-1.5 print:text-[9.5pt] print:leading-snug">
-        I, <span className="font-semibold">{app.customer.accountName}</span>, hereby agree to the
-        terms and conditions of the EMI loan from {app.bank.name} arranged through OneBNPL,
-        including paying {plan.tenure} EMIs of {rs(plan.emiPaisa)}
-        {first && last ? ` from ${first.dueDate} to ${last.dueDate}` : ''}.
-      </p>
+      {/* The EMIs and the down payment; the agreement only for a loan */}
+      <>
+        <InvoiceGroup
+          title="EMI"
+          rows={[
+            {
+              label: `EMI Loan Amount (${pct(plan.financeBps)} Financed)`,
+              value: rs(plan.loanPaisa),
+            },
+            { label: 'Number of EMIs', value: String(plan.tenure) },
+            {
+              label: 'Monthly Installment',
+              value: rs(plan.emiPaisa),
+            },
+            { label: 'First Installment Due', value: first?.dueDate ?? '–' },
+            { label: 'Last Installment Due', value: last?.dueDate ?? '–' },
+            ...(vcc ? [{ label: 'EMIs Paid By', value: 'VCC' }] : []),
+          ]}
+        />
+        <InvoiceGroup title="Down Payment" rows={downPaymentRows} />
+        {/* The customer's agreement, as in the demo but without a tick box: signing confirms it */}
+        {!vcc && (
+          <p className="w-full rounded-lg border border-border bg-surface-sunken px-3.5 py-3 text-left text-sm print:bg-transparent print:px-2.5 print:py-1.5 print:text-[9.5pt] print:leading-snug">
+            I, <span className="font-semibold">{app.customer.accountName}</span>, hereby agree to
+            the terms and conditions of the EMI loan from {app.bank.name} arranged through OneBNPL,
+            including paying {plan.tenure} EMIs of {rs(plan.emiPaisa)}
+            {first && last ? ` from ${first.dueDate} to ${last.dueDate}` : ''}.
+          </p>
+        )}
+      </>
 
       {/* Signed on the printed invoice */}
       <div className="mt-6 grid w-full grid-cols-2 gap-8 text-left text-sm print:mt-3">
         <Signature label="Merchant’s Signature" name={merchant.name} />
-        <Signature label="Customer’s Signature" name={app.customer.accountName} />
+        <Signature label="Customer’s Signature" name={customerName} />
       </div>
 
       <div className="flex flex-wrap justify-center gap-2 print:hidden">

@@ -2,7 +2,7 @@ import { toExcel, type ExcelColumn } from '@/lib/excel'
 import { saveFile } from '@/lib/save-file'
 import { formatTransactionDate } from '@/features/transactions'
 import { loansApi, type ApplicationSearch, type LoanSettlementSearch } from './api'
-import { LOAN_STATUS_LABELS, SETTLEMENT_STATE_LABELS } from './labels'
+import { LOAN_STATUS_LABELS, PAYMENT_METHOD_LABELS, SETTLEMENT_STATE_LABELS } from './labels'
 import type { ApplicationListItem, LoanSettlement } from './types'
 
 /**
@@ -32,6 +32,7 @@ const nepalToday = () => new Date(Date.now() + (5 * 60 + 45) * 60_000).toISOStri
 const APPLICATION_COLUMNS: ExcelColumn<ApplicationListItem>[] = [
   { header: 'Application No.', value: (a) => a.reference, width: 18 },
   { header: 'Started', value: (a) => dateTime(a.createdAt), width: 22 },
+  { header: 'Mode', value: (a) => PAYMENT_METHOD_LABELS[a.paymentMethod ?? 'LOAN'], width: 10 },
   {
     header: 'Reference No.',
     // The number for the stage reached; a draft has none yet
@@ -63,6 +64,7 @@ const SETTLEMENT_COLUMNS: ExcelColumn<LoanSettlement>[] = [
   { header: 'DOI No.', value: (s) => s.deliveryInvoiceNo, width: 14 },
   { header: 'Booked', value: (s) => dateTime(s.approvedAt), width: 22 },
   { header: 'Application No.', value: (s) => s.reference, width: 18 },
+  { header: 'Mode', value: (s) => PAYMENT_METHOD_LABELS[s.paymentMethod ?? 'LOAN'], width: 10 },
   { header: 'Customer', value: (s) => s.accountName, width: 26 },
   { header: 'Product', value: (s) => s.productName, width: 32 },
   { header: 'Sold Without IMEI', value: (s) => (s.soldWithoutImei ? 'Yes' : ''), width: 18 },
@@ -70,7 +72,7 @@ const SETTLEMENT_COLUMNS: ExcelColumn<LoanSettlement>[] = [
   { header: 'Loan Account No.', value: (s) => s.loanAccountNo, width: 18 },
   { header: 'EMI Loan Amount (NPR)', value: (s) => rupees(s.loanPaisa), money: true, width: 22 },
   {
-    header: 'Down Payment by QR (NPR)',
+    header: 'Paid by QR (NPR)',
     value: (s) => rupees(s.qrPaisa),
     money: true,
     width: 24,

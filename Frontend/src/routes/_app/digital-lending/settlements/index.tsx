@@ -18,6 +18,7 @@ import {
   lendingBanksQueryOptions,
   LoanSettlementsTable,
   loanSettlementsQueryOptions,
+  PAYMENT_METHOD_LABELS,
   rs,
   SETTLEMENT_STATE_LABELS,
   SETTLEMENT_STATES,
@@ -55,6 +56,8 @@ const searchSchema = z.object({
   /** A bank's LOS code */
   bank: z.string().optional().catch(undefined),
   state: z.enum(SETTLEMENT_STATES).optional().catch(undefined),
+  /** Only EMI loans, or only VCC sales */
+  method: z.enum(['LOAN', 'VCC']).optional().catch(undefined),
   /** Only this branch's outlets, or this outlet (the server keeps it within what the user sees) */
   branchId: z.string().optional().catch(undefined),
   outletId: z.string().optional().catch(undefined),
@@ -78,6 +81,7 @@ function LoanSettlementsPage() {
   const filters = {
     bank: search.bank,
     state: search.state,
+    method: search.method,
     branchId: search.branchId,
     outletId: search.outletId,
   }
@@ -87,7 +91,11 @@ function LoanSettlementsPage() {
     loanSettlementsQueryOptions({ range, ...filters, page, pageSize }),
   )
   const { data: sales } = useQuery(
-    emiSalesQueryOptions({ branchId: search.branchId, outletId: search.outletId }),
+    emiSalesQueryOptions({
+      branchId: search.branchId,
+      outletId: search.outletId,
+      method: search.method,
+    }),
   )
   // The bank filter lists the real banks, A–Z
   const { data: bankList } = useQuery(lendingBanksQueryOptions)
@@ -106,11 +114,11 @@ function LoanSettlementsPage() {
     void navigate({ search: (prev) => ({ range: prev.range, pageSize: prev.pageSize }) })
 
   const empty =
-    search.bank || search.state || search.branchId || search.outletId ? (
+    search.bank || search.state || search.method || search.branchId || search.outletId ? (
       <EmptyState
         icon={<SearchX />}
         title={`No Approved Loans ${IN_RANGE[range]}`}
-        description="Try another status, bank or place."
+        description="Try another status, mode, bank or place."
         action={
           <Button variant="outline" onClick={clearFilters}>
             Clear filters
@@ -186,6 +194,18 @@ function LoanSettlementsPage() {
                 {SETTLEMENT_STATE_LABELS[st]}
               </option>
             ))}
+          </Select>
+          <Select
+            aria-label="Mode"
+            value={search.method ?? ''}
+            onChange={(e) =>
+              update({ method: parseOption(searchSchema.shape.method, e.target.value) })
+            }
+            className="sm:w-40"
+          >
+            <option value="">All modes</option>
+            <option value="LOAN">{PAYMENT_METHOD_LABELS.LOAN}</option>
+            <option value="VCC">{PAYMENT_METHOD_LABELS.VCC}</option>
           </Select>
           <Select
             aria-label="Bank"

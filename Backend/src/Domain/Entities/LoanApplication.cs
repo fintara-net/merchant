@@ -73,6 +73,41 @@ public sealed class LoanApplication : BaseEntity
         Stage = LoanStage.OtpSent;
     }
 
+    /// <summary>
+    /// A sale paid by VCC: the customer picks a bank and a plan, pays the down payment by QR and the
+    /// VCC pays the loan over the EMIs. No account, mobile, code or credit check; booked with a DOI
+    /// only. Our own reference is the gateway's reference number.
+    /// </summary>
+    public static LoanApplication StartVcc(
+        string reference,
+        Guid? merchantId,
+        Guid createdByUserId,
+        Guid productId,
+        string productName,
+        string sku,
+        string brand,
+        string categorySlug,
+        string categoryName,
+        string deviceLabel,
+        LoanPlan plan,
+        string bankId,
+        string bankCode,
+        string bankName)
+    {
+        var sale = new LoanApplication(
+            reference, merchantId, createdByUserId, productId, productName, sku, brand, categorySlug, categoryName,
+            deviceLabel, false, plan, bankId, bankCode, bankName, "", "", "", "")
+        {
+            PaymentMethod = LoanPaymentMethod.Vcc,
+            GatewayReference = reference,
+            PaymentMode = LoanPaymentMode.Qr,
+            QrPaisa = plan.DownPaymentPaisa,
+            Stage = LoanStage.DownPaymentPending
+        };
+        sale.SetCustomerContact("", "");
+        return sale;
+    }
+
     /// <summary>Application No., e.g. AP-261205-0001.</summary>
     public string Reference { get; private set; } = null!;
 
@@ -85,6 +120,9 @@ public sealed class LoanApplication : BaseEntity
     /// </summary>
     public Guid? OutletId { get; private set; }
     public Guid CreatedByUserId { get; private set; }
+
+    public LoanPaymentMethod PaymentMethod { get; private set; }
+    public bool IsVcc => PaymentMethod == LoanPaymentMethod.Vcc;
 
     // The product as it was when sold
     public Guid ProductId { get; private set; }
@@ -295,11 +333,36 @@ public sealed class LoanApplication : BaseEntity
     /// <summary>The bank booked the loan: its account, the Delivery Order No. and the EMI schedule.</summary>
     public void Book(string loanAccountNo, string deliveryInvoiceNo, DateTime now, IEnumerable<LoanInstalment> schedule)
     {
+        if (IsVcc) throw new InvalidOperationException("A VCC sale has no loan to book.");
         if (Stage is not (LoanStage.DownPaymentPending or LoanStage.CashPending))
         {
             throw new InvalidOperationException("Only a paid down payment can be booked.");
         }
         LoanAccountNo = loanAccountNo;
+        DeliveryInvoiceNo = deliveryInvoiceNo;
+        BookedAt = now;
+        _instalments.Clear();
+        _instalments.AddRange(schedule);
+        Move(LoanStage.Booked);
+    }
+
+    /// <summary>The VCC QR the customer scans, for the down payment.</summary>
+    public void ShowVccQr(string qrRef, string qrString, DateTime qrExpiresAt)
+    {
+        if (!IsVcc) throw new InvalidOperationException("Only a VCC sale shows its QR straight away.");
+        Expect(LoanStage.DownPaymentPending);
+        QrRef = qrRef;
+        QrString = qrString;
+        QrExpiresAt = qrExpiresAt;
+        Touch();
+    }
+
+    /// <summary>A VCC sale whose down payment is paid: the Delivery Order No. and the EMI schedule; no loan account.</summary>
+    public void BookPaid(string deliveryInvoiceNo, DateTime now, IEnumerable<LoanInstalment> schedule)
+    {
+        if (!IsVcc) throw new InvalidOperationException("Only a VCC sale is booked without a loan.");
+        Expect(LoanStage.DownPaymentPending);
+        if (QrPaidAt is null) throw new InvalidOperationException("The QR isn't paid yet.");
         DeliveryInvoiceNo = deliveryInvoiceNo;
         BookedAt = now;
         _instalments.Clear();

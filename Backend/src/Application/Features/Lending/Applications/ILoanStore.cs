@@ -1,4 +1,5 @@
 using PermissionApp.Domain.Entities;
+using PermissionApp.Domain.Enums;
 
 namespace PermissionApp.Application.Features.Lending.Applications;
 
@@ -25,6 +26,7 @@ public sealed record LoanFilter(
     DateTime? CreatedBefore = null,
     bool WithoutImei = false,
     bool BookedOnly = false,
+    LoanPaymentMethod? Method = null,
     DateTime? BookedFrom = null,
     DateTime? BookedBefore = null);
 

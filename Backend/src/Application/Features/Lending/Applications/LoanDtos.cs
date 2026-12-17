@@ -11,6 +11,9 @@ public sealed record NewLoanApplicationRequest(
     Guid? ProductId, int Tenure, string BankId, string AccountNumber, string AccountName, string Mobile, long? DiscountPaisa,
     Guid? OutletId = null);
 
+/// <summary>A sale paid by VCC: a bank and a plan, but no account number or mobile.</summary>
+public sealed record NewVccSaleRequest(Guid? ProductId, int Tenure, string? BankId, long? DiscountPaisa, Guid? OutletId = null);
+
 public sealed record VerifyOtpRequest(string Code);
 
 public sealed record DeviceInput(string Value);
@@ -29,13 +32,16 @@ public sealed record CancelLoanRequest(string? Reason);
 /// <param name="OutletId">Only this outlet (within what the caller may see).</param>
 public sealed record LoanListQuery(
     string? Q, string? Status, string? Category, string? Brand, Guid? ProductId, int? Tenure, string? BankId,
-    DateOnly? From, DateOnly? To, bool? WithoutImei, int? Page, int? PageSize, Guid? BranchId = null, Guid? OutletId = null);
+    DateOnly? From, DateOnly? To, bool? WithoutImei, int? Page, int? PageSize, Guid? BranchId = null, Guid? OutletId = null,
+    string? Method = null);
 
 public sealed record LoanSettlementQuery(
-    string? Range, string? Bank, string? State, int? Page, int? PageSize, Guid? BranchId = null, Guid? OutletId = null);
+    string? Range, string? Bank, string? State, int? Page, int? PageSize, Guid? BranchId = null, Guid? OutletId = null,
+    string? Method = null);
 
 /// <summary>Narrows the summary to one branch or outlet.</summary>
-public sealed record LoanPlaceQuery(Guid? BranchId, Guid? OutletId);
+/// <param name="Method">LOAN or VCC; both when left out.</param>
+public sealed record LoanPlaceQuery(Guid? BranchId, Guid? OutletId, string? Method = null);
 
 /// <summary>The outlet a loan was sold at, and its branch.</summary>
 public sealed record LoanOutletRef(Guid Id, string Name, Guid? BranchId, string? BranchName);
@@ -99,7 +105,8 @@ public sealed record LoanApplicationResponse(
     LoanWaiverResponse? DeviceWaiver,
     LoanSettledResponse? Settlement,
     LoanRulesResponse Rules,
-    LoanOutletRef? Outlet = null);
+    LoanOutletRef? Outlet = null,
+    string PaymentMethod = "LOAN");
 
 /// <summary>Settled by the store with the signed Delivery Order Invoice and the VAT bill.</summary>
 public sealed record LoanSettledResponse(DateTime SettledAt, string SettledBy, string DoiFileName, string BillFileName);
@@ -134,7 +141,8 @@ public sealed record LoanListItemResponse(
     string? PreApprovalNo,
     string? DeliveryInvoiceNo,
     DateTime? SettledAt,
-    LoanOutletRef? Outlet = null);
+    LoanOutletRef? Outlet = null,
+    string PaymentMethod = "LOAN");
 
 public sealed record LoanStatusCounts(int All, int Draft, int PreApproved, int Approved);
 

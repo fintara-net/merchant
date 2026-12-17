@@ -10,7 +10,7 @@ import { api } from '@/lib/api-client'
 import { LENDING_SETTLEMENT_RANGES } from './labels'
 import { applicationsApi, type ApplicationFilters } from './applications-api'
 import { loanCatalog } from './catalog'
-import type { Application, SettlementRange, SettlementState, Stage } from './types'
+import type { Application, PaymentMethod, SettlementRange, SettlementState, Stage } from './types'
 
 /** Applications are saved by our backend; the catalogue is built from Products */
 const los = { ...loanCatalog, ...applicationsApi }
@@ -40,7 +40,9 @@ export const loanKeys = {
 const POLL_STAGES: readonly Stage[] = ['DOWN_PAYMENT_PENDING']
 const POLL_MS = 3000
 
-export const loanSummaryQueryOptions = (place: { branchId?: string; outletId?: string } = {}) =>
+export const loanSummaryQueryOptions = (
+  place: { branchId?: string; outletId?: string; method?: PaymentMethod } = {},
+) =>
   queryOptions({
     queryKey: [...loanKeys.summary, place] as const,
     queryFn: () => los.summary(place),
@@ -64,6 +66,8 @@ export interface LoanSettlementSearch {
   /** A bank's LOS code */
   bank?: string
   state?: SettlementState
+  /** Only EMI loans, or only VCC sales */
+  method?: PaymentMethod
   branchId?: string
   outletId?: string
   page?: number
@@ -82,7 +86,9 @@ export const loanSettlementsQueryOptions = (search: LoanSettlementSearch) =>
 export type ApplicationSearch = ApplicationFilters
 
 /** Booked loans and EMI sales in each settlement period (Today … Last 30 Days) */
-export const emiSalesQueryOptions = (place: { branchId?: string; outletId?: string } = {}) =>
+export const emiSalesQueryOptions = (
+  place: { branchId?: string; outletId?: string; method?: PaymentMethod } = {},
+) =>
   queryOptions({
     queryKey: [...loanKeys.emiSales, place] as const,
     queryFn: () =>

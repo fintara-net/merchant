@@ -350,6 +350,11 @@ namespace PermissionApp.Infrastructure.Migrations
                     b.Property<Guid?>("OutletId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<string>("PaymentMode")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -453,6 +458,8 @@ namespace PermissionApp.Infrastructure.Migrations
                     b.HasIndex("BookedAt");
 
                     b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("PaymentMethod");
 
                     b.HasIndex("ProductId");
 

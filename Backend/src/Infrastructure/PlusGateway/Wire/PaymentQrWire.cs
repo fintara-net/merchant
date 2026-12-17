@@ -5,7 +5,10 @@ using PermissionApp.Domain.Entities;
 
 namespace PermissionApp.Infrastructure.PlusGateway.Wire;
 
-/// <summary>POST api/v1/payment: a QR for the down payment (or the account check in full cash).</summary>
+/// <summary>
+/// POST api/v1/payment: a QR for the down payment (or the account check in full cash). A VCC sale
+/// has no loan session at the gateway, so it names the bank and uses our own reference.
+/// </summary>
 internal static class PaymentQrWire
 {
     public const string Path = "api/v1/payment";
@@ -18,7 +21,8 @@ internal static class PaymentQrWire
         [property: JsonPropertyName("amount")] decimal Amount,
         [property: JsonPropertyName("terminal")] string? Terminal,
         [property: JsonPropertyName("merchant")] string Merchant,
-        [property: JsonPropertyName("remarks")] string Remarks);
+        [property: JsonPropertyName("remarks")] string Remarks,
+        [property: JsonPropertyName("bank")] string? Bank = null);
 
     internal sealed record Data(
         [property: JsonPropertyName("qr_data")] string? QrData,
@@ -29,7 +33,8 @@ internal static class PaymentQrWire
         Money.ToRupees(amountPaisa),
         merchant.Terminal,
         merchant.MerchantName,
-        $"{application.Reference} down payment");
+        application.IsVcc ? $"{application.Reference} down payment (VCC)" : $"{application.Reference} down payment",
+        application.IsVcc ? application.BankCode : null);
 
     public static QrCode? ToQr(Data? data, DateTime now) =>
         data is { PaymentReference: { Length: > 0 } reference, QrData: { Length: > 0 } payload }

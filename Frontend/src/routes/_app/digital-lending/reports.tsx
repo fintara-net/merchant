@@ -22,6 +22,8 @@ import {
   LOAN_STATUS_LABELS,
   LoanStatusBadge,
   NoImeiBadge,
+  PAYMENT_METHOD_LABELS,
+  VccBadge,
   ProductThumb,
   SearchSelect,
   loanSummaryQueryOptions,
@@ -54,6 +56,8 @@ const searchSchema = z.object({
   bankId: z.string().optional().catch(undefined),
   /** Only loans sold without the IMEI */
   withoutImei: z.boolean().optional().catch(undefined),
+  /** Only EMI loans, or only VCC sales */
+  method: z.enum(['LOAN', 'VCC']).optional().catch(undefined),
   /** Started from / to these days (YYYY-MM-DD) */
   from: z.string().regex(DAY).optional().catch(undefined),
   to: z.string().regex(DAY).optional().catch(undefined),
@@ -129,7 +133,11 @@ function ReportsPage() {
 function Summary() {
   const search = Route.useSearch()
   const { data, isError, refetch } = useQuery(
-    loanSummaryQueryOptions({ branchId: search.branchId, outletId: search.outletId }),
+    loanSummaryQueryOptions({
+      branchId: search.branchId,
+      outletId: search.outletId,
+      method: search.method,
+    }),
   )
 
   if (isError) {
@@ -276,6 +284,7 @@ function AllApplications() {
       tenure: search.tenure,
       bankId: search.bankId,
       withoutImei: search.withoutImei,
+      method: search.method,
       from: search.from,
       to: search.to,
       branchId: search.branchId,
@@ -329,6 +338,7 @@ function AllApplications() {
     search.tenure ||
     search.bankId ||
     search.withoutImei ||
+    search.method ||
     search.from ||
     search.to,
   )
@@ -383,6 +393,7 @@ function AllApplications() {
                 tenure: search.tenure,
                 bankId: search.bankId,
                 withoutImei: search.withoutImei,
+                method: search.method,
                 from: search.from,
                 to: search.to,
                 branchId: search.branchId,
@@ -515,6 +526,19 @@ function AllApplications() {
                 search: `${b.name} ${b.code}`,
                 thumb: <BankBadge bank={b} className="h-6 w-12 border border-border px-1" />,
               })),
+            ]}
+          />
+        </Filter>
+        <Filter id="filter-mode" label="Mode">
+          <SearchSelect
+            id="filter-mode"
+            value={search.method ?? ''}
+            onChange={(v) => update({ method: v === 'LOAN' || v === 'VCC' ? v : undefined })}
+            searchPlaceholder="Search modes"
+            options={[
+              { value: '', label: 'All' },
+              { value: 'LOAN', label: PAYMENT_METHOD_LABELS.LOAN },
+              { value: 'VCC', label: PAYMENT_METHOD_LABELS.VCC },
             ]}
           />
         </Filter>
@@ -652,6 +676,7 @@ function ApplicationsTable({ items, loading }: { items: ApplicationListItem[]; l
                   <Td>
                     <span className="flex flex-wrap items-center gap-1.5">
                       <LoanStatusBadge status={a.status} />
+                      {a.paymentMethod === 'VCC' && <VccBadge />}
                       {a.soldWithoutImei && <NoImeiBadge />}
                     </span>
                   </Td>
@@ -684,6 +709,7 @@ function ApplicationsTable({ items, loading }: { items: ApplicationListItem[]; l
               <span className="flex flex-col items-end gap-1">
                 <span className="font-semibold tabular-nums">{rs(a.loanPaisa)}</span>
                 <LoanStatusBadge status={a.status} />
+                {a.paymentMethod === 'VCC' && <VccBadge />}
                 {a.soldWithoutImei && <NoImeiBadge />}
               </span>
             </button>
