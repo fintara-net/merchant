@@ -32,7 +32,7 @@ public sealed class CredentialsHarness : IDisposable
     private readonly PasswordHasher<User> _hasher = new();
 
     public AppDbContext Db { get; }
-    public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero));
+    public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero).AddHours(10));
     public FakeEmailSender Email { get; } = new();
     public CapturingLoggerProvider Logs { get; } = new();
     public OutboxSettings OutboxSettings { get; } = new() { MaxAttempts = 5, BackoffSeconds = [60] };
