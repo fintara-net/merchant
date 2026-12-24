@@ -1,5 +1,6 @@
 using PermissionApp.Application.Features.Organisations.Places;
 using PermissionApp.Application.Features.Lending.Applications;
+using PermissionApp.Application.Features.Lending.PaymentChecks;
 using PermissionApp.Application.Features.Products;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using FluentValidation;
@@ -102,6 +103,11 @@ public static class DependencyInjection
         services.AddScoped<IOutboxHandler, CredentialsEmailHandler>();
         services.Configure<CredentialsEmailSettings>(configuration.GetSection(CredentialsEmailSettings.SectionName));
         services.AddScoped<CredentialsEmailAvailability>();
+
+        // Books sales whose QR was paid, with nobody watching. One for the app: it remembers what it checked
+        services.Configure<PaymentCheckSettings>(configuration.GetSection(PaymentCheckSettings.SectionName));
+        services.AddSingleton<PaymentCheckProcessor>();
+
         services.AddScoped<DemoMerchantSeeder>();
         services.AddScoped<DemoOrganisationSeeder>();
 

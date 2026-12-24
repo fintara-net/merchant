@@ -14,6 +14,19 @@ using PermissionApp.Domain.Enums;
 
 namespace PermissionApp.Application.Features.Lending.Applications;
 
+/// <summary>What asking the bank about a sale's QR led to.</summary>
+public enum PaymentOutcome
+{
+    /// <summary>Not at the QR step (any more), or made before the bank connection.</summary>
+    NotWaiting,
+    Pending,
+    Failed,
+    /// <summary>Paid and saved: the sale is booked, or waits for its cash receipt.</summary>
+    Recorded,
+    /// <summary>Paid, but someone else changed the sale first; nothing was saved.</summary>
+    ChangedMeanwhile
+}
+
 /// <summary>
 /// EMI loan applications, saved for good. The steps that belong to the bank (the code, its
 /// decision, the QR and its payment) go through <see cref="IPlusGatewayClient"/>; booking is ours.
@@ -29,6 +42,7 @@ public sealed class LoanApplicationService(
     ITenantRepository tenants,
     ISecretProtector protector,
     IAuditLog audit,
+    ITransactionRunner transaction,
     IFileStorage files,
     TimeProvider time,
     OrgScopeService scopes,
@@ -128,9 +142,21 @@ public sealed class LoanApplicationService(
     {
         var caller = await GetCallerAsync(callerId, cancellationToken);
         var application = await GetScopedAsync(caller, id, cancellationToken);
-        await BookIfPaidAsync(application, cancellationToken);
+        if (await BookIfPaidAsync(application, cancellationToken) == PaymentOutcome.ChangedMeanwhile)
+        {
+            // The background check, or another screen, was first: show what it saved
+            application = await GetScopedAsync(caller, id, cancellationToken);
+        }
         return await RespondAsync(application, cancellationToken);
     }
+
+    /// <summary>
+    /// The background check of one sale, with nobody signed in: asks the bank whether its QR was paid
+    /// and books it if so. Never call it for a user; they go through <see cref="GetAsync"/>, which
+    /// checks what they may see. The gateway's exceptions are the caller's to handle.
+    /// </summary>
+    public async Task<PaymentOutcome> CheckPaymentAsync(Guid id, CancellationToken cancellationToken) =>
+        await CheckAndBookAsync(await GetScopedAsync(LoanScope.Everything, id, cancellationToken), cancellationToken);
 
     // ── Steps ──────────────────────────────────────────────────
 
@@ -235,29 +261,31 @@ public sealed class LoanApplicationService(
         var caller = await GetCallerAsync(callerId, cancellationToken);
         var application = await GetScopedAsync(caller, id, cancellationToken);
         var now = Now();
-        bool paid;
+        Func<bool> pay;
         if (application.Stage == LoanStage.DownPaymentPending)
         {
             RequireGateway(application);
             var check = await gateway.CheckPaymentAsync(application, cancellationToken);
             if (check.State == PaymentState.Pending) throw new ConflictException(LoanRules.NotPaidYet);
             if (check.State == PaymentState.Failed) throw new ConflictException(LoanRules.PaymentFailed);
-            paid = Step(() => application.PayQr(now));
+            pay = () => application.PayQr(now);
         }
         else if (application.Stage == LoanStage.CashPending)
         {
             var receipt = request.CashReceiptNo?.Trim();
             if (string.IsNullOrEmpty(receipt) || receipt.Length > 60) throw Field("receiptNo", "Enter the cash receipt number.");
-            Step(() => application.ConfirmCash(receipt, now));
-            paid = true;
+            pay = () =>
+            {
+                application.ConfirmCash(receipt, now);
+                return true;
+            };
         }
         else
         {
             throw MovedOn(application);
         }
 
-        if (paid) await BookAsync(application, now, cancellationToken);
-        await SaveAsync(caller, application, paid ? "loan.booked" : "loan.qr_paid", cancellationToken);
+        await RecordPaymentAsync(caller.Id, application, pay, now, cancellationToken);
         return await RespondAsync(application, cancellationToken);
     }
 
@@ -307,7 +335,7 @@ public sealed class LoanApplicationService(
         }
 
         // Saved: the files now belong to a settled loan and must stay, even if the audit row fails
-        await WriteAuditAsync(caller, application, "loan.settled", cancellationToken);
+        await WriteAuditAsync(caller.Id, application, "loan.settled", cancellationToken);
         return await RespondAsync(application, cancellationToken);
     }
 
@@ -490,29 +518,61 @@ public sealed class LoanApplicationService(
     }
 
     /// <summary>
+    /// Saves a payment and, once everything is paid, books the sale: all of it with its audit row, or
+    /// none of it. The payment is saved first, so when two do this at once the second stops there
+    /// (a ConflictException) before it takes a number or writes an EMI.
+    /// </summary>
+    private Task<bool> RecordPaymentAsync(
+        Guid actorId, LoanApplication application, Func<bool> pay, DateTime now, CancellationToken cancellationToken) =>
+        transaction.RunAsync(async () =>
+        {
+            var paid = Step(pay);
+            await store.SaveChangesAsync(cancellationToken);
+            if (paid)
+            {
+                await BookAsync(application, now, cancellationToken);
+                await store.SaveChangesAsync(cancellationToken);
+            }
+            await WriteAuditAsync(actorId, application, paid ? "loan.booked" : "loan.qr_paid", cancellationToken);
+            return paid;
+        }, cancellationToken);
+
+    /// <summary>At the QR step, asks the bank whether it was paid and books the sale if so, as the system.</summary>
+    private async Task<PaymentOutcome> CheckAndBookAsync(LoanApplication application, CancellationToken cancellationToken)
+    {
+        if (application.Stage != LoanStage.DownPaymentPending || application.GatewayReference is null) return PaymentOutcome.NotWaiting;
+        var check = await gateway.CheckPaymentAsync(application, cancellationToken);
+        if (check.State != PaymentState.Paid)
+        {
+            return check.State == PaymentState.Failed ? PaymentOutcome.Failed : PaymentOutcome.Pending;
+        }
+
+        var now = Now();
+        try
+        {
+            await RecordPaymentAsync(SystemActor, application, () => application.PayQr(now), now, cancellationToken);
+            return PaymentOutcome.Recorded;
+        }
+        catch (ConflictException)
+        {
+            return PaymentOutcome.ChangedMeanwhile;
+        }
+    }
+
+    /// <summary>
     /// While the QR is shown, opening the application asks the bank whether it was paid, and books
     /// the loan if so. The page never fails because of the gateway: it keeps showing "waiting".
     /// </summary>
-    private async Task BookIfPaidAsync(LoanApplication application, CancellationToken cancellationToken)
+    private async Task<PaymentOutcome> BookIfPaidAsync(LoanApplication application, CancellationToken cancellationToken)
     {
-        if (application.Stage != LoanStage.DownPaymentPending || application.GatewayReference is null) return;
-        PaymentCheck check;
         try
         {
-            check = await gateway.CheckPaymentAsync(application, cancellationToken);
+            return await CheckAndBookAsync(application, cancellationToken);
         }
         catch (Exception e) when (e is PlusGatewayUnavailableException or PlusGatewayRejectedException)
         {
-            return;
+            return PaymentOutcome.Pending;
         }
-        if (check.State != PaymentState.Paid) return;
-
-        var now = Now();
-        var paid = application.PayQr(now);
-        if (paid) await BookAsync(application, now, cancellationToken);
-        await store.SaveChangesAsync(cancellationToken);
-        await audit.WriteAsync(SystemActor, paid ? "loan.booked" : "loan.qr_paid", "LoanApplication", application.Id,
-            new { application.Reference, Stage = LoanRules.StageName(application.Stage) }, cancellationToken);
     }
 
     // ── Responses ──────────────────────────────────────────────
@@ -635,9 +695,12 @@ public sealed class LoanApplicationService(
     }
 
     /// <summary>One the caller may see; another merchant's is reported as not found.</summary>
-    private async Task<LoanApplication> GetScopedAsync(User caller, Guid id, CancellationToken cancellationToken)
+    private async Task<LoanApplication> GetScopedAsync(User caller, Guid id, CancellationToken cancellationToken) =>
+        await GetScopedAsync(await ScopeOfAsync(caller, null, null, cancellationToken), id, cancellationToken);
+
+    /// <summary>One within a scope; anything outside it is reported as not found.</summary>
+    private async Task<LoanApplication> GetScopedAsync(LoanScope scope, Guid id, CancellationToken cancellationToken)
     {
-        var scope = await ScopeOfAsync(caller, null, null, cancellationToken);
         var application = await store.GetAsync(id, cancellationToken);
         if (application is null
             || (!scope.All && application.MerchantId != scope.MerchantId)
@@ -666,11 +729,11 @@ public sealed class LoanApplicationService(
     private async Task SaveAsync(User caller, LoanApplication application, string action, CancellationToken cancellationToken)
     {
         await store.SaveChangesAsync(cancellationToken);
-        await WriteAuditAsync(caller, application, action, cancellationToken);
+        await WriteAuditAsync(caller.Id, application, action, cancellationToken);
     }
 
-    private Task WriteAuditAsync(User caller, LoanApplication application, string action, CancellationToken cancellationToken) =>
-        audit.WriteAsync(caller.Id, action, "LoanApplication", application.Id,
+    private Task WriteAuditAsync(Guid actorId, LoanApplication application, string action, CancellationToken cancellationToken) =>
+        audit.WriteAsync(actorId, action, "LoanApplication", application.Id,
             new { application.Reference, Stage = LoanRules.StageName(application.Stage) }, cancellationToken);
 
     /// <summary>A step the application refuses at its stage reads as "moved on", not as a server error.</summary>

@@ -7,6 +7,9 @@ public sealed record GatewayMerchant(string Mid, string StoreId, string Merchant
 
 public interface IPlusGatewayClient
 {
+    /// <summary>False while loans are off, or calls are paused after repeated failures: a call now would fail at once.</summary>
+    bool IsAvailable { get; }
+
     Task<IReadOnlyList<GatewayBank>> GetBanksAsync(CancellationToken cancellationToken);
 
     /// <param name="accountNumber">The customer's account, decrypted for the bank.</param>

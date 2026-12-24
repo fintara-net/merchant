@@ -30,6 +30,9 @@ public sealed record LoanFilter(
     DateTime? BookedFrom = null,
     DateTime? BookedBefore = null);
 
+/// <summary>A sale whose QR hasn't been seen paid yet: enough to decide when to ask the bank again.</summary>
+public sealed record AwaitingPayment(Guid ApplicationId, DateTime QrExpiresAt);
+
 public interface ILoanStore
 {
     Task AddAsync(LoanApplication application, CancellationToken cancellationToken = default);
@@ -38,6 +41,9 @@ public interface ILoanStore
     Task<LoanApplication?> GetAsync(Guid id, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<LoanApplication>> ListAsync(LoanFilter filter, CancellationToken cancellationToken = default);
+
+    /// <summary>Sales waiting for their QR to be paid, whose QR expired no earlier than <paramref name="qrExpiresFrom"/>.</summary>
+    Task<IReadOnlyList<AwaitingPayment>> AwaitingPaymentAsync(LoanScope scope, DateTime qrExpiresFrom, CancellationToken cancellationToken = default);
 
     /// <summary>The next running number of a kind ("application", "eligibility", "pre_approval", "delivery_invoice", "loan_account").</summary>
     Task<long> NextNumberAsync(string name, CancellationToken cancellationToken = default);

@@ -11,6 +11,13 @@ internal sealed class FakePlusGateway : IPlusGatewayClient
     public List<GatewayBank> Banks { get; } = [new("BANK001", "SIDDNPKA", "Siddhartha Bank")];
     public BankDecision Decision { get; set; } = new(true, null, null);
     public PaymentState Payment { get; set; } = PaymentState.Paid;
+    public bool IsAvailable { get; set; } = true;
+
+    /// <summary>Runs while a payment is being asked about, e.g. to let someone else change the sale meanwhile.</summary>
+    public Func<LoanApplication, Task>? DuringPaymentCheck { get; set; }
+
+    /// <summary>The applications whose payment was asked about, in order.</summary>
+    public List<string> PaymentChecks { get; } = [];
 
     /// <summary>Thrown by the named step ("banks", "otp", "verify", "qr", "payment") until removed.</summary>
     public Dictionary<string, Exception> Failures { get; } = [];
@@ -50,10 +57,12 @@ internal sealed class FakePlusGateway : IPlusGatewayClient
         return Task.FromResult(new QrCode($"PAY-{application.GatewayReference}", "000201qr-payload", now.AddMinutes(5)));
     }
 
-    public Task<PaymentCheck> CheckPaymentAsync(LoanApplication application, CancellationToken cancellationToken)
+    public async Task<PaymentCheck> CheckPaymentAsync(LoanApplication application, CancellationToken cancellationToken)
     {
+        PaymentChecks.Add(application.Reference);
+        if (DuringPaymentCheck is { } during) await during(application);
         Step("payment");
-        return Task.FromResult(new PaymentCheck(Payment));
+        return new PaymentCheck(Payment);
     }
 
     private void Step(string name)

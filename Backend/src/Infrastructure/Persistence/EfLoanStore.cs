@@ -47,6 +47,14 @@ public sealed class EfLoanStore(AppDbContext db) : ILoanStore
         return await query.ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<AwaitingPayment>> AwaitingPaymentAsync(
+        LoanScope scope, DateTime qrExpiresFrom, CancellationToken cancellationToken = default) =>
+        await Scoped(scope)
+            .Where(a => a.Stage == LoanStage.DownPaymentPending && a.GatewayReference != null && a.QrRef != null
+                && a.QrExpiresAt >= qrExpiresFrom)
+            .Select(a => new AwaitingPayment(a.Id, a.QrExpiresAt!.Value))
+            .ToListAsync(cancellationToken);
+
     public async Task<long> NextNumberAsync(string name, CancellationToken cancellationToken = default)
     {
         // One statement, so two stores never get the same number

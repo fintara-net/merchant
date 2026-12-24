@@ -78,7 +78,8 @@ public sealed class LoanApplicationServiceTests : IDisposable
     private LoanApplicationService Service(IPlusGatewayClient gateway, IAuditLog audit) => new(
         new EfLoanStore(_db), gateway,
         new SaleMerchant(new EfTenantRepository(_db), new EfBranchRepository(_db)),
-        new EfProductStore(_db), new EfUserRepository(_db), new EfTenantRepository(_db), _protector, audit, _files, _clock,
+        new EfProductStore(_db), new EfUserRepository(_db), new EfTenantRepository(_db), _protector, audit,
+        new EfTransactionRunner(_db), _files, _clock,
         new OrgScopeService(new EfOrgPlaceStore(_db)), Options.Create(_vcc));
 
     /// <summary>The same service, with an audit log that fails for one action.</summary>

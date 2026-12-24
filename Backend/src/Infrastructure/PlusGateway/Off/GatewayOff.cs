@@ -6,6 +6,8 @@ namespace PermissionApp.Infrastructure.PlusGateway.Off;
 /// <summary>Loans are paused: every gateway step is unavailable. The rest of the dashboard is unaffected.</summary>
 public sealed class GatewayOff : IPlusGatewayClient
 {
+    public bool IsAvailable => false;
+
     private static PlusGatewayUnavailableException Off() => new("The Plus Gateway is off.");
 
     public Task<IReadOnlyList<GatewayBank>> GetBanksAsync(CancellationToken cancellationToken) => throw Off();

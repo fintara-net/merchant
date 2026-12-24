@@ -169,6 +169,8 @@ try
     builder.Services.AddHostedService<LogLevelRefreshService>();
     // Sends queued emails (and any other outbox work) in the background, with retries
     builder.Services.AddHostedService<PermissionApp.WebApi.Outbox.OutboxWorker>();
+    // Books sales whose QR was paid, even when nobody has them open
+    builder.Services.AddHostedService<PermissionApp.WebApi.PaymentChecks.PaymentCheckWorker>();
     builder.Services.AddHostedService<PermissionApp.WebApi.Uploads.MerchantUploadSweeperWorker>();
 
     //default claims mapping disabled to avoid issues with claim types like "sub" being mapped to ClaimTypes.NameIdentifier

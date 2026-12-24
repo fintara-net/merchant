@@ -100,6 +100,7 @@ public sealed class PlusGatewaySetupTests
         var off = new GatewayOff();
         var merchant = new GatewayMerchant("MID", "STORE", "Merchant", "TID");
 
+        Assert.False(off.IsAvailable);
         await Assert.ThrowsAsync<PlusGatewayUnavailableException>(() => off.GetBanksAsync(TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<PlusGatewayUnavailableException>(() => off.SendOtpAsync(null!, merchant, "1234567890", "9800000000", DateTime.UtcNow, TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<PlusGatewayUnavailableException>(() => off.VerifyOtpAsync(null!, "123456", TestContext.Current.CancellationToken));

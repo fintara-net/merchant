@@ -21,6 +21,9 @@ internal sealed class GatewayHttp(HttpClient http, CircuitBreaker breaker, ILogg
 {
     private const int MaxAnswerBytes = 1_048_576;
 
+    /// <summary>Whether calls are paused after repeated failures.</summary>
+    public bool IsPaused => breaker.IsOpen;
+
     public async Task<GatewayAnswer<T>> SendAsync<T>(
         GatewayStep step, HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {

@@ -214,8 +214,10 @@ public sealed class LivePlusGatewayTests
 
         await Assert.ThrowsAsync<PlusGatewayUnavailableException>(() => _gateway.GetBanksAsync(Token));
         Assert.Equal(CircuitBreaker.FailuresToOpen, _answers.Requests.Count);
+        Assert.False(_gateway.IsAvailable);
 
         _clock.Advance(CircuitBreaker.OpenFor);
+        Assert.True(_gateway.IsAvailable);
         _answers.Json(HttpStatusCode.OK, Ok(Banks));
         Assert.Single(await _gateway.GetBanksAsync(Token));
         Assert.False(_breaker.IsOpen);

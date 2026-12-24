@@ -97,7 +97,7 @@ public sealed class OrgScopingTests : IDisposable
             new SaleMerchant(new EfTenantRepository(_db), new EfBranchRepository(_db)),
             new EfProductStore(_db),
             new EfUserRepository(_db), new EfTenantRepository(_db), protector, new EfAuditLog(_db),
-            new MemoryFileStorage(), _clock, new OrgScopeService(new EfOrgPlaceStore(_db)), Options.Create(new VccSettings()));
+            new EfTransactionRunner(_db), new MemoryFileStorage(), _clock, new OrgScopeService(new EfOrgPlaceStore(_db)), Options.Create(new VccSettings()));
     }
 
     public void Dispose()

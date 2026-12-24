@@ -25,6 +25,8 @@ internal sealed class BankListCache(TimeProvider time)
 /// </summary>
 internal sealed class LivePlusGateway(GatewayHttp http, BankListCache banks, ILogger<LivePlusGateway> logger) : IPlusGatewayClient
 {
+    public bool IsAvailable => !http.IsPaused;
+
     public async Task<IReadOnlyList<GatewayBank>> GetBanksAsync(CancellationToken cancellationToken)
     {
         if (banks.Fresh() is { } cached) return cached;
