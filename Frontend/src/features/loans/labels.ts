@@ -92,8 +92,8 @@ export const LENDING_SETTLEMENT_RANGES = [
 
 /** How the customer paid, as the lists and settlements say it */
 export const PAYMENT_METHOD_LABELS: Record<'LOAN' | 'VCC', string> = {
-  LOAN: 'EMI loan',
-  VCC: 'VCC',
+  LOAN: 'BNPL EMI',
+  VCC: 'Fonepay VCC',
 }
 
 export const SETTLEMENT_STATE_LABELS: Record<SettlementState, string> = {
@@ -117,7 +117,7 @@ export const STAGE_LABELS: Record<Stage, string> = {
 }
 
 /** A paid VCC sale reaches BOOKED without a loan */
-export const VCC_PAID_LABEL = 'Booked (VCC)'
+export const VCC_PAID_LABEL = 'Booked (Fonepay VCC)'
 
 /** The stage in words, for a loan or a VCC sale */
 export function stageLabelOf(stage: Stage, paymentMethod?: 'LOAN' | 'VCC') {
@@ -147,7 +147,7 @@ export function applicationHeading(app: Application): {
   tone?: 'success'
 } {
   if (app.paymentMethod === 'VCC' && app.stage === 'DOWN_PAYMENT_PENDING') {
-    return { title: 'Down Payment by VCC' }
+    return { title: 'Down Payment by Fonepay VCC' }
   }
   if (hasPendingRevisedOffer(app)) return { title: 'Revised Offer' }
   if (app.stage !== 'PRE_APPROVED') return STAGE_HEADINGS[app.stage]
@@ -155,7 +155,7 @@ export function applicationHeading(app: Application): {
   const decision =
     eligible != null && eligible < app.plan.loanPaisa
       ? `${app.bank.name} approved a loan of ${rs(eligible)} against the requested ${rs(app.plan.loanPaisa)}.`
-      : `${app.bank.name} has approved your EMI loan.`
+      : `${app.bank.name} has approved your BNPL EMI.`
   return {
     title: `Congratulations, ${app.customer.accountName}!`,
     tone: 'success',

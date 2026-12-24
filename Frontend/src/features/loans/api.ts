@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { api } from '@/lib/api-client'
 import { LENDING_SETTLEMENT_RANGES } from './labels'
 import { applicationsApi, type ApplicationFilters } from './applications-api'
+import { withDisplayName } from './bank-names'
 import { loanCatalog } from './catalog'
 import type { Application, PaymentMethod, SettlementRange, SettlementState, Stage } from './types'
 
@@ -144,7 +145,9 @@ export function useLoanAction() {
 /** The LOS calls the screens make */
 export const loansApi = los
 
-const lendingBankSchema = z.object({ id: z.string(), code: z.string(), name: z.string() })
+const lendingBankSchema = z
+  .object({ id: z.string(), code: z.string(), name: z.string() })
+  .transform(withDisplayName)
 
 /**
  * Banks LOS lists that aren't OneBNPL partner banks, by the code LOS sends: never offered.

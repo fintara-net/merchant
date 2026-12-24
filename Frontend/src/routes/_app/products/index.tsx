@@ -350,7 +350,7 @@ function ProductsPage() {
         description={
           confirm?.action === 'delete'
             ? `${confirm.product.name} will be removed from the list and can’t be sold. Past sales and reports keep it.`
-            : `${confirm?.product.name ?? ''} won’t be offered on new loan applications. Past sales and reports keep it.`
+            : `${confirm?.product.name ?? ''} won’t be offered on new BNPL EMI applications. Past sales and reports keep it.`
         }
         confirmLabel={confirm?.action === 'delete' ? 'Delete' : 'Make inactive'}
         tone="danger"

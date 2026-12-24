@@ -1,15 +1,8 @@
 /**
- * The store running the demo, with what the Delivery Order Invoice and the settle page show: its
- * TPIN and the account the bank settles into. Frontend constants until the merchant's own details
- * come from our backend.
+ * The store running the demo, with the account the settle page shows the bank settling into.
+ * Frontend constants until the merchant's own details come from our backend.
  */
 export const DEMO_MERCHANT = {
-  id: 'store-demo',
-  code: 'ST-001',
-  name: 'Example Electronics',
-  address: 'New Road, Kathmandu',
-  phone: '9801234567',
-  tpin: '609812345',
   /** The bank is one of the banks fetched from LOS (the settle page shows it from that list) */
   settlementAccount: {
     bankCode: 'SIDDNPKA',

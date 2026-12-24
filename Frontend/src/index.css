@@ -233,6 +233,15 @@
   body * {
     visibility: hidden;
   }
+  /* No page margin leaves the browser no room for its own header (page title, date, address);
+     the card's padding takes the margin's place */
+  body:has(.print-area) {
+    page: invoice;
+    background: #fff;
+  }
+  @page invoice {
+    margin: 0;
+  }
   .print-area,
   .print-area * {
     visibility: visible;
@@ -243,6 +252,7 @@
     left: 0;
     width: 100%;
     max-width: none;
+    padding: 10mm 10mm 6mm;
     border: 0;
     box-shadow: none;
   }

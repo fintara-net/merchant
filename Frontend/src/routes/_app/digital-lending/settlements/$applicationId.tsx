@@ -213,7 +213,7 @@ function SettlementDetails({
             },
             {
               label: 'Paid By',
-              value: vcc ? 'VCC (QR)' : dp ? DOWN_PAYMENT_MODE_LABELS[dp.mode] : '–',
+              value: vcc ? 'Fonepay VCC (QR)' : dp ? DOWN_PAYMENT_MODE_LABELS[dp.mode] : '–',
               sub: true,
             },
             ...(dp && dp.cashPaisa > 0
@@ -232,7 +232,9 @@ function SettlementDetails({
             ...(money.qrPaisa > 0
               ? [
                   {
-                    label: vcc ? 'Down Payment by VCC (QR)' : 'Down Payment by Mobile Banking (QR)',
+                    label: vcc
+                      ? 'Down Payment by Fonepay VCC (QR)'
+                      : 'Down Payment by Mobile Banking (QR)',
                     value: `+ ${rs(money.qrPaisa)}`,
                   },
                 ]

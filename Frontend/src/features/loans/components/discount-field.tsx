@@ -1,17 +1,16 @@
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input, Label } from '@/components/ui/input'
-import { Segmented } from '@/components/ui/segmented'
+import { Select } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { rs, type DiscountKind } from '../format'
 
 const KINDS: { value: DiscountKind; label: string }[] = [
-  { value: 'amount', label: 'Rs.' },
-  { value: 'percent', label: '%' },
+  { value: 'amount', label: 'Amount (Rs.)' },
+  { value: 'percent', label: 'Percentage (%)' },
 ]
 
 /**
- * "Add a discount", then a flat amount or a percentage of the MRP, all on one line. The amount it
- * comes to (or why it can't be used) shows underneath.
+ * No discount, a flat amount or a percentage of the MRP, chosen from a list, with the figure beside
+ * it. What it comes to (or why it can't be used) shows underneath.
  */
 export function DiscountField({
   enabled,
@@ -40,16 +39,30 @@ export function DiscountField({
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <label className="flex h-9 cursor-pointer items-center gap-2 text-sm font-medium">
-          <Checkbox checked={enabled} onChange={(e) => onEnabledChange(e.target.checked)} />
-          Add a discount
-        </label>
+        <Label htmlFor="loan-discount-kind">Discount</Label>
+        <div className="w-48">
+          <Select
+            id="loan-discount-kind"
+            value={enabled ? kind : 'none'}
+            onChange={(e) => {
+              const next = KINDS.find((k) => k.value === e.target.value)
+              onEnabledChange(Boolean(next))
+              if (next) onKindChange(next.value)
+            }}
+          >
+            <option value="none">No discount</option>
+            {KINDS.map((k) => (
+              <option key={k.value} value={k.value}>
+                {k.label}
+              </option>
+            ))}
+          </Select>
+        </div>
         {enabled && (
           <div className="flex items-center gap-2">
             <Label htmlFor="loan-discount" className="sr-only">
-              Discount
+              {kind === 'percent' ? 'Discount percentage' : 'Discount amount'}
             </Label>
-            <Segmented label="Discount as" options={KINDS} value={kind} onChange={onKindChange} />
             <Input
               id="loan-discount"
               inputMode="decimal"

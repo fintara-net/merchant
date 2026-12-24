@@ -113,7 +113,10 @@ describe('VCC sales', () => {
     }
     const list = await applicationsApi.listApplications({ method: 'VCC' })
 
-    expect(list.items[0]).toMatchObject({ paymentMethod: 'VCC', stageLabel: 'Booked (VCC)' })
+    expect(list.items[0]).toMatchObject({
+      paymentMethod: 'VCC',
+      stageLabel: 'Booked (Fonepay VCC)',
+    })
     expect(calls[0]).toMatchObject({ method: 'GET', path: '/lending/applications' })
   })
 

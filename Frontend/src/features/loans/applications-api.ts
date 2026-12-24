@@ -3,6 +3,7 @@ import { api, ApiError } from '@/lib/api-client'
 import { saveFile } from '@/lib/save-file'
 import { hasPendingRevisedOffer } from './format'
 import { REVISED_OFFER_LABEL, stageLabelOf, stageRef, statusOf } from './labels'
+import { withDisplayName } from './bank-names'
 import { LosError } from './catalog'
 import type {
   Application,
@@ -87,12 +88,14 @@ const CLOSE_REASONS = [
 
 const methodSchema = z.enum(['LOAN', 'VCC']).default('LOAN')
 
-const bankSchema = z.object({
-  id: z.string(),
-  code: z.string(),
-  name: z.string(),
-  shortName: z.string(),
-})
+const bankSchema = z
+  .object({
+    id: z.string(),
+    code: z.string(),
+    name: z.string(),
+    shortName: z.string(),
+  })
+  .transform(withDisplayName)
 
 const applicationSchema = z.object({
   id: z.string(),

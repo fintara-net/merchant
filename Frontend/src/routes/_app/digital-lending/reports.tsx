@@ -104,7 +104,7 @@ function ReportsPage() {
             className={buttonVariants({ variant: 'inverse' })}
           >
             <Plus aria-hidden />
-            New loan application
+            New BNPL EMI
           </Link>
         </Can>
       }

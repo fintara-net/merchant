@@ -69,7 +69,7 @@ function ApplyPage() {
   useEffect(() => applicationDraft.consumed(), [])
 
   return (
-    <Page title="New Loan Application" panel={false}>
+    <Page title="New BNPL EMI" panel={false}>
       {isError ? (
         <section className="rounded-lg border border-border bg-surface">
           <EmptyState
@@ -135,9 +135,8 @@ function ApplyForm({
     }),
     [catalog],
   )
-  const startProduct = catalog.products.some((p) => p.id === start?.productId)
-    ? start?.productId
-    : sorted.products[0]?.id
+  // Nothing is chosen at first; "Edit details" and "Try another bank" bring their product back
+  const startProduct = catalog.products.find((p) => p.id === start?.productId)?.id
 
   const [category, setCategory] = useState('')
   const [brand, setBrand] = useState('')
@@ -188,7 +187,7 @@ function ApplyForm({
       ),
     [sorted, category, brand],
   )
-  const product = products.find((p) => p.id === productId) ?? products[0]
+  const product = products.find((p) => p.id === productId)
   const banksQuery = useQuery(lendingBanksQueryOptions)
   const liveBanks = useMemo(
     () => [...(banksQuery.data ?? [])].sort((a, b) => byName(a.name, b.name)),
@@ -321,7 +320,7 @@ function ApplyForm({
       enabled={hasDiscount}
       onEnabledChange={(on) => {
         setHasDiscount(on)
-        // Unticking drops the discount
+        // "No discount" drops the amount
         if (!on) setDiscountText('')
       }}
       kind={discountKind}
@@ -360,15 +359,15 @@ function ApplyForm({
                   checked={!vcc}
                   onSelect={() => setMethod('LOAN')}
                   icon={<Landmark aria-hidden className="size-5" />}
-                  title="EMI loan"
+                  title="BNPL EMI"
                   text="The customer's bank finances it; pay a down payment now and EMIs monthly."
                 />
                 <PaymentOption
                   checked={vcc}
                   onSelect={() => setMethod('VCC')}
                   icon={<CreditCard aria-hidden className="size-5" />}
-                  title="Pay by VCC"
-                  text="Pick the bank and plan; the down payment is a QR and the VCC pays the EMIs. No account details or credit check."
+                  title="Fonepay VCC"
+                  text="Pick the bank and plan; the down payment is a QR and the Fonepay VCC pays the EMIs. No account details or credit check."
                 />
               </div>
             </section>
@@ -480,7 +479,7 @@ function ApplyForm({
                   payment plan (after any discount, for the chosen number of EMIs) */}
                 {plan && (
                   <dl className="grid gap-2 sm:grid-cols-2">
-                    <div className="rounded-md border border-border px-3 py-2 text-highlight-ink">
+                    <div className="rounded-md bg-success-soft px-3 py-2 text-success">
                       <dt className="text-xs">
                         EMI Loan Amount ({pct(product.financeBps)} Financed)
                       </dt>
@@ -640,11 +639,7 @@ function ApplyForm({
                         onBlur={() => touch('accountName')}
                       />
                     </FormField>
-                    <FormField
-                      id="loan-mobile"
-                      label="Mobile Number (Registered with the Bank)"
-                      error={errorFor('mobile')}
-                    >
+                    <FormField id="loan-mobile" label="Mobile Number" error={errorFor('mobile')}>
                       <Input
                         id="loan-mobile"
                         type="tel"
@@ -669,7 +664,9 @@ function ApplyForm({
               {!bank || !product || !plan ? (
                 <p className="flex items-center gap-3 rounded-md bg-surface-sunken p-4 text-sm text-muted">
                   <Landmark aria-hidden className="size-5 shrink-0 text-primary" />
-                  Choose the customer&apos;s bank in step 2 to see the installment plans it offers.
+                  {product
+                    ? 'Choose the customer’s bank in step 2 to see the installment plans it offers.'
+                    : 'Choose a product in step 1 to see its installment plans.'}
                 </p>
               ) : (
                 <>
@@ -683,10 +680,6 @@ function ApplyForm({
                     </div>
                   </div>
                   <div className="mt-4">{discountField}</div>
-                  <p className="mt-2 text-xs text-muted">
-                    Down payment {pct(10_000 - product.financeBps)}, {pct(product.financeBps)}{' '}
-                    financed.
-                  </p>
 
                   {/* Phones: a card per plan */}
                   <div
@@ -784,14 +777,11 @@ function ApplyForm({
                     </table>
                   </div>
 
-                  <p className="mt-3 text-sm text-muted">
+                  <p className="mt-3 rounded-md bg-highlight px-3 py-2 text-sm text-highlight-ink">
                     The customer pays{' '}
-                    <span className="font-semibold text-foreground">
-                      {rs(plan.downPaymentPaisa)}
-                    </span>{' '}
-                    now and{' '}
-                    <span className="font-semibold text-foreground">{rs(plan.emiPaisa)}</span> a
-                    month for {plan.tenure} months.
+                    <span className="font-bold tabular-nums">{rs(plan.downPaymentPaisa)}</span> now
+                    and <span className="font-bold tabular-nums">{rs(plan.emiPaisa)}</span> a month
+                    for {plan.tenure} months.
                   </p>
                 </>
               )}
@@ -805,7 +795,7 @@ function ApplyForm({
                   <PlanCard
                     loanAmount={plan ? rs(plan.loanPaisa) : '–'}
                     bank={bank ?? null}
-                    accountName={vcc ? 'Paid by VCC' : fields.accountName.trim()}
+                    accountName={vcc ? 'Paid by Fonepay VCC' : fields.accountName.trim()}
                     accountNumber={vcc ? '' : fields.accountNumber}
                   />
                   <div aria-label="Application summary">
@@ -813,13 +803,13 @@ function ApplyForm({
                     <dl className="divide-y divide-rule overflow-hidden rounded-lg border border-border text-sm">
                       <PlanRow label="Product" value={product?.name ?? '–'} />
                       <PlanRow label="MRP" value={product ? rs(product.mrpPaisa) : '–'} />
-                      {hasDiscount && (
-                        <PlanRow label="Discount" value={product ? rs(discountPaisa) : '–'} />
+                      {product && discountPaisa > 0 && (
+                        <PlanRow label="Discount" value={`- ${rs(discountPaisa)}`} tone="success" />
                       )}
                       <PlanRow
                         label={`Minimum Down Payment (${product ? pct(10_000 - product.financeBps) : '–'})`}
                         value={plan ? rs(plan.downPaymentPaisa) : '–'}
-                        highlight
+                        tone="highlight"
                       />
                       <PlanRow
                         label={`EMI Loan Amount (${product ? pct(product.financeBps) : '–'} Financed)`}
@@ -827,7 +817,7 @@ function ApplyForm({
                       />
                       <PlanRow label="Number of EMIs" value={plan ? String(plan.tenure) : '–'} />
                       <PlanRow label="Monthly Installment" value={plan ? rs(plan.emiPaisa) : '–'} />
-                      {vcc && <PlanRow label="Down Payment Paid By" value="VCC (QR)" />}
+                      {vcc && <PlanRow label="Down Payment Paid By" value="Fonepay VCC (QR)" />}
                       {/* Hidden for now
                     <PlanRow
                       label="First installment due"
@@ -854,14 +844,16 @@ function ApplyForm({
                   Cancel application
                 </Button>
                 <p className="min-w-56 flex-1 text-sm text-muted">
-                  {vcc && !bank ? (
+                  {!product ? (
+                    'Choose a product to continue.'
+                  ) : vcc && !bank ? (
                     'Choose the customer’s bank to continue.'
                   ) : !vcc && missing.length > 0 ? (
                     <>Complete the {missing.join(', ')} to continue.</>
                   ) : discount.error ? (
                     'Check the discount to continue.'
                   ) : vcc ? (
-                    'The customer scans the QR and pays the down payment from their VCC.'
+                    'The customer scans the QR and pays the down payment from their Fonepay VCC.'
                   ) : (
                     <span className="text-muted">
                       A verification code will be sent to the customer&apos;s mobile number.
@@ -982,25 +974,26 @@ function FormField({
   )
 }
 
-/** One line of the Application Summary; the down payment to collect is highlighted, as in the demo */
+/** One line of the Application Summary; the down payment to collect is highlighted, a discount is green */
 function PlanRow({
   label,
   value,
-  highlight = false,
+  tone,
 }: {
   label: string
   value: string
-  highlight?: boolean
+  tone?: 'highlight' | 'success'
 }) {
   return (
     <div
       className={cn(
         'flex items-baseline justify-between gap-4 px-3.5 py-2',
-        highlight && 'bg-highlight font-bold text-highlight-ink',
+        tone === 'highlight' && 'bg-highlight font-bold text-highlight-ink',
+        tone === 'success' && 'bg-success-soft font-semibold text-success',
       )}
     >
-      <dt className={cn(!highlight && 'text-muted')}>{label}</dt>
-      <dd className={cn('text-right tabular-nums', !highlight && 'font-medium')}>{value}</dd>
+      <dt className={cn(!tone && 'text-muted')}>{label}</dt>
+      <dd className={cn('text-right tabular-nums', !tone && 'font-medium')}>{value}</dd>
     </div>
   )
 }
@@ -1108,7 +1101,7 @@ function PlanCard({
         <div className="min-w-0">
           <p
             className={cn(
-              'truncate text-sm font-semibold tracking-[0.06em]',
+              'line-clamp-2 text-sm font-semibold tracking-[0.06em]',
               !name && 'text-white/80',
             )}
           >

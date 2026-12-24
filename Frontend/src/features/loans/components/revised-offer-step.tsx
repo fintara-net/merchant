@@ -88,7 +88,7 @@ export function RevisedOfferStep(props: StepProps) {
             <BankBadge bank={app.bank} className="h-10 w-24 border border-border px-1.5" />
             <span className="sr-only">{app.bank.name}</span>
           </span>{' '}
-          has partially approved your EMI loan.
+          has partially approved your BNPL EMI.
         </p>
         <p>
           You&apos;re eligible for a loan of{' '}
