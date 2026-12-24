@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { paginated } from '@/lib/schemas'
 
 // ── Filter options ────────────────────────────────────────────
 // Change values/labels here only. Keep the values in sync with what the API returns.
@@ -36,12 +37,21 @@ export const TRANSACTION_STATUS_LABELS: Record<TransactionStatus, string> = {
   refunded: 'Refunded',
 }
 
-export const PAYMENT_MODES = ['card', 'qr'] as const
+/** `online`: paid on the gateway's checkout, which doesn't record whether it was by card or QR */
+export const PAYMENT_MODES = ['card', 'qr', 'online'] as const
 export type PaymentMode = (typeof PAYMENT_MODES)[number]
 export const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
   card: 'Card',
   qr: 'QR',
+  online: 'Online',
 }
+
+/**
+ * Whether the list holds online payments: `off` when the server isn't set up to read them,
+ * `unavailable` when it is but couldn't, so the list and its total leave them out.
+ */
+export const ONLINE_PAYMENTS_STATUSES = ['off', 'available', 'unavailable'] as const
+export type OnlinePaymentsStatus = (typeof ONLINE_PAYMENTS_STATUSES)[number]
 
 export const SEARCH_FIELDS = ['tid', 'rrn', 'card', 'store'] as const
 export type SearchField = (typeof SEARCH_FIELDS)[number]
@@ -123,8 +133,30 @@ export const transactionSchema = z.object({
     .string()
     .nullish()
     .transform((v) => v ?? null),
+  /** Online payments only: the shop's order number, also used as `rrn` when there is no RRN */
+  orderId: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  /** Online payments only: the payment gateway's own reference */
+  gatewayTransactionId: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
 })
 export type Transaction = z.infer<typeof transactionSchema>
+
+export const transactionPageSchema = paginated(transactionSchema).extend({
+  // Older servers leave it out
+  onlinePayments: z.enum(ONLINE_PAYMENTS_STATUSES).catch('off'),
+})
+
+/** The order number, unless it already stands in for a missing RRN */
+export const separateOrderId = (t: Pick<Transaction, 'orderId' | 'rrn'>) =>
+  t.orderId !== null && t.orderId !== t.rrn ? t.orderId : null
+
+/** What the reference is: an RRN, or the order number of an online payment without one */
+export const hasRrn = (t: Pick<Transaction, 'orderId' | 'rrn'>) => t.rrn !== t.orderId
 
 /** "New Road, Kathmandu" when the outlet is known */
 export const placeOf = (t: Pick<Transaction, 'outletName' | 'branchName'>) =>

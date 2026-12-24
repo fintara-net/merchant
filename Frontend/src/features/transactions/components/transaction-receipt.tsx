@@ -5,6 +5,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { formatMoney, formatTenure, formatTransactionDate, maskCardNumber } from '../format'
 import {
+  hasRrn,
   PAYMENT_MODE_LABELS,
   placeOf,
   TRANSACTION_STATUS_LABELS,
@@ -52,7 +53,9 @@ export function TransactionReceipt({
             <Dashes />
             <Line label="Date & time">{formatTransactionDate(t.createdAt)}</Line>
             {t.terminalId && <Line label="TID">{t.terminalId}</Line>}
-            <Line label="RRN/Ref ID">{t.rrn}</Line>
+            {hasRrn(t) && <Line label="RRN/Ref ID">{t.rrn}</Line>}
+            {t.orderId && <Line label="Order ID">{t.orderId}</Line>}
+            {t.gatewayTransactionId && <Line label="Gateway ID">{t.gatewayTransactionId}</Line>}
             {t.approvalCode && <Line label="APPR code">{t.approvalCode}</Line>}
 
             <Dashes />

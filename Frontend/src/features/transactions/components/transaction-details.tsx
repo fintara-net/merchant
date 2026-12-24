@@ -10,7 +10,7 @@ import {
   formatTransactionDate,
   maskCardNumber,
 } from '../format'
-import { PAYMENT_MODE_LABELS, type Transaction } from '../schemas'
+import { hasRrn, PAYMENT_MODE_LABELS, type Transaction } from '../schemas'
 import { TransactionStatusBadge } from './transactions-table'
 import { copyText } from '@/lib/copy-text'
 
@@ -85,9 +85,21 @@ export function TransactionDetails({
           </Section>
 
           <Section title="Payment">
-            <Row label="RRN / reference">
-              <span className="select-all">{t.rrn}</span>
-            </Row>
+            {hasRrn(t) && (
+              <Row label="RRN / reference">
+                <span className="select-all">{t.rrn}</span>
+              </Row>
+            )}
+            {t.orderId && (
+              <Row label="Order ID">
+                <span className="select-all">{t.orderId}</span>
+              </Row>
+            )}
+            {t.gatewayTransactionId && (
+              <Row label="Gateway ID">
+                <span className="select-all">{t.gatewayTransactionId}</span>
+              </Row>
+            )}
             {t.approvalCode && <Row label="Approval code">{t.approvalCode}</Row>}
             {t.cardNumber && (
               <Row label="Card">

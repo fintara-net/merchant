@@ -14,6 +14,7 @@ import {
 import {
   PAYMENT_MODE_LABELS,
   placeOf,
+  separateOrderId,
   TRANSACTION_STATUS_LABELS,
   type Transaction,
   type TransactionStatus,
@@ -118,7 +119,12 @@ export function TransactionsTable({
                     {t.storeAddress || <Missing />}
                   </Td>
                   <Td>{t.terminalId || <Missing />}</Td>
-                  <Td>{t.rrn}</Td>
+                  <Td>
+                    {t.rrn}
+                    {separateOrderId(t) && (
+                      <span className="block text-xs text-muted">Order {separateOrderId(t)}</span>
+                    )}
+                  </Td>
                   {!hideBankColumn && <Td>{t.bankName || <Missing />}</Td>}
                   <Td className="tracking-wide">
                     {t.cardNumber ? maskCardNumber(t.cardNumber) : <Missing />}

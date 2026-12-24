@@ -29,13 +29,16 @@ interface TransactionFiltersProps {
    * Never banks: their limit is the bank.
    */
   showPlaceFilter?: boolean
+  /** Offers "Online", for servers set up to read online payments */
+  showOnline?: boolean
 }
 
 /** Search box with a "search by" picker, for the toolbar row above the register. */
 export function TransactionSearchBar({
   value,
   onChange,
-}: Pick<TransactionFiltersProps, 'value' | 'onChange'>) {
+  showOnline = false,
+}: Pick<TransactionFiltersProps, 'value' | 'onChange' | 'showOnline'>) {
   const searchBy = value.searchBy ?? 'tid'
   return (
     <div className="flex w-full gap-2 sm:w-auto">
@@ -60,7 +63,11 @@ export function TransactionSearchBar({
         // Remount when the URL value changes from outside (e.g. back button)
         key={value.q ?? ''}
         initial={value.q ?? ''}
-        label={SEARCH_FIELD_PLACEHOLDERS[searchBy]}
+        label={
+          showOnline && searchBy === 'rrn'
+            ? 'Enter RRN or order ID'
+            : SEARCH_FIELD_PLACEHOLDERS[searchBy]
+        }
         onSearch={(q) => onChange({ q: q || undefined })}
       />
     </div>
@@ -77,8 +84,11 @@ export function TransactionFilters({
   showBankFilter = true,
   showMerchantFilter = true,
   showPlaceFilter = false,
+  showOnline = false,
 }: TransactionFiltersProps) {
   const { banks, merchants } = useOrganisationOptions()
+  // One already chosen (an old link) stays visible, so it can be seen and cleared
+  const modes = PAYMENT_MODES.filter((m) => m !== 'online' || showOnline || value.mode === m)
 
   return (
     <div className="grid grid-cols-2 gap-2 border-b border-border bg-surface-sunken px-4 py-3 sm:flex sm:flex-wrap">
@@ -107,7 +117,7 @@ export function TransactionFilters({
         }
       >
         <option value="">All modes</option>
-        {PAYMENT_MODES.map((m) => (
+        {modes.map((m) => (
           <option key={m} value={m}>
             {PAYMENT_MODE_LABELS[m]}
           </option>

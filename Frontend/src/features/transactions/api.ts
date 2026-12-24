@@ -1,10 +1,9 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
-import { paginated } from '@/lib/schemas'
 import { api } from '@/lib/api-client'
 import {
   DEFAULT_DATE_RANGE,
   DEFAULT_PAGE_SIZE,
-  transactionSchema,
+  transactionPageSchema,
   type TransactionSearch,
 } from './schemas'
 
@@ -25,11 +24,14 @@ const filtersOf = (search: TransactionSearch) => ({
   q: search.q,
 })
 
+/** How often an open list is read again */
+const REFRESH_MS = 15_000
+
 export const transactionsQueryOptions = (search: TransactionSearch) =>
   queryOptions({
     queryKey: ['transactions', search] as const,
     queryFn: ({ signal }) =>
-      api.get('/transactions', paginated(transactionSchema), {
+      api.get('/transactions', transactionPageSchema, {
         signal,
         query: {
           ...filtersOf(search),
@@ -38,6 +40,8 @@ export const transactionsQueryOptions = (search: TransactionSearch) =>
         },
       }),
     placeholderData: keepPreviousData,
+    // New payments appear, and pending ones settle, without a reload. Pauses while the tab is hidden.
+    refetchInterval: REFRESH_MS,
   })
 
 /** Every transaction matching the filters (not just this page), as an Excel workbook */

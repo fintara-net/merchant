@@ -20,6 +20,7 @@ import {
   DEFAULT_DATE_RANGE,
   DEFAULT_PAGE_SIZE,
   exportTransactions,
+  OnlinePaymentsNotice,
   PAGE_SIZES,
   transactionSearchSchema,
   TransactionDetails,
@@ -61,7 +62,10 @@ function TransactionsPage() {
   const scope = transactionScope(user)
   // The backend applies the same bank/merchant restriction from the signed-in user
   const filters = applyScope(search, scope)
-  const { data, isPending, isError, refetch } = useQuery(transactionsQueryOptions(filters))
+  // isLoadingError: only when there's nothing to show. A refresh that fails keeps the list on screen
+  const { data, isPending, isLoadingError, isRefetchError, refetch } = useQuery(
+    transactionsQueryOptions(filters),
+  )
   const [open, setOpen] = useState<Transaction | null>(null)
   const [exporting, setExporting] = useState(false)
   const [receipt, setReceipt] = useState<Transaction | null>(null)
@@ -76,6 +80,10 @@ function TransactionsPage() {
   const pageSize = search.pageSize ?? DEFAULT_PAGE_SIZE
   const transactions = data?.items ?? []
   const total = data?.total ?? 0
+  const showOnline = data !== undefined && data.onlinePayments !== 'off'
+  const onlineUnavailable = data?.onlinePayments === 'unavailable'
+  // An open payment follows the refreshed list, e.g. from pending to successful
+  const latest = (t: Transaction | null) => t && (transactions.find((x) => x.id === t.id) ?? t)
   // Filters the user chose in the toolbar (the period is always set)
   const filtered = Boolean(
     search.status ||
@@ -120,31 +128,65 @@ function TransactionsPage() {
         }
       : null
 
-  const empty = filtered ? (
-    <EmptyState
-      icon={<SearchX />}
-      title="No transactions match these filters"
-      description={`Nothing ${PERIOD_PHRASE[range]} matches. Try another filter or a longer period.`}
-      action={
-        <Button variant="outline" onClick={clearFilters}>
-          Clear filters
-        </Button>
-      }
-    />
-  ) : (
-    <EmptyState
-      icon={<ReceiptText />}
-      title={`No transactions ${PERIOD_PHRASE[range]}`}
-      description="Card and QR payments appear here as they are processed. Try a longer period if you expected some."
-    />
-  )
+  const empty =
+    total > 0 ? (
+      // The list got shorter, e.g. online payments became unavailable, and this page is past its end
+      <EmptyState
+        icon={<SearchX />}
+        title="There's nothing on this page any more"
+        description="The list is shorter than it was."
+        action={
+          <Button variant="outline" onClick={() => update({ page: undefined })}>
+            Go to the first page
+          </Button>
+        }
+      />
+    ) : onlineUnavailable ? (
+      <EmptyState
+        icon={<CircleAlert />}
+        title={
+          search.mode === 'online'
+            ? 'Online payments are unavailable right now'
+            : `No card or QR transactions ${filtered ? 'match these filters' : PERIOD_PHRASE[range]}`
+        }
+        description="There may be online payments that can't be shown yet."
+        action={
+          <Button variant="outline" onClick={() => void refetch()}>
+            Try again
+          </Button>
+        }
+      />
+    ) : filtered ? (
+      <EmptyState
+        icon={<SearchX />}
+        title="No transactions match these filters"
+        description={`Nothing ${PERIOD_PHRASE[range]} matches. Try another filter or a longer period.`}
+        action={
+          <Button variant="outline" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState
+        icon={<ReceiptText />}
+        title={`No transactions ${PERIOD_PHRASE[range]}`}
+        description={`${showOnline ? 'Card, QR and online' : 'Card and QR'} payments appear here as they are processed. Try a longer period if you expected some.`}
+      />
+    )
 
   return (
     <Page
       title="Transactions"
       figures={
         data
-          ? [{ label: 'Transactions', value: COUNT.format(total), note: 'In this period' }]
+          ? [
+              {
+                label: 'Transactions',
+                value: COUNT.format(total),
+                note: onlineUnavailable ? 'Without online payments' : 'In this period',
+              },
+            ]
           : undefined
       }
       bandAside={
@@ -174,7 +216,7 @@ function TransactionsPage() {
           />
         </>
       }
-      toolbar={<TransactionSearchBar value={filters} onChange={update} />}
+      toolbar={<TransactionSearchBar value={filters} onChange={update} showOnline={showOnline} />}
       actions={
         <Can permission={PERMISSIONS.TRANSACTIONS_EXPORT}>
           <Button
@@ -213,8 +255,15 @@ function TransactionsPage() {
         showBankFilter={scope.showBankFilter}
         showMerchantFilter={scope.showMerchantFilter}
         showPlaceFilter={scope.showPlaceFilter}
+        showOnline={showOnline}
       />
-      {isError ? (
+      {onlineUnavailable && <OnlinePaymentsNotice />}
+      {isRefetchError && (
+        <p role="status" className="border-b border-rule px-4 py-2 text-sm text-muted">
+          The list couldn't be refreshed, so it may be out of date. Trying again by itself.
+        </p>
+      )}
+      {isLoadingError ? (
         <EmptyState
           icon={<CircleAlert />}
           title="Couldn't load transactions"
@@ -252,13 +301,13 @@ function TransactionsPage() {
       )}
 
       <TransactionDetails
-        transaction={open}
+        transaction={latest(open)}
         onClose={() => setOpen(null)}
         onReceipt={showReceipt}
         showBank={scope.showBankColumn}
       />
       <TransactionReceipt
-        transaction={receipt}
+        transaction={latest(receipt)}
         onClose={() => setReceipt(null)}
         showBank={scope.showBankColumn}
       />
