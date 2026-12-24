@@ -87,7 +87,7 @@ function LoanSettlementsPage() {
   }
   const page = search.page ?? 1
   const pageSize = search.pageSize ?? DEFAULT_PAGE_SIZE
-  const { data, isPending, isError, refetch } = useQuery(
+  const { data, isPending, isLoadingError, refetch } = useQuery(
     loanSettlementsQueryOptions({ range, ...filters, page, pageSize }),
   )
   const { data: sales } = useQuery(
@@ -234,7 +234,7 @@ function LoanSettlementsPage() {
       }
       flush
     >
-      {isError ? (
+      {isLoadingError ? (
         <EmptyState
           icon={<CircleAlert />}
           title="Couldn't load settlements"

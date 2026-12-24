@@ -41,12 +41,27 @@ export const loanKeys = {
 const POLL_STAGES: readonly Stage[] = ['DOWN_PAYMENT_PENDING']
 const POLL_MS = 3000
 
+/**
+ * The server books a sale when it sees the payment, with nobody pressing anything, so the lists and
+ * figures refresh themselves: every 30 seconds while on screen, and on coming back to the tab.
+ */
+const KEEP_FRESH = { refetchInterval: 30_000, refetchOnWindowFocus: true } as const
+
+/** The lists and figures a sale shows in */
+function refreshLists(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: loanKeys.list })
+  void queryClient.invalidateQueries({ queryKey: loanKeys.summary })
+  void queryClient.invalidateQueries({ queryKey: loanKeys.settlements })
+  void queryClient.invalidateQueries({ queryKey: loanKeys.emiSales })
+}
+
 export const loanSummaryQueryOptions = (
   place: { branchId?: string; outletId?: string; method?: PaymentMethod } = {},
 ) =>
   queryOptions({
     queryKey: [...loanKeys.summary, place] as const,
     queryFn: () => los.summary(place),
+    ...KEEP_FRESH,
   })
 
 export const catalogQueryOptions = queryOptions({
@@ -81,6 +96,7 @@ export const loanSettlementsQueryOptions = (search: LoanSettlementSearch) =>
     queryKey: [...loanKeys.settlements, search] as const,
     queryFn: () => los.listSettlements(search),
     placeholderData: keepPreviousData,
+    ...KEEP_FRESH,
   })
 
 /** Search, status and the demo report's filters (category, brand, product, EMIs, bank) */
@@ -97,6 +113,7 @@ export const emiSalesQueryOptions = (
         LENDING_SETTLEMENT_RANGES.map((r) => r.value),
         place,
       ),
+    ...KEEP_FRESH,
   })
 
 export const applicationsQueryOptions = (search: ApplicationSearch) =>
@@ -104,12 +121,19 @@ export const applicationsQueryOptions = (search: ApplicationSearch) =>
     queryKey: [...loanKeys.list, search] as const,
     queryFn: () => los.listApplications(search),
     placeholderData: keepPreviousData,
+    ...KEEP_FRESH,
   })
 
 export const applicationQueryOptions = (id: string) =>
   queryOptions({
     queryKey: loanKeys.application(id),
-    queryFn: () => los.getApplication(id),
+    queryFn: async ({ client }) => {
+      const before = client.getQueryData<Application>(loanKeys.application(id))
+      const app = await los.getApplication(id)
+      // Paid while this screen waited: the lists show it as soon as they're opened
+      if (before && before.stage !== app.stage) refreshLists(client)
+      return app
+    },
     refetchInterval: (query) => {
       const stage = query.state.data?.stage
       return stage && POLL_STAGES.includes(stage) ? POLL_MS : false
@@ -119,10 +143,7 @@ export const applicationQueryOptions = (id: string) =>
 /** Show a fresh application everywhere: its own screen, the list and the dashboard */
 function publish(queryClient: QueryClient, app: Application) {
   queryClient.setQueryData(loanKeys.application(app.id), app)
-  void queryClient.invalidateQueries({ queryKey: loanKeys.list })
-  void queryClient.invalidateQueries({ queryKey: loanKeys.summary })
-  void queryClient.invalidateQueries({ queryKey: loanKeys.settlements })
-  void queryClient.invalidateQueries({ queryKey: loanKeys.emiSales })
+  refreshLists(queryClient)
 }
 
 /**

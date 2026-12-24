@@ -132,7 +132,7 @@ function ReportsPage() {
 
 function Summary() {
   const search = Route.useSearch()
-  const { data, isError, refetch } = useQuery(
+  const { data, isLoadingError, refetch } = useQuery(
     loanSummaryQueryOptions({
       branchId: search.branchId,
       outletId: search.outletId,
@@ -140,7 +140,8 @@ function Summary() {
     }),
   )
 
-  if (isError) {
+  // Only when there is nothing to show: a missed refresh keeps the last figures
+  if (isLoadingError) {
     return (
       <section className="mb-4 rounded-lg border border-border bg-surface">
         <EmptyState
@@ -274,7 +275,7 @@ function AllApplications() {
   const navigate = Route.useNavigate()
   const page = search.page ?? 1
   const pageSize = search.pageSize ?? PAGE_SIZES[0]
-  const { data, isPending, isError, refetch } = useQuery(
+  const { data, isPending, isLoadingError, refetch } = useQuery(
     applicationsQueryOptions({
       q: search.q,
       status: search.status,
@@ -558,7 +559,7 @@ function AllApplications() {
         */}
       </div>
 
-      {isError ? (
+      {isLoadingError ? (
         <EmptyState
           icon={<CircleAlert />}
           title="Couldn't load applications"
