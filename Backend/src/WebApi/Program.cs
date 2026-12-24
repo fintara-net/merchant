@@ -363,6 +363,9 @@ try
     PermissionApp.Infrastructure.PlusGateway.PlusGatewaySetup.LogStartup(
         app.Services.GetRequiredService<PermissionApp.Infrastructure.PlusGateway.PlusGatewayStatus>(), app.Logger);
 
+    // Say whether online payments are read from the payment gateway
+    PermissionApp.Infrastructure.Transactions.TransactionsSetup.LogStartup(app.Services, app.Logger);
+
     // Say so loudly: these accounts make changes without a 2FA check
     var demoAccounts = app.Services.GetRequiredService<PermissionApp.Application.Features.Authentication.DemoAccounts>();
     if (demoAccounts.Usernames.Count > 0)

@@ -15,7 +15,7 @@ namespace PermissionApp.Application.Features.Transactions;
 ///
 /// Transactions are matched to dashboard organisations by code: a transaction's merchantId is
 /// the merchant's code, and its swiftCode is the bank's SWIFT code. Its terminal ID ties it to
-/// an outlet recorded during onboarding.
+/// an outlet recorded during onboarding. Online payments follow the same rules.
 /// </summary>
 public sealed class TransactionService
 {
@@ -61,16 +61,19 @@ public sealed class TransactionService
         var scope = await ScopeAsync(callerId, q, cancellationToken);
         if (scope.Nothing)
         {
-            return new TransactionPage([], q.Page, q.PageSize, 0);
+            return new TransactionPage([], q.Page, q.PageSize, 0,
+                _source.ReadsOnlinePayments ? OnlinePaymentsStatus.Available : OnlinePaymentsStatus.Off);
         }
 
         var page = await _source.SearchAsync(SearchFor(q, scope, q.Page, q.PageSize), cancellationToken);
-        return new TransactionPage(await ResponsesAsync(page.Items, scope, cancellationToken), q.Page, q.PageSize, page.Total);
+        return new TransactionPage(
+            await ResponsesAsync(page.Items, scope, cancellationToken), q.Page, q.PageSize, page.Total, page.OnlinePayments);
     }
 
     /// <summary>
     /// Every transaction matching the filters, for an Excel export. Refuses more than
-    /// <see cref="MaxExportRows"/> so one export can't overload the server.
+    /// <see cref="MaxExportRows"/> so one export can't overload the server, and refuses while online
+    /// payments can't be read: a saved file has no warning on it that some are missing.
     /// </summary>
     public async Task<IReadOnlyList<TransactionResponse>> ExportAsync(Guid callerId, TransactionQuery query, CancellationToken cancellationToken)
     {
@@ -80,6 +83,12 @@ public sealed class TransactionService
         if (!scope.Nothing)
         {
             var page = await _source.SearchAsync(SearchFor(q, scope, page: 1, pageSize: MaxExportRows), cancellationToken);
+            if (page.OnlinePayments == OnlinePaymentsStatus.Unavailable)
+            {
+                throw new ConflictException(
+                    "Online payments are unavailable right now, so this export would leave them out. "
+                    + "Try again later, or choose Card or QR as the payment mode to export those.");
+            }
             if (page.Total > MaxExportRows)
             {
                 throw new ConflictException(
@@ -141,7 +150,7 @@ public sealed class TransactionService
         var statuses = TransactionFilterValues.Statuses.ToDictionary(
             s => s,
             s => summary.ByStatus.FirstOrDefault(t => t.Status == s) is { } t ? new OverviewAmount(t.Count, Paisa(t.Amount)) : new OverviewAmount(0, 0));
-        var modes = TransactionFilterValues.Modes.ToDictionary(
+        var modes = TransactionFilterValues.OverviewModes.ToDictionary(
             m => m,
             m => summary.SuccessByMode.FirstOrDefault(t => t.Mode == m) is { } t ? new OverviewAmount(t.Count, Paisa(t.Amount)) : new OverviewAmount(0, 0));
 
@@ -306,20 +315,27 @@ public sealed class TransactionService
 
     private static TransactionResponse ToResponse(TransactionRecord r, Scope scope, Dictionary<string, string> bankNames) =>
         new(
-            Id: r.Id.ToString(),
+            Id: r.Id,
             StoreName: scope.MerchantName(r.MerchantCode),
             StoreAddress: "", // merchants have no address yet
             TerminalId: r.TerminalId ?? "",
             Rrn: r.Rrn,
-            BankName: r.SwiftCode is not null && bankNames.TryGetValue(r.SwiftCode, out var bank) ? bank : r.SwiftCode ?? "",
+            BankName: r.SwiftCode is not null && bankNames.TryGetValue(r.SwiftCode, out var bank) ? bank : r.BankName ?? r.SwiftCode ?? "",
             CardNumber: r.CardNumber ?? "",
             ApprovalCode: r.AuthCode ?? "",
             CreatedAt: DateTime.SpecifyKind(r.ReceivedAtUtc, DateTimeKind.Utc),
             Amount: Paisa(r.TotalAmount),
             Currency: r.CurrencyCode,
-            TenureMonths: 0, // not sent by the transactions API yet
-            PaymentMode: r.Channel is "Fonepay" or "Nepalpay" ? "qr" : "card",
-            Status: r.Status);
+            TenureMonths: r.TenureMonths, // only online payments have it; not sent by the transactions API yet
+            PaymentMode: r.Channel switch
+            {
+                TransactionRecord.OnlineChannel => TransactionFilterValues.Online,
+                "Fonepay" or "Nepalpay" => "qr",
+                _ => "card"
+            },
+            Status: r.Status,
+            OrderId: r.OrderId,
+            GatewayTransactionId: r.GatewayTransactionId);
 
     private static long Paisa(decimal rupees) => (long)decimal.Round(rupees * 100, MidpointRounding.AwayFromZero);
 

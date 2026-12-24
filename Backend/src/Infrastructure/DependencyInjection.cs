@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 using PermissionApp.Application.Common;
 using PermissionApp.Application.Common.Outbox;
 using PermissionApp.Infrastructure.Email;
@@ -67,18 +66,8 @@ public static class DependencyInjection
         services.AddScoped<IOutboxStore>(sp => sp.GetRequiredService<EfOutbox>());
         services.AddEmail(configuration);
 
-        // Transactions are read from the txn schema with a separate read-only login and raw SQL,
-        // never through EF Core. Without the setting, the list stays empty.
-        var transactionsConnection = configuration.GetConnectionString("TransactionsReadOnly");
-        if (string.IsNullOrWhiteSpace(transactionsConnection))
-        {
-            services.AddScoped<ITransactionSource, NotConfiguredTransactionSource>();
-        }
-        else
-        {
-            services.AddSingleton(_ => new TransactionsDatabase(NpgsqlDataSource.Create(transactionsConnection)));
-            services.AddScoped<ITransactionSource, PostgresTransactionSource>();
-        }
+        // Sales, and online payments from the payment gateway when that's set up
+        services.AddTransactionSources(configuration);
 
         // The Plus Gateway (loans). Off unless configured; a broken setup runs as Off.
         services.AddPlusGateway(configuration);

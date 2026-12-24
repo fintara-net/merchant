@@ -161,6 +161,66 @@ public sealed class TransactionServiceTests : IDisposable
         Assert.Equal(("Unknown merchant", "", 1L), (blank.StoreName, blank.BankName, blank.Amount));
     }
 
+    // ── Online payments ────────────────────────────────────────
+
+    private static TransactionRecord Online(string? merchant, string? bankCode, string? bankName, int months) =>
+        new("gateway-7", merchant, null, null, "ORD-1", bankCode, null, null, DateTime.UtcNow, 250m, "NPR",
+            TransactionRecord.OnlineChannel, "pending", bankName, months, "ORD-1", "GTX-1");
+
+    [Fact]
+    public async Task Online_payments_have_their_own_mode_bank_name_emi_months_and_references()
+    {
+        _source.OnlinePayments = OnlinePaymentsStatus.Available;
+        _source.Records =
+        [
+            Online("MER-001", "TESTNPKA", "Bank as the gateway calls it", 12),
+            Online("MER-001", "OTHERXXX", "Other Bank", 0),
+            Online(null, null, null, 0),
+        ];
+
+        var page = await _service.SearchAsync(_superAdmin.Id, Query(mode: "online"), Token);
+
+        Assert.Equal("online", _source.LastSearch!.Mode);
+        Assert.Equal("available", page.OnlinePayments);
+        Assert.Equal(("gateway-7", "online", "Himal Traders", 12, "ORD-1", "GTX-1"),
+            (page.Items[0].Id, page.Items[0].PaymentMode, page.Items[0].StoreName, page.Items[0].TenureMonths,
+                page.Items[0].OrderId, page.Items[0].GatewayTransactionId));
+        // The dashboard's own bank name first, then the gateway's
+        Assert.Equal(["Test Bank", "Other Bank", ""], page.Items.Select(i => i.BankName));
+        Assert.Equal("Unknown merchant", page.Items[2].StoreName);
+    }
+
+    [Fact]
+    public async Task A_list_that_reads_nothing_still_says_whether_online_payments_are_set_up()
+    {
+        var nobody = Query(merchant: Guid.NewGuid());
+        Assert.Equal("off", (await _service.SearchAsync(_superAdmin.Id, nobody, Token)).OnlinePayments);
+
+        _source.ReadsOnlinePayments = true;
+        Assert.Equal("available", (await _service.SearchAsync(_superAdmin.Id, nobody, Token)).OnlinePayments);
+    }
+
+    [Fact]
+    public async Task An_export_that_would_miss_online_payments_is_refused()
+    {
+        _source.Records = [Record("MER-001", null, 10m, "Card", "success")];
+        _source.OnlinePayments = OnlinePaymentsStatus.Unavailable;
+
+        var refused = await Assert.ThrowsAsync<ConflictException>(() => _service.ExportAsync(_superAdmin.Id, Query(), Token));
+
+        Assert.Contains("Online payments are unavailable", refused.Message);
+        // The list itself still works
+        Assert.Single((await _service.SearchAsync(_superAdmin.Id, Query(), Token)).Items);
+    }
+
+    [Fact]
+    public async Task The_overview_has_no_online_payments()
+    {
+        var overview = await _service.OverviewAsync(_superAdmin.Id, Query(range: "today"), Token);
+
+        Assert.Equal(["card", "qr"], overview.Modes.Keys);
+    }
+
     [Theory]
     [InlineData("MER-0001", true)]
     [InlineData("MER001", true)]
@@ -181,7 +241,7 @@ public sealed class TransactionServiceTests : IDisposable
 
     private static TransactionRecord Record(
         string? merchant, string? swift, decimal amount, string channel, string status, string? tid = "TERM-01") =>
-        new(Guid.NewGuid(), merchant, null, tid, "RRN1", swift, null, null, DateTime.UtcNow, amount, "NPR", channel, status);
+        new(Guid.NewGuid().ToString(), merchant, null, tid, "RRN1", swift, null, null, DateTime.UtcNow, amount, "NPR", channel, status);
 
     /// <summary>Himal's Kathmandu branch with its New Road outlet and terminal TID-01; Everest has TID-99.</summary>
     private (Branch Branch, Branch Outlet) AddHimalOutlet()
@@ -424,8 +484,11 @@ public sealed class TransactionServiceTests : IDisposable
         {
             LastSearch = search;
             // Pretends the store has as many rows as asked for in Total when TotalOverride is set
-            return Task.FromResult(new TransactionRecordPage(Records, TotalOverride ?? Records.Count));
+            return Task.FromResult(new TransactionRecordPage(Records, TotalOverride ?? Records.Count, OnlinePayments));
         }
+
+        public string OnlinePayments { get; set; } = OnlinePaymentsStatus.Off;
+        public bool ReadsOnlinePayments { get; set; }
 
         public int? TotalOverride { get; set; }
 

@@ -60,11 +60,18 @@ public sealed class TransactionsController : DashboardControllerBase
             "S.N", "Store Name", "Branch", "Outlet", "TID", "RRN/Ref ID", "Bank Name", "Card Number", "APPR Code",
             "Date & Time (NPT)", "Amount", "Currency", "Payment Mode", "Status"
         ];
+        // Only online payments have these, so a file without any keeps the columns above
+        var online = rows.Any(t => t.PaymentMode == TransactionFilterValues.Online);
+        if (online)
+        {
+            headers = [.. headers, "Order ID", "Gateway Transaction ID", "EMI Months"];
+        }
         var cells = rows.Select((t, i) => (IReadOnlyList<object?>)
         [
             i + 1, t.StoreName, t.BranchName, t.OutletName, t.TerminalId, t.Rrn, t.BankName, t.CardNumber, t.ApprovalCode,
             DateTime.SpecifyKind(t.CreatedAt, DateTimeKind.Utc).Add(nepal), t.Amount / 100m, t.Currency,
-            t.PaymentMode == "qr" ? "QR" : "Card", Capitalise(t.Status)
+            t.PaymentMode switch { "qr" => "QR", TransactionFilterValues.Online => "Online", _ => "Card" }, Capitalise(t.Status),
+            .. online ? [t.OrderId, t.GatewayTransactionId, t.TenureMonths > 0 ? t.TenureMonths : null] : (object?[])[]
         ]);
 
         var nepalToday = DateTime.UtcNow.Add(nepal).ToString("yyyy-MM-dd");

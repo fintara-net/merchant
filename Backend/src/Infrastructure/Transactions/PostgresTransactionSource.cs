@@ -22,7 +22,7 @@ public sealed class TransactionsDatabase(NpgsqlDataSource dataSource) : IAsyncDi
 /// Reads sales from txn.transactions with raw SQL. Voids, reversals and refunds are separate rows
 /// that point back to their sale, so each sale's final status is worked out here.
 /// </summary>
-public sealed class PostgresTransactionSource(TransactionsDatabase database) : ITransactionSource
+public sealed class PostgresTransactionSource(TransactionsDatabase database) : ISalesSource
 {
     // An approved follow-up on the same terminal that names the sale's batch and its RRN
     // (or, for a reversal without an RRN, its trace number)
@@ -54,7 +54,7 @@ public sealed class PostgresTransactionSource(TransactionsDatabase database) : I
               AND s.received_at_utc >= $1
               AND ($2::timestamptz IS NULL OR s.received_at_utc < $2)
               AND ($3::text IS NULL OR s.channel = ANY (
-                       CASE $3 WHEN 'qr' THEN ARRAY['Fonepay', 'Nepalpay'] ELSE ARRAY['Card', 'Switch'] END))
+                       CASE $3 WHEN 'qr' THEN ARRAY['Fonepay', 'Nepalpay'] WHEN 'card' THEN ARRAY['Card', 'Switch'] ELSE ARRAY[]::text[] END))
               AND ($4::text[] IS NULL OR s.merchant_id = ANY ($4))
               AND ($5::text IS NULL OR s.swift_code = $5)
               AND ($6::text IS NULL OR s.terminal_id = $6)
@@ -142,31 +142,33 @@ public sealed class PostgresTransactionSource(TransactionsDatabase database) : I
 
     public async Task<TransactionRecordPage> SearchAsync(TransactionSearch search, CancellationToken cancellationToken = default)
     {
-        await using var connection = await database.DataSource.OpenConnectionAsync(cancellationToken);
+        var total = await CountAsync(search, cancellationToken);
+        return total == 0
+            ? new TransactionRecordPage([], 0)
+            : new TransactionRecordPage(await ReadAsync(search, search.Offset, search.PageSize, cancellationToken), total);
+    }
 
-        await using var count = new NpgsqlCommand(CountSql, connection);
+    public async Task<int> CountAsync(TransactionSearch search, CancellationToken cancellationToken = default)
+    {
+        await using var count = database.DataSource.CreateCommand(CountSql);
         AddFilters(count.Parameters, search);
-        var total = Convert.ToInt32(await count.ExecuteScalarAsync(cancellationToken));
-        if (total == 0)
-        {
-            return new TransactionRecordPage([], 0);
-        }
+        return Convert.ToInt32(await count.ExecuteScalarAsync(cancellationToken));
+    }
 
-        await using var page = new NpgsqlCommand(PageSql, connection);
+    public async Task<IReadOnlyList<TransactionRecord>> ReadAsync(
+        TransactionSearch search, int skip, int take, CancellationToken cancellationToken = default)
+    {
+        await using var page = database.DataSource.CreateCommand(PageSql);
         AddFilters(page.Parameters, search);
-        page.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = search.PageSize });
-        page.Parameters.Add(new NpgsqlParameter
-        {
-            NpgsqlDbType = NpgsqlDbType.Integer,
-            Value = (search.Page - 1) * search.PageSize
-        });
+        Add(page.Parameters, NpgsqlDbType.Integer, take);
+        Add(page.Parameters, NpgsqlDbType.Integer, skip);
 
         var items = new List<TransactionRecord>();
         await using var reader = await page.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
             items.Add(new TransactionRecord(
-                Id: reader.GetGuid(0),
+                Id: reader.GetGuid(0).ToString(),
                 MerchantCode: NullableString(reader, 1),
                 OutletId: NullableString(reader, 2),
                 TerminalId: NullableString(reader, 3),
@@ -180,7 +182,7 @@ public sealed class PostgresTransactionSource(TransactionsDatabase database) : I
                 Channel: reader.GetString(11),
                 Status: reader.GetString(12)));
         }
-        return new TransactionRecordPage(items, total);
+        return items;
     }
 
     public async Task<SettlementRecordPage> SearchSettlementsAsync(SettlementSearch search, CancellationToken cancellationToken = default)
